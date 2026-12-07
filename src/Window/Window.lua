@@ -6,6 +6,7 @@ local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Config = require("Core/Config")
+local Assets = require("Core/Assets")
 local Container = require("Elements/Container")
 
 local UIS = Util.Services.UserInputService
@@ -219,6 +220,14 @@ function Window.new(library, opts)
 	})
 	Util.Corner(18, bg)
 	Util.Stroke(bg, "Stroke", 0.9)
+	-- optional background image (window option or the theme's BackgroundImage)
+	local bgImage = Util.New("ImageLabel", {
+		Name = "BackgroundImage", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ScaleType = Enum.ScaleType.Crop,
+		ImageTransparency = 1, Visible = false, Parent = bg,
+	})
+	Util.Corner(18, bgImage)
+	self.BackgroundImage = bgImage
+	self.BackgroundFrame = bg
 
 	local clip = Util.New("Frame", {
 		Name = "Clip", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ClipsDescendants = true, ZIndex = 2, Parent = main,
@@ -398,9 +407,205 @@ function Window.new(library, opts)
 	local cfg = type(opts.Config) == "table" and opts.Config or {}
 	self.ConfigManager = Config.new(library, cfg.Folder or opts.Folder or tostring(self.Title):gsub("[^%w%-%_ ]", ""))
 
-	-- open animation
-	Util.Tween(uiScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+	-- background image: window option first, theme image as fallback
+	self._userBackground = opts.Background
+	self._userBackgroundTransparency = opts.BackgroundImageTransparency
+	self._contentTransparency = opts.ContentTransparency
+	local function applyThemeBackground()
+		local t = Theme.Current
+		if self._userBackground then return end
+		if t.BackgroundImage then
+			self:SetBackground(t.BackgroundImage, t.BackgroundImageTransparency, true)
+		elseif self._themeBackground then
+			self:SetBackground(nil, nil, true)
+		end
+	end
+	if opts.Background then
+		self:SetBackground(opts.Background, opts.BackgroundImageTransparency)
+	else
+		applyThemeBackground()
+	end
+	local themeConn = Theme.OnChanged(applyThemeBackground)
+	table.insert(self.Connections, { Disconnect = themeConn.Disconnect })
+
+	-- intro splash, then open animation
+	if opts.Intro then
+		self:_intro(type(opts.Intro) == "table" and opts.Intro or {}, opts)
+	else
+		Util.Tween(uiScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+	end
 	return self
+end
+
+-- SetBackground(source | nil, imageTransparency?) - any asset source (id, URL, Discord link, workspace file)
+function Window:SetBackground(src, transparency, fromTheme)
+	local img = self.BackgroundImage
+	if not fromTheme then self._userBackground = src end
+	self._themeBackground = fromTheme and src ~= nil or nil
+	if src == nil or src == "" then
+		Util.Tween(img, 0.3, { ImageTransparency = 1 })
+		task.delay(0.3, function() if not self._userBackground and not self._themeBackground then img.Visible = false end end)
+		Util.Tween(self.Content, 0.3, { BackgroundTransparency = 0 })
+		return
+	end
+	img.Visible = true
+	local target = tonumber(transparency) or 0.35
+	Assets.Apply(img, src, "Image", function(ok)
+		if ok then Util.Tween(img, 0.4, { ImageTransparency = target }) end
+	end)
+	Util.Tween(self.Content, 0.3, { BackgroundTransparency = self._contentTransparency or 0.18 })
+end
+
+function Window:_intro(intro, opts)
+	local gui = self.Library.ScreenGui
+	self.Main.Visible = false
+	local splash = Util.New("CanvasGroup", {
+		Name = "VertoxIntro", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(300, 250), GroupTransparency = 1, BackgroundTransparency = 0.02,
+		ThemeTag = { BackgroundColor3 = "Background" }, ZIndex = 200, Parent = gui,
+	})
+	Util.Corner(22, splash)
+	Util.Stroke(splash, "Stroke", 0.88)
+	local scale = Util.New("UIScale", { Scale = 0.85, Parent = splash })
+	local glow = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(170, 170),
+		BackgroundTransparency = 0.86, ThemeTag = { BackgroundColor3 = "Accent" }, Parent = splash,
+	})
+	Util.Round(glow)
+	local logo = Util.New("ImageLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(104, 104),
+		BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Parent = splash,
+	})
+	local logoSrc = intro.Image or opts.Logo
+	if logoSrc then
+		Util.Corner(22, logo)
+		Assets.Apply(logo, logoSrc)
+	else
+		logo:Destroy()
+		Icons.Create(opts.Icon or "zap", {
+			Size = 56, Color = "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Parent = splash,
+		})
+	end
+	Util.Label({
+		Text = tostring(intro.Title or self.Title), TextSize = 22, Weight = Enum.FontWeight.Bold,
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.66, 0), Size = UDim2.new(1, -40, 0, 26),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = splash,
+	})
+	Util.Label({
+		Text = tostring(intro.Subtitle or "Loading..."), TextSize = 13, Color = "SubText",
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.66, 28), Size = UDim2.new(1, -40, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = splash,
+	})
+	local track = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -22), Size = UDim2.new(1, -80, 0, 4),
+		ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = splash,
+	})
+	Util.Round(track)
+	local fill = Util.New("Frame", { Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = track })
+	Util.Round(fill)
+
+	local duration = tonumber(intro.Duration) or 2.2
+	task.spawn(function()
+		Util.Tween(splash, 0.4, { GroupTransparency = 0 })
+		Util.Tween(scale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+		Util.Tween(fill, duration, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+		task.wait(duration + 0.1)
+		Util.Tween(splash, 0.3, { GroupTransparency = 1 })
+		Util.Tween(scale, 0.3, { Scale = 1.08 })
+		task.wait(0.3)
+		splash:Destroy()
+		if self.Visible and self.Main.Parent then
+			self.Main.Visible = true
+			Util.Tween(self.UIScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+		end
+	end)
+end
+
+-- Modal dialog inside the window.
+-- opts: Title, Content, Icon, Buttons = { { Title, Icon, Variant = "Primary" | "Danger", Callback } }
+function Window:Dialog(opts)
+	opts = opts or {}
+	local overlay = Util.New("TextButton", {
+		Name = "Dialog", Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+		BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 50, Parent = self.Clip,
+	})
+	Util.Corner(18, overlay)
+	local card = Util.New("CanvasGroup", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, GroupTransparency = 1, ZIndex = 51,
+		ThemeTag = { BackgroundColor3 = "Content" }, Parent = overlay,
+	})
+	Util.Corner(18, card)
+	Util.Stroke(card, "Stroke", 0.88)
+	local scale = Util.New("UIScale", { Scale = 0.9, Parent = card })
+	Util.Padding(card, 20, 20, 18, 20)
+	Util.List(card, 12)
+
+	local head = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 36), ZIndex = 52, Parent = card })
+	local x = 0
+	if opts.Icon then
+		local box = Util.New("Frame", {
+			Size = UDim2.fromOffset(36, 36), BackgroundTransparency = 0.82, ZIndex = 52,
+			ThemeTag = { BackgroundColor3 = opts.Color or "Accent" }, Parent = head,
+		})
+		Util.Corner(11, box)
+		Icons.Create(opts.Icon, {
+			Size = 18, Color = opts.Color or "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			ZIndex = 53, Parent = box,
+		})
+		x = 48
+	end
+	Util.Label({
+		Text = tostring(opts.Title or "Are you sure?"), TextSize = 18, Weight = Enum.FontWeight.Bold,
+		Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x, 1, 0), ZIndex = 52, Parent = head,
+	})
+	if opts.Content then
+		Util.Label({
+			Text = tostring(opts.Content), TextSize = 14, Color = "SubText", Weight = Enum.FontWeight.Regular,
+			Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, LayoutOrder = 2,
+			ZIndex = 52, Parent = card,
+		})
+	end
+
+	local dialog = { Closed = false }
+	function dialog:Close()
+		if self.Closed then return end
+		self.Closed = true
+		Util.Tween(card, 0.18, { GroupTransparency = 1 })
+		Util.Tween(scale, 0.18, { Scale = 0.94 })
+		Util.Tween(overlay, 0.2, { BackgroundTransparency = 1 })
+		task.delay(0.22, function() overlay:Destroy() end)
+	end
+
+	local buttons = opts.Buttons or { { Title = "OK", Variant = "Primary" } }
+	local row = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = 3, ZIndex = 52, Parent = card })
+	local n = #buttons
+	Util.List(row, 8, Enum.FillDirection.Horizontal)
+	for i, b in ipairs(buttons) do
+		local bgKey = b.Variant == "Primary" and "Accent" or (b.Variant == "Danger" and "Danger" or "Element")
+		local fgKey = b.Variant == "Primary" and "AccentText" or (b.Variant == "Danger" and "Knob" or "Text")
+		local btn = Util.New("TextButton", {
+			Text = "", AutoButtonColor = false, Size = UDim2.new(1 / n, -8 * (n - 1) / n, 1, 0), LayoutOrder = i, ZIndex = 52,
+			ThemeTag = { BackgroundColor3 = bgKey }, Parent = row,
+		})
+		Util.Corner(11, btn)
+		local c = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 53, Parent = btn })
+		Util.List(c, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+		if b.Icon then Icons.Create(b.Icon, { Size = 15, Color = fgKey, ZIndex = 54, Parent = c }) end
+		Util.Label({
+			Text = tostring(b.Title or "OK"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = fgKey,
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 54, Parent = c,
+		})
+		btn.MouseButton1Click:Connect(function()
+			dialog:Close()
+			Util.SafeCall(b.Callback)
+		end)
+	end
+
+	Util.Tween(overlay, 0.2, { BackgroundTransparency = 0.45 })
+	Util.Tween(card, 0.25, { GroupTransparency = 0 })
+	Util.Tween(scale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+	return dialog
 end
 
 function Window:_buildProfile(sidebar, popts)

@@ -6,18 +6,45 @@ local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
+local Assets = require("Core/Assets")
 
 local RunService = game:GetService("RunService")
 
+-- Accepts asset ids (123, "rbxassetid://123"), web links (Discord CDN, GitHub raw, any direct
+-- .mp3/.ogg URL) and executor workspace files ("MyHub/song.mp3"). Returns the normalized source.
 local function normalizeId(id)
 	if type(id) == "number" then return "rbxassetid://" .. tostring(id) end
 	if type(id) ~= "string" then return nil end
+	id = id:gsub("^%s+", ""):gsub("%s+$", "")
+	if id == "" then return nil end
+	if id:match("^https?://") then return id end
+	if id:match("%.mp3$") or id:match("%.ogg$") or id:match("%.wav$") then return id end
 	id = id:gsub("%s", "")
 	if id:match("^%d+$") then return "rbxassetid://" .. id end
 	if id:match("^rbxassetid://%d+$") or id:match("^rbxasset://") then return id end
 	local digits = id:match("(%d+)")
 	if digits and #digits >= 5 then return "rbxassetid://" .. digits end
 	return nil
+end
+
+local function isAssetId(src)
+	return src:match("^rbxassetid://") ~= nil or src:match("^rbxasset://") ~= nil
+end
+
+-- "https://cdn.discordapp.com/.../My%20Song.mp3?ex=..." -> "My Song"
+local function nameFromSource(src)
+	if isAssetId(src) then return "Audio " .. (src:match("%d+") or "") end
+	local file = src:gsub("[?#].*$", ""):match("([^/\\]+)$") or "Audio"
+	file = file:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+	file = file:gsub("%.%w+$", ""):gsub("[_%-]+", " ")
+	return file ~= "" and file or "Audio"
+end
+
+local function sourceLabel(src)
+	if isAssetId(src) then return src:gsub("rbxassetid://", "#") end
+	if src:find("discord", 1, true) then return "Discord" end
+	if src:match("^https?://") then return src:match("^https?://([^/]+)") or "Link" end
+	return "File"
 end
 
 local function iconButton(parent, icon, size, colorKey, bgKey)
@@ -180,7 +207,7 @@ return function(container, opts)
 	Icons.Create("music-2", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = idPill })
 	local idBox = Util.New("TextBox", {
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -42, 1, 0), Text = "",
-		PlaceholderText = "rbxassetid://... or numeric ID", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 13,
+		PlaceholderText = "Audio ID, Discord / web link or file", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left, ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" }, Parent = idPill,
 	})
 	local loadBtn = Util.New("TextButton", {
@@ -242,7 +269,7 @@ return function(container, opts)
 		local t = self.Tracks[self.Index]
 		if t then
 			trackLabel.Text = t.Name
-			artistLabel.Text = t.Artist .. "  ·  " .. t.Id:gsub("rbxassetid://", "#")
+			artistLabel.Text = t.Artist .. "  ·  " .. sourceLabel(t.Id)
 		end
 		renderRows()
 	end
@@ -288,7 +315,7 @@ return function(container, opts)
 		local found
 		for i, t in ipairs(self.Tracks) do if t.Id == clean then found = i end end
 		if not found then
-			table.insert(self.Tracks, { Name = name or ("Audio " .. clean:match("%d+")), Artist = artist or "Custom", Id = clean })
+			table.insert(self.Tracks, { Name = name or nameFromSource(clean), Artist = artist or "Custom", Id = clean })
 			found = #self.Tracks
 			buildRows()
 		end
@@ -300,14 +327,40 @@ return function(container, opts)
 		local t = self.Tracks[i]
 		if not t then return end
 		self.Index = i
+		self._loadToken = (self._loadToken or 0) + 1
+		local token = self._loadToken
 		sound:Stop()
-		sound.SoundId = t.Id
-		sound.TimePosition = 0
-		sound:Play()
-		self.Playing = true
 		renderTrack()
-		renderPlay()
-		if opts.OnTrackChanged then Util.SafeCall(opts.OnTrackChanged, t, i) end
+		local function start(contentId)
+			if token ~= self._loadToken then return end
+			sound.SoundId = contentId
+			sound.TimePosition = 0
+			sound:Play()
+			self.Playing = true
+			renderTrack()
+			renderPlay()
+			if opts.OnTrackChanged then Util.SafeCall(opts.OnTrackChanged, t, i) end
+		end
+		if isAssetId(t.Id) then
+			start(t.Id)
+			return
+		end
+		-- web link / file: download through Assets first
+		artistLabel.Text = "Loading audio..."
+		task.spawn(function()
+			local contentId, err = Assets.Resolve(t.Id, "audio")
+			if token ~= self._loadToken then return end
+			if contentId then
+				start(contentId)
+			else
+				self.Playing = false
+				renderTrack()
+				renderPlay()
+				if self.Library then
+					self.Library:Notify({ Title = "Could not load audio", Content = tostring(err), Type = "Error", Duration = 5 })
+				end
+			end
+		end)
 	end
 
 	function self:Play()

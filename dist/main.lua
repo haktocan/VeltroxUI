@@ -1,6 +1,6 @@
 --[[
-  VertoxUI v1.0.0 — modern Roblox UI library
-  Bundled 2026-12-07 from 20 modules. Do not edit; edit src/ and run `node build.js`.
+  VertoxUI v1.1.0 — modern Roblox UI library
+  Bundled 2026-12-07 from 21 modules. Do not edit; edit src/ and run `node build.js`.
 ]]
 local __VMODULES, __VCACHE, __VLOADING = {}, {}, {}
 local function __vrequire(name)
@@ -15,6 +15,253 @@ local function __vrequire(name)
 	if result == nil then result = true end
 	__VCACHE[name] = result
 	return result
+end
+
+__VMODULES["Core/Assets"] = function(require)
+-- VertoxUI / Core / Assets
+-- Turns any media source into something Roblox can display or play:
+--   12345 / "12345" / "rbxassetid://12345"        -> rbxassetid://12345
+--   "rbxasset://", "rbxthumb://"                   -> unchanged
+--   "https://..." (Discord CDN, GitHub raw, ...)   -> downloaded, cached, getcustomasset()
+--   "MyFolder/song.mp3" (executor workspace file)  -> getcustomasset()
+-- Remote and file sources need writefile + getcustomasset; without them Resolve returns nil.
+
+local Assets = {}
+
+Assets.Folder = "VertoxUI/assets"
+
+local cache = {}     -- source -> content id
+local pending = {}   -- source -> true while downloading
+
+local function fn(name)
+	local ok, v = pcall(function() return getfenv(0)[name] end)
+	if ok and type(v) == "function" then return v end
+	return nil
+end
+
+function Assets.IsDirect(src)
+	if type(src) == "number" then return true end
+	if type(src) ~= "string" then return false end
+	return src:match("^%d+$") ~= nil or src:match("^rbxassetid://") ~= nil or src:match("^rbxasset://") ~= nil
+		or src:match("^rbxthumb://") ~= nil or src:match("^rbxhttp://") ~= nil
+end
+
+function Assets.IsRemote(src)
+	return type(src) == "string" and src:match("^https?://") ~= nil
+end
+
+function Assets.Supported()
+	return fn("getcustomasset") ~= nil and fn("writefile") ~= nil
+end
+
+local function direct(src)
+	if type(src) == "number" then return "rbxassetid://" .. tostring(src) end
+	if src:match("^%d+$") then return "rbxassetid://" .. src end
+	return src
+end
+
+local function hash(s)
+	local h = 5381
+	for i = 1, #s do h = (h * 33 + s:byte(i)) % 2147483647 end
+	return string.format("%08x", h)
+end
+
+local ExtByType = {
+	["image/png"] = ".png", ["image/jpeg"] = ".jpg", ["image/jpg"] = ".jpg", ["image/gif"] = ".gif",
+	["image/webp"] = ".webp", ["audio/mpeg"] = ".mp3", ["audio/mp3"] = ".mp3", ["audio/ogg"] = ".ogg",
+	["application/ogg"] = ".ogg", ["audio/wav"] = ".wav", ["audio/x-wav"] = ".wav",
+}
+
+local function extension(url, contentType, kind)
+	local path = url:gsub("[?#].*$", "")
+	local ext = path:match("(%.%w%w?%w?%w?)$")
+	if ext then return ext:lower() end
+	if contentType then
+		local t = contentType:lower():match("^[^;]+")
+		if t and ExtByType[t] then return ExtByType[t] end
+	end
+	return kind == "audio" and ".mp3" or ".png"
+end
+
+local function download(url)
+	local req = fn("request") or fn("http_request") or (syn and syn.request) or (http and http.request)
+	if req then
+		local ok, res = pcall(req, { Url = url, Method = "GET" })
+		if ok and type(res) == "table" then
+			local code = tonumber(res.StatusCode) or 200
+			if code >= 200 and code < 300 and type(res.Body) == "string" and #res.Body > 0 then
+				local headers = res.Headers or {}
+				return res.Body, headers["Content-Type"] or headers["content-type"]
+			end
+			return nil, nil, "HTTP " .. tostring(res.StatusCode)
+		end
+	end
+	local ok, body = pcall(function() return game:HttpGet(url) end)
+	if ok and type(body) == "string" and #body > 0 then return body end
+	return nil, nil, "download failed"
+end
+
+-- Resolve(src, kind?) -> contentId | nil, error
+-- kind: "image" | "audio" (only used to pick a file extension). May yield for remote sources.
+function Assets.Resolve(src, kind)
+	if src == nil or src == "" then return nil, "empty source" end
+	if Assets.IsDirect(src) then return direct(src) end
+	if type(src) ~= "string" then return nil, "unsupported source" end
+	src = src:gsub("^%s+", ""):gsub("%s+$", "")
+	if cache[src] then return cache[src] end
+
+	local getcustomasset = fn("getcustomasset")
+	if not getcustomasset then return nil, "this executor has no getcustomasset" end
+
+	if pending[src] then
+		local t = os.clock()
+		while pending[src] and os.clock() - t < 20 do task.wait(0.05) end
+		if cache[src] then return cache[src] end
+		return nil, "download failed"
+	end
+
+	if Assets.IsRemote(src) then
+		local writefile, isfile = fn("writefile"), fn("isfile")
+		if not writefile then return nil, "this executor has no writefile" end
+		pending[src] = true
+		local path
+		-- reuse a previous download of the same URL (signed Discord links keep their path)
+		local key = src:gsub("[?#].*$", "")
+		local okExisting = false
+		for _, ext in ipairs({ ".png", ".jpg", ".mp3", ".ogg", ".wav", ".gif", ".webp" }) do
+			local p = Assets.Folder .. "/" .. hash(key) .. ext
+			if isfile and select(2, pcall(isfile, p)) == true then path, okExisting = p, true break end
+		end
+		if not okExisting then
+			local body, ctype, err = download(src)
+			if not body then
+				pending[src] = nil
+				return nil, err or "download failed"
+			end
+			path = Assets.Folder .. "/" .. hash(key) .. extension(src, ctype, kind)
+			pcall(function()
+				local mk, isf = fn("makefolder"), fn("isfolder")
+				if mk then
+					if not (isf and isf("VertoxUI")) then mk("VertoxUI") end
+					if not (isf and isf(Assets.Folder)) then mk(Assets.Folder) end
+				end
+			end)
+			local okW, errW = pcall(writefile, path, body)
+			if not okW then
+				pending[src] = nil
+				return nil, "writefile failed: " .. tostring(errW)
+			end
+		end
+		local okA, id = pcall(getcustomasset, path)
+		pending[src] = nil
+		if okA and type(id) == "string" and id ~= "" then
+			cache[src] = id
+			return id
+		end
+		return nil, "getcustomasset failed: " .. tostring(id)
+	end
+
+	-- local workspace file
+	local isfile = fn("isfile")
+	if isfile and select(2, pcall(isfile, src)) == true then
+		local okA, id = pcall(getcustomasset, src)
+		if okA and type(id) == "string" then
+			cache[src] = id
+			return id
+		end
+		return nil, "getcustomasset failed: " .. tostring(id)
+	end
+	return nil, "unknown source: " .. src
+end
+
+-- Apply a source to an ImageLabel/ImageButton property without blocking the caller.
+function Assets.Apply(inst, src, prop, onDone)
+	prop = prop or "Image"
+	if Assets.IsDirect(src) then
+		inst[prop] = direct(src)
+		if onDone then onDone(true) end
+		return
+	end
+	task.spawn(function()
+		local id, err = Assets.Resolve(src, "image")
+		if id and inst.Parent ~= nil then inst[prop] = id end
+		if not id then warn("[VertoxUI] image '" .. tostring(src) .. "': " .. tostring(err)) end
+		if onDone then onDone(id ~= nil, err) end
+	end)
+end
+
+-- Animated image inside `frame` (Roblox cannot play GIFs, so animation is frame based):
+--   { Frames = { src1, src2, ... }, FPS = 12 }                         -- separate images
+--   { Sheet = src, Columns = 5, Rows = 4, Count = 20, FPS = 15 }       -- one spritesheet
+-- Use tools/gif2sheet.py to turn a GIF into a spritesheet. Returns a controller with :Stop().
+function Assets.Animate(frame, anim, props)
+	props = props or {}
+	local controller = { Running = true }
+	local fps = math.max(tonumber(anim.FPS) or 12, 1)
+	local holder = Instance.new("Frame")
+	holder.Name = "Animation"
+	holder.BackgroundTransparency = 1
+	holder.ClipsDescendants = true
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.ZIndex = props.ZIndex or 1
+	holder.Parent = frame
+	local img = Instance.new("ImageLabel")
+	img.BackgroundTransparency = 1
+	img.ImageTransparency = props.ImageTransparency or 0
+	img.ZIndex = props.ZIndex or 1
+	img.Parent = holder
+	controller.Holder, controller.Image = holder, img
+
+	if anim.Sheet then
+		local cols = math.max(tonumber(anim.Columns) or 1, 1)
+		local rows = math.max(tonumber(anim.Rows) or 1, 1)
+		local count = math.min(tonumber(anim.Count) or cols * rows, cols * rows)
+		img.ScaleType = Enum.ScaleType.Stretch
+		img.Size = UDim2.fromScale(cols, rows)
+		Assets.Apply(img, anim.Sheet)
+		task.spawn(function()
+			local i = 0
+			while controller.Running and holder.Parent do
+				local c, r = i % cols, math.floor(i / cols)
+				img.Position = UDim2.fromScale(-c, -r)
+				i = (i + 1) % count
+				task.wait(1 / fps)
+			end
+		end)
+	elseif type(anim.Frames) == "table" and #anim.Frames > 0 then
+		img.ScaleType = props.ScaleType or Enum.ScaleType.Crop
+		img.Size = UDim2.fromScale(1, 1)
+		task.spawn(function()
+			local ids = {}
+			for i, src in ipairs(anim.Frames) do
+				ids[i] = Assets.Resolve(src, "image")
+			end
+			pcall(function()
+				local list = {}
+				for _, id in pairs(ids) do
+					local probe = Instance.new("ImageLabel")
+					probe.Image = id
+					table.insert(list, probe)
+				end
+				game:GetService("ContentProvider"):PreloadAsync(list)
+			end)
+			local i = 1
+			while controller.Running and holder.Parent do
+				if ids[i] then img.Image = ids[i] end
+				i = i % #anim.Frames + 1
+				task.wait(1 / fps)
+			end
+		end)
+	end
+
+	function controller:Stop()
+		self.Running = false
+		holder:Destroy()
+	end
+	return controller
+end
+
+return Assets
 end
 
 __VMODULES["Core/Config"] = function(require)
@@ -269,6 +516,7 @@ __VMODULES["Core/Icons"] = function(require)
 -- render as a broken image: they fall back to a themed glyph.
 
 local Theme = require("Core/Theme")
+local Assets = require("Core/Assets")
 
 local Icons = {}
 
@@ -386,9 +634,12 @@ function Icons.Parse(icon)
 	if type(icon) == "number" then return "asset", "rbxassetid://" .. tostring(icon) end
 	if type(icon) ~= "string" then return nil end
 	if icon:match("^%d+$") then return "asset", "rbxassetid://" .. icon end
-	if icon:match("^rbxassetid://") or icon:match("^rbxasset://") or icon:match("^rbxthumb://")
-		or icon:match("^https?://") or icon:match("^rbxhttp://") then
+	if icon:match("^rbxassetid://") or icon:match("^rbxasset://") or icon:match("^rbxthumb://") or icon:match("^rbxhttp://") then
 		return "asset", icon
+	end
+	-- web URL or executor workspace file (e.g. "MyHub/logo.png"): resolved through Assets
+	if icon:match("^https?://") or icon:match("%.png$") or icon:match("%.jpe?g$") then
+		return "remote", icon
 	end
 	local prefix, rest = icon:match("^(%w+):(.+)$")
 	if prefix and Icons.Types[prefix:lower()] then
@@ -402,6 +653,7 @@ function Icons.Get(icon)
 	local kind, value, iconType, name = Icons.Parse(icon)
 	if not kind then return nil end
 	if kind == "asset" then return { Image = value } end
+	if kind == "remote" then return nil end
 	local custom = Icons.Custom[iconType .. ":" .. name] or Icons.Custom[name]
 	if custom then return normalize(custom) end
 	local res = fromRemote(name, iconType)
@@ -439,7 +691,17 @@ function Icons.Create(icon, opts)
 	local color = opts.Color or "Icon"
 	local data = Icons.Get(icon)
 	local inst
-	if data then
+	if Icons.Parse(icon) == "remote" then
+		-- downloaded image: shown untinted once it arrives
+		inst = Instance.new("ImageLabel")
+		inst.BackgroundTransparency = 1
+		inst.ScaleType = Enum.ScaleType.Fit
+		inst.Image = ""
+		Assets.Apply(inst, icon)
+		if opts.ForceTint then
+			if typeof(color) == "Color3" then inst.ImageColor3 = color else Theme.Bind(inst, { ImageColor3 = color }) end
+		end
+	elseif data then
 		inst = Instance.new("ImageLabel")
 		inst.BackgroundTransparency = 1
 		inst.Image = data.Image
@@ -493,15 +755,28 @@ end
 
 __VMODULES["Core/Notify"] = function(require)
 -- VertoxUI / Core / Notify
--- Bottom-right stacked toast notifications.
+-- Stacked toast notifications.
+-- opts: Title, Content, Type ("Info" | "Success" | "Warning" | "Error"), Icon, Image (avatar/logo, any asset source),
+--       Duration (seconds, 0 = stays until closed), Buttons = { { Title, Icon, Variant = "Primary", Callback } },
+--       Callback (click on the card), OnClose, Sound (asset id), Color (theme key overriding the type color)
 
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
+local Assets = require("Core/Assets")
+
+local RunService = game:GetService("RunService")
 
 local Notify = {}
 
+Notify.Position = "BottomRight" -- BottomRight | TopRight | BottomLeft | TopLeft
+Notify.Max = 5
+Notify.Width = 330
+Notify.DefaultSound = nil
+
 local holder
+local active = {}
+local order = 0
 
 local TypeStyle = {
 	Info = { Icon = "info", Color = "Accent" },
@@ -510,150 +785,262 @@ local TypeStyle = {
 	Error = { Icon = "circle-x", Color = "Danger" },
 }
 
+local function placeHolder()
+	if not holder then return end
+	local right = Notify.Position:find("Right") ~= nil
+	local bottom = Notify.Position:find("Bottom") ~= nil
+	holder.AnchorPoint = Vector2.new(right and 1 or 0, bottom and 1 or 0)
+	holder.Position = UDim2.new(right and 1 or 0, right and -16 or 16, bottom and 1 or 0, bottom and -16 or 16)
+	holder.Size = UDim2.new(0, Notify.Width, 1, -32)
+	local layout = holder:FindFirstChildOfClass("UIListLayout")
+	if layout then
+		layout.HorizontalAlignment = right and Enum.HorizontalAlignment.Right or Enum.HorizontalAlignment.Left
+		layout.VerticalAlignment = bottom and Enum.VerticalAlignment.Bottom or Enum.VerticalAlignment.Top
+	end
+end
+
 function Notify.Init(screenGui)
 	if holder and holder.Parent then return holder end
 	holder = Util.New("Frame", {
 		Name = "Notifications",
 		BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -16, 1, -16),
-		Size = UDim2.new(0, 300, 1, -32),
 		ZIndex = 100,
 		Parent = screenGui,
 	})
-	Util.List(holder, 8, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Bottom)
+	Util.List(holder, 10)
+	placeHolder()
 	return holder
 end
 
-local order = 0
+function Notify.SetPosition(pos)
+	Notify.Position = pos
+	placeHolder()
+end
 
 function Notify.Send(opts)
 	opts = opts or {}
-	if not holder then return nil end
+	if not holder or not holder.Parent then return nil end
 	local style = TypeStyle[opts.Type or "Info"] or TypeStyle.Info
+	local colorKey = opts.Color or style.Color
 	local duration = tonumber(opts.Duration) or 5
+	local fromRight = Notify.Position:find("Right") ~= nil
+	local slide = fromRight and 60 or -60
 	order = order + 1
 
-	-- outer wrapper animates height so the stack slides smoothly
+	-- newest closest to the screen edge
+	local bottom = Notify.Position:find("Bottom") ~= nil
 	local wrap = Util.New("Frame", {
 		Name = "Toast",
 		BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 0, 0),
-		ClipsDescendants = false,
-		LayoutOrder = order,
+		LayoutOrder = bottom and order or -order,
 		ZIndex = 100,
 		Parent = holder,
 	})
 
 	local card = Util.New("CanvasGroup", {
-		BackgroundTransparency = 0,
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		Position = UDim2.new(1, 40, 0, 0),
+		Position = UDim2.fromOffset(slide, 0),
 		GroupTransparency = 1,
+		BackgroundTransparency = 0.04,
 		ZIndex = 100,
 		ThemeTag = { BackgroundColor3 = "Notification" },
 		Parent = wrap,
 	})
-	Util.Corner(14, card)
+	Util.Corner(16, card)
 	Util.Stroke(card, "Stroke", 0.9)
-	Util.Padding(card, 12, 12, 14, 12)
 
-	local accentBar = Util.New("Frame", {
-		Size = UDim2.new(0, 3, 1, -24),
-		Position = UDim2.new(0, -6, 0, 12),
-		BorderSizePixel = 0,
-		ThemeTag = { BackgroundColor3 = style.Color },
-		Parent = card,
+	-- soft accent glow on the leading edge
+	local glow = Util.New("Frame", {
+		BorderSizePixel = 0, Size = UDim2.new(0.55, 0, 1, 0), BackgroundTransparency = 0,
+		ThemeTag = { BackgroundColor3 = colorKey }, Parent = card,
 	})
-	Util.Round(accentBar)
+	Util.New("UIGradient", {
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 1) }),
+		Parent = glow,
+	})
+	local bar = Util.New("Frame", {
+		BorderSizePixel = 0, Position = UDim2.new(0, 0, 0, 14), Size = UDim2.new(0, 3, 1, -28),
+		ThemeTag = { BackgroundColor3 = colorKey }, Parent = card,
+	})
+	Util.Round(bar)
 
+	local inner = Util.New("Frame", {
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = card,
+	})
+	Util.Padding(inner, 14, 14, 16, 16)
+	Util.List(inner, 10)
+
+	-- header row: icon/image, texts, close
 	local row = Util.New("Frame", {
-		BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Parent = card,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = inner,
 	})
-
-	local iconBox = Util.New("Frame", {
-		Size = UDim2.fromOffset(30, 30),
-		BackgroundTransparency = 0.82,
-		ThemeTag = { BackgroundColor3 = style.Color },
-		Parent = row,
+	local leadSize = opts.Image and 40 or 34
+	local lead = Util.New("Frame", {
+		Size = UDim2.fromOffset(leadSize, leadSize), BackgroundTransparency = opts.Image and 1 or 0.82,
+		ThemeTag = { BackgroundColor3 = colorKey }, Parent = row,
 	})
-	Util.Corner(9, iconBox)
-	Icons.Create(opts.Icon or style.Icon, {
-		Size = 16, Color = style.Color, AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5), Parent = iconBox,
-	})
-
-	local texts = Util.New("Frame", {
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(40, 0),
-		Size = UDim2.new(1, -64, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		Parent = row,
-	})
-	Util.List(texts, 2)
-	Util.Label({
-		Text = tostring(opts.Title or "Notification"), TextSize = 15, Weight = Enum.FontWeight.SemiBold,
-		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, Parent = texts,
-	})
-	if opts.Content and opts.Content ~= "" then
-		Util.Label({
-			Text = tostring(opts.Content), TextSize = 13, Color = "SubText", Weight = Enum.FontWeight.Regular,
-			Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
-			LayoutOrder = 2, Parent = texts,
+	if opts.Image then
+		Util.Round(lead)
+		local img = Util.New("ImageLabel", {
+			BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ScaleType = Enum.ScaleType.Crop, Parent = lead,
+		})
+		Util.Round(img)
+		Util.Stroke(img, colorKey, 0.3, 1.5)
+		Assets.Apply(img, opts.Image)
+	else
+		Util.Corner(11, lead)
+		Icons.Create(opts.Icon or style.Icon, {
+			Size = 18, Color = colorKey, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = lead,
 		})
 	end
 
+	local texts = Util.New("Frame", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(leadSize + 12, 0), Size = UDim2.new(1, -(leadSize + 40), 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, Parent = row,
+	})
+	Util.List(texts, 3)
+	Util.New("UISizeConstraint", { MinSize = Vector2.new(0, leadSize), Parent = texts })
+	local titleLabel = Util.Label({
+		Text = tostring(opts.Title or "Notification"), TextSize = 15, Weight = Enum.FontWeight.Bold,
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, Parent = texts,
+	})
+	local contentLabel = Util.Label({
+		Text = tostring(opts.Content or ""), TextSize = 13, Color = "SubText", Weight = Enum.FontWeight.Regular,
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, LayoutOrder = 2,
+		Visible = opts.Content ~= nil and opts.Content ~= "", Parent = texts,
+	})
+
 	local closeBtn = Util.New("TextButton", {
-		Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0),
-		Size = UDim2.fromOffset(20, 20), Parent = row,
+		Text = "", AutoButtonColor = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 4, 0, -2), Size = UDim2.fromOffset(24, 24), ZIndex = 3, Parent = row,
 	})
+	Util.Round(closeBtn)
+	Theme.Bind(closeBtn, { BackgroundColor3 = "ElementHover" })
 	Icons.Create("x", { Size = 14, Color = "SubText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = closeBtn })
+	closeBtn.MouseEnter:Connect(function() Util.Tween(closeBtn, 0.15, { BackgroundTransparency = 0 }) end)
+	closeBtn.MouseLeave:Connect(function() Util.Tween(closeBtn, 0.15, { BackgroundTransparency = 1 }) end)
 
-	local progress = Util.New("Frame", {
-		BackgroundTransparency = 0.6,
-		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, 2),
-		Position = UDim2.new(0, 0, 1, 12),
-		ThemeTag = { BackgroundColor3 = style.Color },
-		Parent = card,
+	local toast = { Closed = false }
+
+	-- action buttons
+	if type(opts.Buttons) == "table" and #opts.Buttons > 0 then
+		local btnRow = Util.New("Frame", {
+			BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 32), LayoutOrder = 2, Parent = inner,
+		})
+		local n = math.min(#opts.Buttons, 3)
+		Util.List(btnRow, 8, Enum.FillDirection.Horizontal)
+		for i = 1, n do
+			local b = opts.Buttons[i]
+			local primary = b.Variant == "Primary" or (b.Variant == nil and i == 1 and n > 1)
+			local bg = primary and colorKey or "Element"
+			local fg = primary and (colorKey == "Accent" and "AccentText" or "Background") or "Text"
+			local btn = Util.New("TextButton", {
+				Text = "", AutoButtonColor = false, Size = UDim2.new(1 / n, -8 * (n - 1) / n, 1, 0), LayoutOrder = i,
+				ThemeTag = { BackgroundColor3 = bg }, Parent = btnRow,
+			})
+			Util.Corner(10, btn)
+			local c = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = btn })
+			Util.List(c, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+			if b.Icon then Icons.Create(b.Icon, { Size = 14, Color = fg, Parent = c }) end
+			Util.Label({
+				Text = tostring(b.Title or "OK"), TextSize = 13, Weight = Enum.FontWeight.SemiBold, Color = fg,
+				AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = c,
+			})
+			btn.MouseButton1Click:Connect(function()
+				Util.SafeCall(b.Callback)
+				if b.KeepOpen ~= true then task.spawn(toast.Close, toast) end
+			end)
+		end
+	end
+
+	-- progress
+	local track = Util.New("Frame", {
+		BackgroundTransparency = 0.9, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 3), LayoutOrder = 3,
+		Visible = duration > 0, ThemeTag = { BackgroundColor3 = "Stroke" }, Parent = inner,
 	})
+	Util.Round(track)
+	local fill = Util.New("Frame", {
+		BorderSizePixel = 0, Size = UDim2.fromScale(1, 1), ThemeTag = { BackgroundColor3 = colorKey }, Parent = track,
+	})
+	Util.Round(fill)
 
-	local closed = false
-	local toast = {}
+	-- click on the card body
+	local hover = false
+	local hit = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = card,
+	})
+	hit.MouseEnter:Connect(function() hover = true end)
+	hit.MouseLeave:Connect(function() hover = false end)
+	if opts.Callback then
+		hit.MouseButton1Click:Connect(function()
+			Util.SafeCall(opts.Callback)
+			task.spawn(toast.Close, toast)
+		end)
+	end
+	-- keep foreground controls above the hit area
+	for _, d in ipairs({ row, closeBtn }) do d.ZIndex = 2 end
+	inner.ZIndex = 2
 
 	function toast:Close()
-		if closed then return end
-		closed = true
-		Util.Tween(card, 0.3, { GroupTransparency = 1, Position = UDim2.new(1, 40, 0, 0) })
-		task.wait(0.2)
+		if self.Closed then return end
+		self.Closed = true
+		for i, t in ipairs(active) do if t == self then table.remove(active, i) break end end
+		Util.Tween(card, 0.25, { GroupTransparency = 1, Position = UDim2.fromOffset(slide, 0) })
+		task.wait(0.18)
 		Util.Tween(wrap, 0.25, { Size = UDim2.new(1, 0, 0, 0) })
 		task.wait(0.27)
-		Theme.Unbind(card)
 		wrap:Destroy()
 		if opts.OnClose then Util.SafeCall(opts.OnClose) end
+	end
+	function toast:SetTitle(t) titleLabel.Text = tostring(t) end
+	function toast:SetContent(t)
+		contentLabel.Text = tostring(t or "")
+		contentLabel.Visible = t ~= nil and t ~= ""
 	end
 
 	closeBtn.MouseButton1Click:Connect(function() task.spawn(toast.Close, toast) end)
 
-	-- animate in
+	table.insert(active, toast)
+	while #active > Notify.Max do
+		local oldest = table.remove(active, 1)
+		task.spawn(oldest.Close, oldest)
+	end
+
+	local soundId = opts.Sound or Notify.DefaultSound
+	if soundId then
+		task.spawn(function()
+			local id = Assets.Resolve(soundId, "audio")
+			if not id then return end
+			local s = Instance.new("Sound")
+			s.SoundId = id
+			s.Volume = 0.5
+			s.Parent = game:GetService("SoundService")
+			s:Play()
+			s.Ended:Connect(function() s:Destroy() end)
+			task.delay(10, function() if s.Parent then s:Destroy() end end)
+		end)
+	end
+
 	task.defer(function()
 		local h = card.AbsoluteSize.Y
 		if h <= 1 then task.wait() h = card.AbsoluteSize.Y end
-		Util.Tween(wrap, 0.25, { Size = UDim2.new(1, 0, 0, h) })
-		Util.Tween(card, 0.4, { GroupTransparency = 0, Position = UDim2.new(0, 0, 0, 0) })
+		Util.Tween(wrap, 0.3, { Size = UDim2.new(1, 0, 0, h) })
+		Util.Tween(card, 0.45, { GroupTransparency = 0, Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint)
 		card:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-			if not closed then wrap.Size = UDim2.new(1, 0, 0, card.AbsoluteSize.Y) end
+			if not toast.Closed then wrap.Size = UDim2.new(1, 0, 0, card.AbsoluteSize.Y) end
 		end)
-		if duration > 0 then
-			Util.Tween(progress, duration, { Size = UDim2.new(0, 0, 0, 2) }, Enum.EasingStyle.Linear)
-			task.wait(duration)
-			toast:Close()
+		if duration <= 0 then return end
+		local remaining = duration
+		while remaining > 0 and not toast.Closed do
+			local dt = RunService.Heartbeat:Wait()
+			if not hover then
+				remaining = remaining - dt
+				fill.Size = UDim2.fromScale(math.max(remaining / duration, 0), 1)
+			end
 		end
+		toast:Close()
 	end)
 
 	return toast
@@ -761,7 +1148,13 @@ function Theme.Get(key)
 	return v or Color3.new(1, 0, 1)
 end
 
--- Bind: map of Property -> ThemeKey (or function(theme) -> value)
+local function valueOf(key, theme)
+	if type(key) == "function" then return key(theme) end
+	if typeof(key) == "Color3" then return key end
+	return Theme.Get(key)
+end
+
+-- Bind: map of Property -> ThemeKey (or Color3, or function(theme) -> value)
 function Theme.Bind(inst, map)
 	local existing = bindings[inst]
 	if existing then
@@ -771,7 +1164,7 @@ function Theme.Bind(inst, map)
 		existing = map
 	end
 	for prop, key in pairs(map) do
-		local value = type(key) == "function" and key(Theme.Current) or Theme.Get(key)
+		local value = valueOf(key, Theme.Current)
 		pcall(function() inst[prop] = value end)
 	end
 	return inst
@@ -797,6 +1190,8 @@ function Theme.Add(name, palette)
 	local t = {}
 	for k, v in pairs(palette or {}) do
 		if typeof(v) == "Color3" then
+			t[k] = v
+		elseif k == "BackgroundImage" or k == "BackgroundImageTransparency" then
 			t[k] = v
 		elseif type(v) == "string" and v:sub(1, 1) == "#" then
 			local hex = v:sub(2)
@@ -825,7 +1220,7 @@ function Theme.Set(name, instant)
 		if typeof(inst) == "Instance" and inst.Parent ~= nil then
 			local goal = {}
 			for prop, key in pairs(map) do
-				goal[prop] = type(key) == "function" and key(resolved) or Theme.Get(key)
+				goal[prop] = valueOf(key, resolved)
 			end
 			local ok = pcall(function() TweenService:Create(inst, info, goal):Play() end)
 			if not ok then
@@ -1181,55 +1576,95 @@ __VMODULES["Elements/Banner"] = function(require)
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
+local Assets = require("Core/Assets")
 
 local M = {}
 
--- opts: Title, Desc, Icon, Image (asset / rbxthumb), Height, Buttons = { {Title, Icon, Callback} }
+local WHITE = Color3.new(1, 1, 1)
+
+-- opts:
+--   Title, Desc, Icon, Tag, Height
+--   Image                -- round avatar/logo on the right (any asset source)
+--   Background           -- full-size background image (asset id, URL, Discord link, workspace file)
+--   Animation            -- animated background: { Frames = {...}, FPS } or { Sheet, Columns, Rows, Count, FPS }
+--   BackgroundTransparency, Overlay (0..1 darkness behind the text, default 0.35 with a background)
+--   Buttons = { { Title, Icon, Variant = "Primary", Callback } }
 function M.Banner(container, opts)
 	opts = opts or {}
-	local height = opts.Height or 128
+	local height = opts.Height or 132
+	local hasMedia = opts.Background ~= nil or opts.Animation ~= nil
+	local textColor = hasMedia and WHITE or "AccentText"
 	local banner = { Type = "Banner", Title = opts.Title }
 
 	local frame = Util.New("Frame", {
 		Name = "Banner", Size = UDim2.new(1, 0, 0, height), ClipsDescendants = true,
-		ThemeTag = { BackgroundColor3 = "Accent" }, Parent = container.Holder,
+		ThemeTag = { BackgroundColor3 = hasMedia and "Element" or "Accent" }, Parent = container.Holder,
 	})
 	Util.Corner(18, frame)
-	local grad = Util.New("UIGradient", {
-		Rotation = 20,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(70, 70, 80)),
-		}),
-		Parent = frame,
-	})
 	banner.Frame = frame
 
-	-- decorative orbs
-	for i, d in ipairs({ { 1.02, -0.35, 200, 0.82 }, { 0.82, 0.55, 140, 0.88 }, { 0.62, -0.6, 110, 0.9 } }) do
-		local orb = Util.New("Frame", {
-			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(d[1], d[2]),
-			Size = UDim2.fromOffset(d[3], d[3]), BackgroundColor3 = Color3.new(1, 1, 1),
-			BackgroundTransparency = d[4], Parent = frame,
+	if not hasMedia then
+		Util.New("UIGradient", {
+			Rotation = 20,
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, WHITE),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(70, 70, 80)),
+			}),
+			Parent = frame,
 		})
-		Util.Round(orb)
+		for _, d in ipairs({ { 1.02, -0.35, 200, 0.82 }, { 0.82, 0.55, 140, 0.88 }, { 0.62, -0.6, 110, 0.9 } }) do
+			local orb = Util.New("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(d[1], d[2]),
+				Size = UDim2.fromOffset(d[3], d[3]), BackgroundColor3 = WHITE,
+				BackgroundTransparency = d[4], Parent = frame,
+			})
+			Util.Round(orb)
+		end
+	else
+		local media = Util.New("Frame", {
+			Name = "Media", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = frame,
+		})
+		Util.Corner(18, media)
+		if opts.Background then
+			local bg = Util.New("ImageLabel", {
+				Name = "Background", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+				ScaleType = Enum.ScaleType.Crop, ImageTransparency = opts.BackgroundTransparency or 0, Parent = media,
+			})
+			Util.Corner(18, bg)
+			Assets.Apply(bg, opts.Background)
+			banner.BackgroundLabel = bg
+		end
+		if opts.Animation then
+			banner.Animation = Assets.Animate(media, opts.Animation, { ImageTransparency = opts.BackgroundTransparency })
+		end
+		-- readability scrim: dark on the text side, fading out
+		local scrim = Util.New("Frame", {
+			Name = "Scrim", BackgroundColor3 = Color3.new(0, 0, 0), Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = frame,
+		})
+		Util.Corner(18, scrim)
+		local dark = 1 - (opts.Overlay or 0.55)
+		Util.New("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, dark), NumberSequenceKeypoint.new(0.6, math.min(dark + 0.35, 1)), NumberSequenceKeypoint.new(1, 1),
+			}),
+			Parent = scrim,
+		})
 	end
 
 	local rightW = 0
 	if opts.Image then
-		local data = Icons.Get(opts.Image)
 		local size = height - 36
 		local imgHolder = Util.New("Frame", {
 			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Size = UDim2.fromOffset(size, size),
-			BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, ZIndex = 2, Parent = frame,
+			BackgroundColor3 = WHITE, BackgroundTransparency = 0.8, ZIndex = 2, Parent = frame,
 		})
 		Util.Round(imgHolder)
-		Util.New("UIStroke", { Color = Color3.new(1, 1, 1), Transparency = 0.5, Thickness = 2, Parent = imgHolder })
+		Util.New("UIStroke", { Color = WHITE, Transparency = 0.5, Thickness = 2, Parent = imgHolder })
 		local img = Util.New("ImageLabel", {
-			BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Image = data and data.Image or "",
-			ZIndex = 3, Parent = imgHolder,
+			BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ScaleType = Enum.ScaleType.Crop, ZIndex = 3, Parent = imgHolder,
 		})
 		Util.Round(img)
+		Assets.Apply(img, opts.Image)
 		banner.ImageLabel = img
 		rightW = size + 30
 	end
@@ -1240,38 +1675,69 @@ function M.Banner(container, opts)
 	})
 	Util.List(content, 4, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
 
-	if opts.Icon then
+	if opts.Icon or opts.Tag then
 		local chip = Util.New("Frame", {
-			BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, Size = UDim2.fromOffset(0, 24),
+			BackgroundColor3 = WHITE, BackgroundTransparency = hasMedia and 0.85 or 0.8, Size = UDim2.fromOffset(0, 24),
 			AutomaticSize = Enum.AutomaticSize.X, ZIndex = 2, Parent = content,
 		})
 		Util.Round(chip)
 		Util.Padding(chip, 0, 10, 0, 8)
 		Util.List(chip, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
-		Icons.Create(opts.Icon, { Size = 14, Color = "AccentText", ZIndex = 3, Parent = chip })
+		if opts.Icon then Icons.Create(opts.Icon, { Size = 14, Color = textColor, ZIndex = 3, Parent = chip }) end
 		Util.Label({
-			Text = tostring(opts.Tag or "VertoxUI"), TextSize = 12, Weight = Enum.FontWeight.Bold, Color = "AccentText",
+			Text = tostring(opts.Tag or "VertoxUI"), TextSize = 12, Weight = Enum.FontWeight.Bold, Color = textColor,
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 3, Parent = chip,
 		})
 	end
 	banner.TitleLabel = Util.Label({
 		Text = tostring(opts.Title or "Welcome"), TextSize = opts.TitleSize or 24, Weight = Enum.FontWeight.Bold,
-		Color = "AccentText", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
+		Color = textColor, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
 		LayoutOrder = 2, ZIndex = 2, Parent = content,
 	})
 	banner.DescLabel = Util.Label({
-		Text = tostring(opts.Desc or ""), TextSize = 14, Weight = Enum.FontWeight.Medium, Color = "AccentText",
-		TextTransparency = 0.25, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
+		Text = tostring(opts.Desc or ""), TextSize = 14, Weight = Enum.FontWeight.Medium, Color = textColor,
+		TextTransparency = 0.2, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
 		LayoutOrder = 3, ZIndex = 2, Visible = opts.Desc ~= nil, Parent = content,
 	})
+
+	if type(opts.Buttons) == "table" and #opts.Buttons > 0 then
+		local row = Util.New("Frame", {
+			BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = 4, ZIndex = 2, Parent = content,
+		})
+		Util.List(row, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Bottom)
+		for i, b in ipairs(opts.Buttons) do
+			local primary = b.Variant == "Primary"
+			local btn = Util.New("TextButton", {
+				Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundColor3 = WHITE, BackgroundTransparency = primary and 0 or 0.82, LayoutOrder = i, ZIndex = 3, Parent = row,
+			})
+			Util.Round(btn)
+			Util.Padding(btn, 0, 12, 0, 10)
+			Util.List(btn, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+			local fg = primary and Color3.fromRGB(15, 15, 18) or WHITE
+			if b.Icon then Icons.Create(b.Icon, { Size = 13, Color = fg, ZIndex = 4, Parent = btn }) end
+			local l = Util.Label({
+				Text = tostring(b.Title or "Button"), TextSize = 13, Weight = Enum.FontWeight.SemiBold, Color = fg,
+				AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 4, Parent = btn,
+			})
+			btn.MouseButton1Click:Connect(function() Util.SafeCall(b.Callback) end)
+		end
+		content.Size = UDim2.new(1, -(44 + rightW), 1, -10)
+	end
 
 	function banner:SetTitle(t) self.TitleLabel.Text = tostring(t) end
 	function banner:SetDesc(t) self.DescLabel.Text = tostring(t) self.DescLabel.Visible = t ~= nil end
 	function banner:SetImage(img)
-		if self.ImageLabel then self.ImageLabel.Image = (Icons.Get(img) or {}).Image or "" end
+		if self.ImageLabel then Assets.Apply(self.ImageLabel, img) end
+	end
+	function banner:SetBackground(src)
+		if self.BackgroundLabel then Assets.Apply(self.BackgroundLabel, src) end
 	end
 	function banner:SetVisible(v) frame.Visible = v and true or false end
-	function banner:Destroy() frame:Destroy() end
+	function banner:Destroy()
+		if self.Animation then self.Animation:Stop() end
+		frame:Destroy()
+	end
 	return banner
 end
 
@@ -2448,18 +2914,45 @@ local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
+local Assets = require("Core/Assets")
 
 local RunService = game:GetService("RunService")
 
+-- Accepts asset ids (123, "rbxassetid://123"), web links (Discord CDN, GitHub raw, any direct
+-- .mp3/.ogg URL) and executor workspace files ("MyHub/song.mp3"). Returns the normalized source.
 local function normalizeId(id)
 	if type(id) == "number" then return "rbxassetid://" .. tostring(id) end
 	if type(id) ~= "string" then return nil end
+	id = id:gsub("^%s+", ""):gsub("%s+$", "")
+	if id == "" then return nil end
+	if id:match("^https?://") then return id end
+	if id:match("%.mp3$") or id:match("%.ogg$") or id:match("%.wav$") then return id end
 	id = id:gsub("%s", "")
 	if id:match("^%d+$") then return "rbxassetid://" .. id end
 	if id:match("^rbxassetid://%d+$") or id:match("^rbxasset://") then return id end
 	local digits = id:match("(%d+)")
 	if digits and #digits >= 5 then return "rbxassetid://" .. digits end
 	return nil
+end
+
+local function isAssetId(src)
+	return src:match("^rbxassetid://") ~= nil or src:match("^rbxasset://") ~= nil
+end
+
+-- "https://cdn.discordapp.com/.../My%20Song.mp3?ex=..." -> "My Song"
+local function nameFromSource(src)
+	if isAssetId(src) then return "Audio " .. (src:match("%d+") or "") end
+	local file = src:gsub("[?#].*$", ""):match("([^/\\]+)$") or "Audio"
+	file = file:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+	file = file:gsub("%.%w+$", ""):gsub("[_%-]+", " ")
+	return file ~= "" and file or "Audio"
+end
+
+local function sourceLabel(src)
+	if isAssetId(src) then return src:gsub("rbxassetid://", "#") end
+	if src:find("discord", 1, true) then return "Discord" end
+	if src:match("^https?://") then return src:match("^https?://([^/]+)") or "Link" end
+	return "File"
 end
 
 local function iconButton(parent, icon, size, colorKey, bgKey)
@@ -2622,7 +3115,7 @@ return function(container, opts)
 	Icons.Create("music-2", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = idPill })
 	local idBox = Util.New("TextBox", {
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -42, 1, 0), Text = "",
-		PlaceholderText = "rbxassetid://... or numeric ID", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 13,
+		PlaceholderText = "Audio ID, Discord / web link or file", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left, ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" }, Parent = idPill,
 	})
 	local loadBtn = Util.New("TextButton", {
@@ -2684,7 +3177,7 @@ return function(container, opts)
 		local t = self.Tracks[self.Index]
 		if t then
 			trackLabel.Text = t.Name
-			artistLabel.Text = t.Artist .. "  ·  " .. t.Id:gsub("rbxassetid://", "#")
+			artistLabel.Text = t.Artist .. "  ·  " .. sourceLabel(t.Id)
 		end
 		renderRows()
 	end
@@ -2730,7 +3223,7 @@ return function(container, opts)
 		local found
 		for i, t in ipairs(self.Tracks) do if t.Id == clean then found = i end end
 		if not found then
-			table.insert(self.Tracks, { Name = name or ("Audio " .. clean:match("%d+")), Artist = artist or "Custom", Id = clean })
+			table.insert(self.Tracks, { Name = name or nameFromSource(clean), Artist = artist or "Custom", Id = clean })
 			found = #self.Tracks
 			buildRows()
 		end
@@ -2742,14 +3235,40 @@ return function(container, opts)
 		local t = self.Tracks[i]
 		if not t then return end
 		self.Index = i
+		self._loadToken = (self._loadToken or 0) + 1
+		local token = self._loadToken
 		sound:Stop()
-		sound.SoundId = t.Id
-		sound.TimePosition = 0
-		sound:Play()
-		self.Playing = true
 		renderTrack()
-		renderPlay()
-		if opts.OnTrackChanged then Util.SafeCall(opts.OnTrackChanged, t, i) end
+		local function start(contentId)
+			if token ~= self._loadToken then return end
+			sound.SoundId = contentId
+			sound.TimePosition = 0
+			sound:Play()
+			self.Playing = true
+			renderTrack()
+			renderPlay()
+			if opts.OnTrackChanged then Util.SafeCall(opts.OnTrackChanged, t, i) end
+		end
+		if isAssetId(t.Id) then
+			start(t.Id)
+			return
+		end
+		-- web link / file: download through Assets first
+		artistLabel.Text = "Loading audio..."
+		task.spawn(function()
+			local contentId, err = Assets.Resolve(t.Id, "audio")
+			if token ~= self._loadToken then return end
+			if contentId then
+				start(contentId)
+			else
+				self.Playing = false
+				renderTrack()
+				renderPlay()
+				if self.Library then
+					self.Library:Notify({ Title = "Could not load audio", Content = tostring(err), Type = "Error", Duration = 5 })
+				end
+			end
+		end)
 	end
 
 	function self:Play()
@@ -3371,6 +3890,7 @@ local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Config = require("Core/Config")
+local Assets = require("Core/Assets")
 local Container = require("Elements/Container")
 
 local UIS = Util.Services.UserInputService
@@ -3584,6 +4104,14 @@ function Window.new(library, opts)
 	})
 	Util.Corner(18, bg)
 	Util.Stroke(bg, "Stroke", 0.9)
+	-- optional background image (window option or the theme's BackgroundImage)
+	local bgImage = Util.New("ImageLabel", {
+		Name = "BackgroundImage", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ScaleType = Enum.ScaleType.Crop,
+		ImageTransparency = 1, Visible = false, Parent = bg,
+	})
+	Util.Corner(18, bgImage)
+	self.BackgroundImage = bgImage
+	self.BackgroundFrame = bg
 
 	local clip = Util.New("Frame", {
 		Name = "Clip", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ClipsDescendants = true, ZIndex = 2, Parent = main,
@@ -3763,9 +4291,205 @@ function Window.new(library, opts)
 	local cfg = type(opts.Config) == "table" and opts.Config or {}
 	self.ConfigManager = Config.new(library, cfg.Folder or opts.Folder or tostring(self.Title):gsub("[^%w%-%_ ]", ""))
 
-	-- open animation
-	Util.Tween(uiScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+	-- background image: window option first, theme image as fallback
+	self._userBackground = opts.Background
+	self._userBackgroundTransparency = opts.BackgroundImageTransparency
+	self._contentTransparency = opts.ContentTransparency
+	local function applyThemeBackground()
+		local t = Theme.Current
+		if self._userBackground then return end
+		if t.BackgroundImage then
+			self:SetBackground(t.BackgroundImage, t.BackgroundImageTransparency, true)
+		elseif self._themeBackground then
+			self:SetBackground(nil, nil, true)
+		end
+	end
+	if opts.Background then
+		self:SetBackground(opts.Background, opts.BackgroundImageTransparency)
+	else
+		applyThemeBackground()
+	end
+	local themeConn = Theme.OnChanged(applyThemeBackground)
+	table.insert(self.Connections, { Disconnect = themeConn.Disconnect })
+
+	-- intro splash, then open animation
+	if opts.Intro then
+		self:_intro(type(opts.Intro) == "table" and opts.Intro or {}, opts)
+	else
+		Util.Tween(uiScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+	end
 	return self
+end
+
+-- SetBackground(source | nil, imageTransparency?) - any asset source (id, URL, Discord link, workspace file)
+function Window:SetBackground(src, transparency, fromTheme)
+	local img = self.BackgroundImage
+	if not fromTheme then self._userBackground = src end
+	self._themeBackground = fromTheme and src ~= nil or nil
+	if src == nil or src == "" then
+		Util.Tween(img, 0.3, { ImageTransparency = 1 })
+		task.delay(0.3, function() if not self._userBackground and not self._themeBackground then img.Visible = false end end)
+		Util.Tween(self.Content, 0.3, { BackgroundTransparency = 0 })
+		return
+	end
+	img.Visible = true
+	local target = tonumber(transparency) or 0.35
+	Assets.Apply(img, src, "Image", function(ok)
+		if ok then Util.Tween(img, 0.4, { ImageTransparency = target }) end
+	end)
+	Util.Tween(self.Content, 0.3, { BackgroundTransparency = self._contentTransparency or 0.18 })
+end
+
+function Window:_intro(intro, opts)
+	local gui = self.Library.ScreenGui
+	self.Main.Visible = false
+	local splash = Util.New("CanvasGroup", {
+		Name = "VertoxIntro", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(300, 250), GroupTransparency = 1, BackgroundTransparency = 0.02,
+		ThemeTag = { BackgroundColor3 = "Background" }, ZIndex = 200, Parent = gui,
+	})
+	Util.Corner(22, splash)
+	Util.Stroke(splash, "Stroke", 0.88)
+	local scale = Util.New("UIScale", { Scale = 0.85, Parent = splash })
+	local glow = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(170, 170),
+		BackgroundTransparency = 0.86, ThemeTag = { BackgroundColor3 = "Accent" }, Parent = splash,
+	})
+	Util.Round(glow)
+	local logo = Util.New("ImageLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(104, 104),
+		BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Parent = splash,
+	})
+	local logoSrc = intro.Image or opts.Logo
+	if logoSrc then
+		Util.Corner(22, logo)
+		Assets.Apply(logo, logoSrc)
+	else
+		logo:Destroy()
+		Icons.Create(opts.Icon or "zap", {
+			Size = 56, Color = "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Parent = splash,
+		})
+	end
+	Util.Label({
+		Text = tostring(intro.Title or self.Title), TextSize = 22, Weight = Enum.FontWeight.Bold,
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.66, 0), Size = UDim2.new(1, -40, 0, 26),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = splash,
+	})
+	Util.Label({
+		Text = tostring(intro.Subtitle or "Loading..."), TextSize = 13, Color = "SubText",
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.66, 28), Size = UDim2.new(1, -40, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = splash,
+	})
+	local track = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -22), Size = UDim2.new(1, -80, 0, 4),
+		ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = splash,
+	})
+	Util.Round(track)
+	local fill = Util.New("Frame", { Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = track })
+	Util.Round(fill)
+
+	local duration = tonumber(intro.Duration) or 2.2
+	task.spawn(function()
+		Util.Tween(splash, 0.4, { GroupTransparency = 0 })
+		Util.Tween(scale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+		Util.Tween(fill, duration, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+		task.wait(duration + 0.1)
+		Util.Tween(splash, 0.3, { GroupTransparency = 1 })
+		Util.Tween(scale, 0.3, { Scale = 1.08 })
+		task.wait(0.3)
+		splash:Destroy()
+		if self.Visible and self.Main.Parent then
+			self.Main.Visible = true
+			Util.Tween(self.UIScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+		end
+	end)
+end
+
+-- Modal dialog inside the window.
+-- opts: Title, Content, Icon, Buttons = { { Title, Icon, Variant = "Primary" | "Danger", Callback } }
+function Window:Dialog(opts)
+	opts = opts or {}
+	local overlay = Util.New("TextButton", {
+		Name = "Dialog", Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+		BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 50, Parent = self.Clip,
+	})
+	Util.Corner(18, overlay)
+	local card = Util.New("CanvasGroup", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, GroupTransparency = 1, ZIndex = 51,
+		ThemeTag = { BackgroundColor3 = "Content" }, Parent = overlay,
+	})
+	Util.Corner(18, card)
+	Util.Stroke(card, "Stroke", 0.88)
+	local scale = Util.New("UIScale", { Scale = 0.9, Parent = card })
+	Util.Padding(card, 20, 20, 18, 20)
+	Util.List(card, 12)
+
+	local head = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 36), ZIndex = 52, Parent = card })
+	local x = 0
+	if opts.Icon then
+		local box = Util.New("Frame", {
+			Size = UDim2.fromOffset(36, 36), BackgroundTransparency = 0.82, ZIndex = 52,
+			ThemeTag = { BackgroundColor3 = opts.Color or "Accent" }, Parent = head,
+		})
+		Util.Corner(11, box)
+		Icons.Create(opts.Icon, {
+			Size = 18, Color = opts.Color or "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			ZIndex = 53, Parent = box,
+		})
+		x = 48
+	end
+	Util.Label({
+		Text = tostring(opts.Title or "Are you sure?"), TextSize = 18, Weight = Enum.FontWeight.Bold,
+		Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x, 1, 0), ZIndex = 52, Parent = head,
+	})
+	if opts.Content then
+		Util.Label({
+			Text = tostring(opts.Content), TextSize = 14, Color = "SubText", Weight = Enum.FontWeight.Regular,
+			Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, LayoutOrder = 2,
+			ZIndex = 52, Parent = card,
+		})
+	end
+
+	local dialog = { Closed = false }
+	function dialog:Close()
+		if self.Closed then return end
+		self.Closed = true
+		Util.Tween(card, 0.18, { GroupTransparency = 1 })
+		Util.Tween(scale, 0.18, { Scale = 0.94 })
+		Util.Tween(overlay, 0.2, { BackgroundTransparency = 1 })
+		task.delay(0.22, function() overlay:Destroy() end)
+	end
+
+	local buttons = opts.Buttons or { { Title = "OK", Variant = "Primary" } }
+	local row = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = 3, ZIndex = 52, Parent = card })
+	local n = #buttons
+	Util.List(row, 8, Enum.FillDirection.Horizontal)
+	for i, b in ipairs(buttons) do
+		local bgKey = b.Variant == "Primary" and "Accent" or (b.Variant == "Danger" and "Danger" or "Element")
+		local fgKey = b.Variant == "Primary" and "AccentText" or (b.Variant == "Danger" and "Knob" or "Text")
+		local btn = Util.New("TextButton", {
+			Text = "", AutoButtonColor = false, Size = UDim2.new(1 / n, -8 * (n - 1) / n, 1, 0), LayoutOrder = i, ZIndex = 52,
+			ThemeTag = { BackgroundColor3 = bgKey }, Parent = row,
+		})
+		Util.Corner(11, btn)
+		local c = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 53, Parent = btn })
+		Util.List(c, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+		if b.Icon then Icons.Create(b.Icon, { Size = 15, Color = fgKey, ZIndex = 54, Parent = c }) end
+		Util.Label({
+			Text = tostring(b.Title or "OK"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = fgKey,
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 54, Parent = c,
+		})
+		btn.MouseButton1Click:Connect(function()
+			dialog:Close()
+			Util.SafeCall(b.Callback)
+		end)
+	end
+
+	Util.Tween(overlay, 0.2, { BackgroundTransparency = 0.45 })
+	Util.Tween(card, 0.25, { GroupTransparency = 0 })
+	Util.Tween(scale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+	return dialog
 end
 
 function Window:_buildProfile(sidebar, popts)
@@ -3991,7 +4715,7 @@ local Notify = require("Core/Notify")
 local Window = require("Window/Window")
 
 local VertoxUI = {
-	Version = "1.0.0",
+	Version = "1.1.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -3999,6 +4723,8 @@ local VertoxUI = {
 	Icons = Icons,
 	Config = Config,
 	Util = Util,
+	Assets = require("Core/Assets"),
+	NotifyConfig = Notify, -- .Max, .Width, .DefaultSound
 }
 
 -- Re-execution: shut the previous copy down completely (its key listeners included),
@@ -4050,6 +4776,11 @@ end
 function VertoxUI:Notify(opts)
 	if not ensureGui(self) then return nil end
 	return Notify.Send(opts)
+end
+
+-- "BottomRight" | "TopRight" | "BottomLeft" | "TopLeft"
+function VertoxUI:SetNotifyPosition(position)
+	Notify.SetPosition(position)
 end
 
 function VertoxUI:SetTheme(name)

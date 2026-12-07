@@ -96,7 +96,13 @@ function Theme.Get(key)
 	return v or Color3.new(1, 0, 1)
 end
 
--- Bind: map of Property -> ThemeKey (or function(theme) -> value)
+local function valueOf(key, theme)
+	if type(key) == "function" then return key(theme) end
+	if typeof(key) == "Color3" then return key end
+	return Theme.Get(key)
+end
+
+-- Bind: map of Property -> ThemeKey (or Color3, or function(theme) -> value)
 function Theme.Bind(inst, map)
 	local existing = bindings[inst]
 	if existing then
@@ -106,7 +112,7 @@ function Theme.Bind(inst, map)
 		existing = map
 	end
 	for prop, key in pairs(map) do
-		local value = type(key) == "function" and key(Theme.Current) or Theme.Get(key)
+		local value = valueOf(key, Theme.Current)
 		pcall(function() inst[prop] = value end)
 	end
 	return inst
@@ -132,6 +138,8 @@ function Theme.Add(name, palette)
 	local t = {}
 	for k, v in pairs(palette or {}) do
 		if typeof(v) == "Color3" then
+			t[k] = v
+		elseif k == "BackgroundImage" or k == "BackgroundImageTransparency" then
 			t[k] = v
 		elseif type(v) == "string" and v:sub(1, 1) == "#" then
 			local hex = v:sub(2)
@@ -160,7 +168,7 @@ function Theme.Set(name, instant)
 		if typeof(inst) == "Instance" and inst.Parent ~= nil then
 			local goal = {}
 			for prop, key in pairs(map) do
-				goal[prop] = type(key) == "function" and key(resolved) or Theme.Get(key)
+				goal[prop] = valueOf(key, resolved)
 			end
 			local ok = pcall(function() TweenService:Create(inst, info, goal):Play() end)
 			if not ok then

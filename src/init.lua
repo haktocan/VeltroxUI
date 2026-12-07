@@ -9,7 +9,7 @@ local Notify = require("Core/Notify")
 local Window = require("Window/Window")
 
 local VertoxUI = {
-	Version = "1.0.0",
+	Version = "1.1.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -17,6 +17,8 @@ local VertoxUI = {
 	Icons = Icons,
 	Config = Config,
 	Util = Util,
+	Assets = require("Core/Assets"),
+	NotifyConfig = Notify, -- .Max, .Width, .DefaultSound
 }
 
 -- Re-execution: shut the previous copy down completely (its key listeners included),
@@ -68,6 +70,11 @@ end
 function VertoxUI:Notify(opts)
 	if not ensureGui(self) then return nil end
 	return Notify.Send(opts)
+end
+
+-- "BottomRight" | "TopRight" | "BottomLeft" | "TopLeft"
+function VertoxUI:SetNotifyPosition(position)
+	Notify.SetPosition(position)
 end
 
 function VertoxUI:SetTheme(name)

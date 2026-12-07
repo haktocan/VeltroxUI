@@ -1,7 +1,8 @@
 --[[
-	VertoxUI — Example Hub
-	Showcases every component: window/topbar/sidebar/profile, Banner, StatGrid,
-	all elements + Lock/Unlock, MusicPlayer, themes and the config system.
+	Veltrox Hub — VertoxUI example
+	Showcases every component: intro, window/topbar/sidebar/profile, animated Banner,
+	StatGrid, all elements + Lock/Unlock, notifications, dialogs, MusicPlayer
+	(asset IDs, Discord/web links, files), themes, background images and configs.
 ]]
 
 -- Load the library: local build (executor workspace) first, then remote.
@@ -16,26 +17,41 @@ local VertoxUI = loadVertox()
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 
--- Optional: a custom palette on top of the built-in themes
-VertoxUI:AddTheme("Vertox Ice", {
-	Accent = "#5FE3F5",
+-- Brand assets hosted in the repo (downloaded once, then cached by the executor)
+local ASSETS = "https://raw.githubusercontent.com/haktocan/VertoxUI/main/assets/"
+local LOGO = ASSETS .. "veltrox-logo.png"
+local EMBLEM = ASSETS .. "veltrox-emblem.png"
+
+-- A custom palette on top of the built-in themes
+VertoxUI:AddTheme("Veltrox", {
+	Accent = "#3ED6E8",
 	AccentText = "#061418",
-	Background = "#0B0F14",
-	Content = "#111821",
-	Element = "#18212C",
-	ElementHover = "#1E2A37",
-	Section = "#141C25",
+	Background = "#0B0E12",
+	Content = "#11161C",
+	Element = "#18202A",
+	ElementHover = "#1F2935",
+	Section = "#141B23",
+})
+-- Themes can carry a background image too (asset ID, link or file)
+VertoxUI:AddTheme("Veltrox Glass", {
+	Accent = "#3ED6E8",
+	AccentText = "#061418",
+	Background = "#07090C",
+	BackgroundImage = LOGO,
+	BackgroundImageTransparency = 0.55,
 })
 
 local Window = VertoxUI:CreateWindow({
-	Title = "Vertox Hub",
+	Title = "Veltrox Hub",
 	Author = "VertoxUI",
-	Icon = "lucide:zap",
-	Theme = "Dark",
+	Icon = EMBLEM,
+	Logo = LOGO,
+	Theme = "Veltrox",
 	Size = UDim2.fromOffset(720, 480),
 	ToggleKey = Enum.KeyCode.RightShift,
+	Intro = { Title = "Veltrox Hub", Subtitle = "Loading your scripts...", Duration = 2 },
 	Profile = { Status = "Premium", StatusColor = "Accent" },
-	Config = { Folder = "VertoxHub" },
+	Config = { Folder = "VeltroxHub" },
 })
 
 ----------------------------------------------------------------------
@@ -45,10 +61,14 @@ local Home = Window:Tab({ Title = "Home", Icon = "home", IconColor = Color3.from
 
 Home:Banner({
 	Title = "Welcome back, " .. LocalPlayer.DisplayName .. "!",
-	Desc = "VertoxUI is loaded. Explore the tabs on the left or search anything.",
+	Desc = "Veltrox Hub is loaded. Explore the tabs or search anything.",
 	Icon = "sparkles",
-	Tag = "VERTOX HUB",
+	Tag = "VELTROX HUB",
 	Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150",
+	-- animated background (spritesheet made with tools/gif2sheet.py); a static image works with Background = ...
+	Background = ASSETS .. "veltrox-banner.png",
+	Animation = { Sheet = ASSETS .. "veltrox-banner-anim.png", Columns = 2, Rows = 6, Count = 11, FPS = 11 },
+	Height = 140,
 })
 
 local Stats = Home:StatGrid({
@@ -81,15 +101,56 @@ Home:Paragraph({
 	Desc = "Press <b>RightShift</b> to hide/show the window. Every element supports <font color='#3ED6E8'>:Lock()</font> and <font color='#3ED6E8'>:Unlock()</font>.",
 	Icon = "info",
 	Buttons = {
-		{ Title = "Notify", Icon = "bell", Variant = "Primary", Callback = function()
-			VertoxUI:Notify({ Title = "Hello!", Content = "This is a VertoxUI notification.", Type = "Success" })
-		end },
-		{ Title = "Copy Discord", Icon = "link", Callback = function()
-			if setclipboard then setclipboard("discord.gg/vertox") end
-			VertoxUI:Notify({ Title = "Copied", Content = "Invite link copied to clipboard.", Icon = "copy" })
+		{ Title = "Copy Discord", Icon = "link", Variant = "Primary", Callback = function()
+			if setclipboard then setclipboard("discord.gg/veltrox") end
+			VertoxUI:Notify({ Title = "Copied", Content = "Invite link copied to clipboard.", Icon = "copy", Type = "Success" })
 		end },
 	},
 })
+
+-- Notifications & dialogs
+local Alerts = Home:Section({ Title = "Notifications & dialogs", Icon = "bell" })
+local ag = Alerts:Group()
+ag:Button({ Title = "Info", Center = true, Callback = function()
+	VertoxUI:Notify({ Title = "Heads up", Content = "Hover a notification to pause its timer.", Type = "Info" })
+end })
+ag:Button({ Title = "Success", Center = true, Callback = function()
+	VertoxUI:Notify({ Title = "Saved", Content = "Your settings were stored.", Type = "Success" })
+end })
+ag:Button({ Title = "Warning", Center = true, Callback = function()
+	VertoxUI:Notify({ Title = "Careful", Content = "This feature is risky in this game.", Type = "Warning" })
+end })
+ag:Button({ Title = "Error", Center = true, Callback = function()
+	VertoxUI:Notify({ Title = "Failed", Content = "Could not reach the server.", Type = "Error" })
+end })
+Alerts:Button({ Title = "Notification with logo & actions", Desc = "Image, buttons and a click callback", Callback = function()
+	VertoxUI:Notify({
+		Title = "Veltrox Hub update",
+		Content = "Version 1.1 is available with new features.",
+		Image = EMBLEM,
+		Duration = 10,
+		Buttons = {
+			{ Title = "Changelog", Icon = "list", Variant = "Primary", Callback = function()
+				VertoxUI:Notify({ Title = "Changelog", Content = "Animated banners, link audio, dialogs.", Type = "Success" })
+			end },
+			{ Title = "Later" },
+		},
+	})
+end })
+Alerts:Button({ Title = "Open dialog", Desc = "Modal confirmation inside the window", Callback = function()
+	Window:Dialog({
+		Title = "Reset settings?",
+		Content = "This restores every option in the hub to its default value.",
+		Icon = "triangle-alert",
+		Color = "Warning",
+		Buttons = {
+			{ Title = "Cancel" },
+			{ Title = "Reset", Variant = "Danger", Icon = "rotate-ccw", Callback = function()
+				VertoxUI:Notify({ Title = "Reset", Content = "Everything is back to default.", Type = "Warning" })
+			end },
+		},
+	})
+end })
 
 ----------------------------------------------------------------------
 -- Elements category
@@ -184,12 +245,13 @@ s2:Slider({ Title = "Inside a section", Min = 0, Max = 100, Default = 40 })
 local Media = Window:Category({ Title = "Media" })
 local MusicTab = Media:Tab({ Title = "Music", Icon = "music", IconColor = Color3.fromRGB(232, 36, 120) })
 MusicTab:MusicPlayer({
-	Title = "Vertox Radio",
+	Title = "Veltrox Radio",
 	Volume = 50,
 	Loop = false,
 	ShowList = true,
 	Flag = "Music",
-	-- Replace with audio IDs you have permission to play (your own uploads or public Roblox audio).
+	-- Id accepts: Roblox audio IDs, direct web links (Discord attachment links, GitHub raw .mp3/.ogg)
+	-- and files in the executor workspace ("VeltroxHub/song.mp3"). Links need getcustomasset.
 	Tracks = {
 		{ Name = "Track One", Artist = "Your Artist", Id = 1837849285 },
 		{ Name = "Track Two", Artist = "Your Artist", Id = 1840684529 },
@@ -200,7 +262,7 @@ MusicTab:MusicPlayer({
 })
 MusicTab:Paragraph({
 	Title = "Custom audio",
-	Desc = "Paste any rbxassetid:// or numeric audio ID into the field above and press Load (or Enter).",
+	Desc = "Paste an audio ID, a Discord attachment link (right click the file > Copy Link), a direct .mp3/.ogg URL or a workspace file path, then press Load.",
 	Icon = "music-2",
 })
 
@@ -219,6 +281,22 @@ ThemeTab:Colorpicker({ Title = "Custom accent", Desc = "Creates a 'Custom' theme
 ThemeTab:Keybind({ Title = "Toggle UI key", Default = "RightShift", ChangedCallback = function(key)
 	if key then Window:SetToggleKey(key) end
 end })
+
+local bgSection = ThemeTab:Section({ Title = "Window background", Icon = "image" })
+local bgSource, bgTransparency = "", 0.35
+bgSection:Input({ Title = "Image", Desc = "Asset ID, link or workspace file", Placeholder = "rbxassetid://... or https://...",
+	Flag = "BackgroundSource", Callback = function(text) bgSource = text end })
+bgSection:Slider({ Title = "Image transparency", Min = 0, Max = 1, Step = 0.05, Default = 0.35, Flag = "BackgroundTransparency",
+	Callback = function(v)
+		bgTransparency = v
+		if bgSource ~= "" then Window:SetBackground(bgSource, v) end
+	end })
+local bgRow = bgSection:Group()
+bgRow:Button({ Title = "Apply", Icon = "check", Variant = "Primary", Callback = function()
+	if bgSource == "" then bgSource = LOGO end
+	Window:SetBackground(bgSource, bgTransparency)
+end })
+bgRow:Button({ Title = "Remove", Icon = "x", Center = true, Callback = function() Window:SetBackground(nil) end })
 
 local ConfigTab = Settings:Tab({ Title = "Config", Icon = "save", IconColor = Color3.fromRGB(52, 211, 120) })
 local CM = Window.ConfigManager
@@ -266,4 +344,4 @@ if ok then
 	VertoxUI:Notify({ Title = "Config loaded", Content = "Auto-loaded '" .. tostring(CM:GetAutoLoad()) .. "'", Type = "Success" })
 end
 
-VertoxUI:Notify({ Title = "Vertox Hub", Content = "Loaded successfully. Press RightShift to toggle.", Icon = "zap", Duration = 5 })
+VertoxUI:Notify({ Title = "Veltrox Hub", Content = "Loaded successfully. Press RightShift to toggle.", Image = EMBLEM, Duration = 5 })

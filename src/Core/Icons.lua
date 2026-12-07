@@ -4,6 +4,7 @@
 -- render as a broken image: they fall back to a themed glyph.
 
 local Theme = require("Core/Theme")
+local Assets = require("Core/Assets")
 
 local Icons = {}
 
@@ -121,9 +122,12 @@ function Icons.Parse(icon)
 	if type(icon) == "number" then return "asset", "rbxassetid://" .. tostring(icon) end
 	if type(icon) ~= "string" then return nil end
 	if icon:match("^%d+$") then return "asset", "rbxassetid://" .. icon end
-	if icon:match("^rbxassetid://") or icon:match("^rbxasset://") or icon:match("^rbxthumb://")
-		or icon:match("^https?://") or icon:match("^rbxhttp://") then
+	if icon:match("^rbxassetid://") or icon:match("^rbxasset://") or icon:match("^rbxthumb://") or icon:match("^rbxhttp://") then
 		return "asset", icon
+	end
+	-- web URL or executor workspace file (e.g. "MyHub/logo.png"): resolved through Assets
+	if icon:match("^https?://") or icon:match("%.png$") or icon:match("%.jpe?g$") then
+		return "remote", icon
 	end
 	local prefix, rest = icon:match("^(%w+):(.+)$")
 	if prefix and Icons.Types[prefix:lower()] then
@@ -137,6 +141,7 @@ function Icons.Get(icon)
 	local kind, value, iconType, name = Icons.Parse(icon)
 	if not kind then return nil end
 	if kind == "asset" then return { Image = value } end
+	if kind == "remote" then return nil end
 	local custom = Icons.Custom[iconType .. ":" .. name] or Icons.Custom[name]
 	if custom then return normalize(custom) end
 	local res = fromRemote(name, iconType)
@@ -174,7 +179,17 @@ function Icons.Create(icon, opts)
 	local color = opts.Color or "Icon"
 	local data = Icons.Get(icon)
 	local inst
-	if data then
+	if Icons.Parse(icon) == "remote" then
+		-- downloaded image: shown untinted once it arrives
+		inst = Instance.new("ImageLabel")
+		inst.BackgroundTransparency = 1
+		inst.ScaleType = Enum.ScaleType.Fit
+		inst.Image = ""
+		Assets.Apply(inst, icon)
+		if opts.ForceTint then
+			if typeof(color) == "Color3" then inst.ImageColor3 = color else Theme.Bind(inst, { ImageColor3 = color }) end
+		end
+	elseif data then
 		inst = Instance.new("ImageLabel")
 		inst.BackgroundTransparency = 1
 		inst.Image = data.Image
