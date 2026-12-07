@@ -250,6 +250,92 @@ function Base:Destroy()
 	self.Frame:Destroy()
 end
 
+-- Tooltip: shown after hovering for a moment (mouse) or on a long press (touch).
+local UIS = Util.Services.UserInputService
+local shared = nil
+local function tooltipFor(gui)
+	if shared and shared.Frame.Parent == gui then return shared end
+	local frame = Util.New("Frame", {
+		Name = "VertoxTooltip", AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(),
+		BackgroundTransparency = 0.04, Visible = false, ZIndex = 500,
+		ThemeTag = { BackgroundColor3 = "Notification" }, Parent = gui,
+	})
+	Util.Corner(8, frame)
+	Util.Stroke(frame, "Stroke", 0.88)
+	Util.Padding(frame, 6, 10, 6, 10)
+	local label = Util.Label({
+		Text = "", TextSize = 13, AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(),
+		TextWrapped = true, ZIndex = 501, Parent = frame,
+	})
+	Util.New("UISizeConstraint", { MaxSize = Vector2.new(260, math.huge), Parent = label })
+	shared = { Frame = frame, Label = label, Owner = nil }
+	return shared
+end
+
+local function placeTooltip(tip, pos)
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	local size = tip.Frame.AbsoluteSize
+	local x = math.clamp(pos.X + 14, 4, math.max(4, vp.X - size.X - 4))
+	local y = pos.Y + 18
+	if y + size.Y > vp.Y - 4 then y = pos.Y - size.Y - 10 end
+	tip.Frame.Position = UDim2.fromOffset(x, y)
+end
+
+function Base:SetTooltip(text)
+	self.Tooltip = text
+	if self._tooltipHooked or not text then return end
+	local gui = self.Library and self.Library.ScreenGui
+	if not gui then return end
+	self._tooltipHooked = true
+	local frame = self.Frame
+	local hovering, token = false, 0
+	local function show(pos)
+		if not self.Tooltip or self.Tooltip == "" or not frame.Parent then return end
+		local tip = tooltipFor(gui)
+		tip.Owner = self
+		tip.Label.Text = tostring(self.Tooltip)
+		tip.Frame.Visible = true
+		placeTooltip(tip, pos or UIS:GetMouseLocation())
+	end
+	local function hide()
+		if shared and shared.Owner == self then
+			shared.Frame.Visible = false
+			shared.Owner = nil
+		end
+	end
+	table.insert(self.Connections, frame.MouseEnter:Connect(function()
+		hovering = true
+		token = token + 1
+		local my = token
+		task.delay(0.45, function()
+			if hovering and token == my then show() end
+		end)
+	end))
+	table.insert(self.Connections, frame.MouseLeave:Connect(function()
+		hovering = false
+		token = token + 1
+		hide()
+	end))
+	table.insert(self.Connections, frame.MouseMoved:Connect(function()
+		if shared and shared.Owner == self and shared.Frame.Visible then placeTooltip(shared, UIS:GetMouseLocation()) end
+	end))
+	table.insert(self.Connections, frame.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Touch then return end
+		token = token + 1
+		local my = token
+		local start = input.Position
+		task.delay(0.5, function()
+			if token == my and input.UserInputState ~= Enum.UserInputState.End
+				and (input.Position - start).Magnitude < 12 then
+				show(Vector2.new(input.Position.X, input.Position.Y))
+				task.delay(2.5, function() if token == my then hide() end end)
+			end
+		end)
+	end))
+	table.insert(self.Connections, { Disconnect = hide })
+end
+
 -- Register a flag for the config system.
 function Base:_flag(opts)
 	if opts.Flag and self.Library then

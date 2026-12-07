@@ -15,40 +15,46 @@ local Paragraph = require("Elements/Paragraph")
 local Layout = require("Elements/Section")
 local Banner = require("Elements/Banner")
 local MusicPlayer = require("Elements/MusicPlayer")
+local Extra = require("Elements/Extra")
 
 local Methods = {}
 
 local order = 0
-local function track(container, el)
+local function track(container, el, opts)
 	container.Children = container.Children or {}
 	table.insert(container.Children, el)
 	order = order + 1
 	if el and el.Frame then el.Frame.LayoutOrder = order end
+	if el and type(opts) == "table" and opts.Tooltip and el.SetTooltip then el:SetTooltip(opts.Tooltip) end
 	return el
 end
 
-function Methods:Button(opts) return track(self, Button(self, opts)) end
-function Methods:Toggle(opts) return track(self, Toggle(self, opts)) end
+function Methods:Button(opts) return track(self, Button(self, opts), opts) end
+function Methods:Toggle(opts) return track(self, Toggle(self, opts), opts) end
 function Methods:Checkbox(opts)
 	opts = opts or {}
 	opts.Type = "Checkbox"
-	return track(self, Toggle(self, opts))
+	return track(self, Toggle(self, opts), opts)
 end
-function Methods:Slider(opts) return track(self, Slider(self, opts)) end
-function Methods:Dropdown(opts) return track(self, Dropdown(self, opts)) end
-function Methods:Input(opts) return track(self, Input(self, opts)) end
-function Methods:Keybind(opts) return track(self, Keybind(self, opts)) end
-function Methods:Colorpicker(opts) return track(self, ColorPicker(self, opts)) end
+function Methods:Slider(opts) return track(self, Slider(self, opts), opts) end
+function Methods:Dropdown(opts) return track(self, Dropdown(self, opts), opts) end
+function Methods:Input(opts) return track(self, Input(self, opts), opts) end
+function Methods:Keybind(opts) return track(self, Keybind(self, opts), opts) end
+function Methods:Colorpicker(opts) return track(self, ColorPicker(self, opts), opts) end
 Methods.ColorPicker = Methods.Colorpicker
-function Methods:Paragraph(opts) return track(self, Paragraph(self, opts)) end
-function Methods:Section(opts) return track(self, Layout.Section(self, opts)) end
-function Methods:Group(opts) return track(self, Layout.Group(self, opts)) end
-function Methods:Divider(opts) return track(self, Layout.Divider(self, opts)) end
-function Methods:Space(opts) return track(self, Layout.Space(self, opts)) end
-function Methods:Label(opts) return track(self, Layout.Label(self, opts)) end
-function Methods:Banner(opts) return track(self, Banner.Banner(self, opts)) end
-function Methods:StatGrid(opts) return track(self, Banner.StatGrid(self, opts)) end
-function Methods:MusicPlayer(opts) return track(self, MusicPlayer(self, opts)) end
+function Methods:Paragraph(opts) return track(self, Paragraph(self, opts), opts) end
+function Methods:Section(opts) return track(self, Layout.Section(self, opts), opts) end
+function Methods:Group(opts) return track(self, Layout.Group(self, opts), opts) end
+function Methods:Divider(opts) return track(self, Layout.Divider(self, opts), opts) end
+function Methods:Space(opts) return track(self, Layout.Space(self, opts), opts) end
+function Methods:Label(opts) return track(self, Layout.Label(self, opts), opts) end
+function Methods:Banner(opts) return track(self, Banner.Banner(self, opts), opts) end
+function Methods:StatGrid(opts) return track(self, Banner.StatGrid(self, opts), opts) end
+function Methods:MusicPlayer(opts) return track(self, MusicPlayer(self, opts), opts) end
+function Methods:Code(opts) return track(self, Extra.Code(self, opts), opts) end
+function Methods:Image(opts) return track(self, Extra.Image(self, opts), opts) end
+function Methods:Progress(opts) return track(self, Extra.Progress(self, opts), opts) end
+function Methods:Discord(opts) return track(self, Extra.Discord(self, opts), opts) end
 
 Container.Methods = Methods
 

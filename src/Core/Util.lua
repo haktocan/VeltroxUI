@@ -263,14 +263,33 @@ function Util.MakeSlider(hitbox, callback, onEnd)
 		local ay = math.clamp((input.Position.Y - abs.Y) / math.max(size.Y, 1), 0, 1)
 		callback(ax, ay)
 	end
+	-- while dragging on touch screens, stop the page from scrolling with the finger
+	local frozen = {}
+	local function freezeScroll(on)
+		if on then
+			local p = hitbox.Parent
+			while p do
+				if p:IsA("ScrollingFrame") and p.ScrollingEnabled then
+					p.ScrollingEnabled = false
+					table.insert(frozen, p)
+				end
+				p = p.Parent
+			end
+		else
+			for _, f in ipairs(frozen) do f.ScrollingEnabled = true end
+			table.clear(frozen)
+		end
+	end
 	table.insert(conns, hitbox.InputBegan:Connect(function(input)
 		if Util.IsClick(input) then
 			active = true
+			if input.UserInputType == Enum.UserInputType.Touch then freezeScroll(true) end
 			update(input)
 			local c
 			c = input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					active = false
+					freezeScroll(false)
 					if c then c:Disconnect() end
 					if onEnd then onEnd() end
 				end
@@ -280,6 +299,7 @@ function Util.MakeSlider(hitbox, callback, onEnd)
 	table.insert(conns, UIS.InputChanged:Connect(function(input)
 		if active and Util.IsMove(input) then update(input) end
 	end))
+	table.insert(conns, { Disconnect = function() freezeScroll(false) end })
 	return conns
 end
 

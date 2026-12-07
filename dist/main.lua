@@ -1,6 +1,6 @@
 --[[
-  VertoxUI v1.2.0 — modern Roblox UI library
-  Bundled 2026-12-07 from 22 modules. Do not edit; edit src/ and run `node build.js`.
+  VertoxUI v1.3.0 — modern Roblox UI library
+  Bundled 2026-12-07 from 24 modules. Do not edit; edit src/ and run `node build.js`.
 ]]
 local __VMODULES, __VCACHE, __VLOADING = {}, {}, {}
 local function __vrequire(name)
@@ -24,18 +24,35 @@ __VMODULES["Core/Assets"] = function(require)
 --   "rbxasset://", "rbxthumb://"                   -> unchanged
 --   "https://..." (Discord CDN, GitHub raw, ...)   -> downloaded, cached, getcustomasset()
 --   "MyFolder/song.mp3" (executor workspace file)  -> getcustomasset()
+--   animated .gif (link or file)                   -> decoded and played (see Core/Gif)
 -- Remote and file sources need writefile + getcustomasset; without them Resolve returns nil.
+
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local Gif = require("Core/Gif")
 
 local Assets = {}
 
 Assets.Folder = "VertoxUI/assets"
 
+-- GIF playback quality. Lower these for weaker devices.
+local mobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
+Assets.GifSettings = {
+	MaxSize = mobile and 300 or 420,    -- longest side of the decoded frames, in pixels
+	MaxFrames = mobile and 60 or 100,   -- extra frames are merged (the GIF keeps its length)
+	Budget = 0.006,                     -- seconds of decoding per game frame
+	UseEditableImage = true,            -- false: always use PNG frames on disk
+}
+
 local cache = {}     -- source -> content id
 local pending = {}   -- source -> true while downloading
+local paths = {}     -- source -> local file path
 
 local function fn(name)
 	local ok, v = pcall(function() return getfenv(0)[name] end)
 	if ok and type(v) == "function" then return v end
+	local genv = type(getgenv) == "function" and getgenv() or nil
+	if genv and type(genv[name]) == "function" then return genv[name] end
 	return nil
 end
 
@@ -65,6 +82,7 @@ local function hash(s)
 	for i = 1, #s do h = (h * 33 + s:byte(i)) % 2147483647 end
 	return string.format("%08x", h)
 end
+Assets.Hash = hash
 
 local ExtByType = {
 	["image/png"] = ".png", ["image/jpeg"] = ".jpg", ["image/jpg"] = ".jpg", ["image/gif"] = ".gif",
@@ -72,7 +90,15 @@ local ExtByType = {
 	["application/ogg"] = ".ogg", ["audio/wav"] = ".wav", ["audio/x-wav"] = ".wav",
 }
 
-local function extension(url, contentType, kind)
+local function extension(url, contentType, kind, body)
+	if type(body) == "string" then
+		local head = body:sub(1, 8)
+		if head:sub(1, 4) == "GIF8" then return ".gif" end
+		if head == "\137PNG\r\n\26\n" then return ".png" end
+		if head:sub(1, 3) == "\255\216\255" then return ".jpg" end
+		if head:sub(1, 4) == "OggS" then return ".ogg" end
+		if head:sub(1, 3) == "ID3" then return ".mp3" end
+	end
 	local path = url:gsub("[?#].*$", "")
 	local ext = path:match("(%.%w%w?%w?%w?)$")
 	if ext then return ext:lower() end
@@ -83,117 +109,424 @@ local function extension(url, contentType, kind)
 	return kind == "audio" and ".mp3" or ".png"
 end
 
-local function download(url)
-	local req = fn("request") or fn("http_request") or (syn and syn.request) or (http and http.request)
+local function ensureFolder()
+	pcall(function()
+		local mk, isf = fn("makefolder"), fn("isfolder")
+		if mk then
+			if not (isf and isf("VertoxUI")) then mk("VertoxUI") end
+			if not (isf and isf(Assets.Folder)) then mk(Assets.Folder) end
+		end
+	end)
+end
+Assets.EnsureFolder = ensureFolder
+
+local function exists(path)
+	local isfile = fn("isfile")
+	return isfile ~= nil and select(2, pcall(isfile, path)) == true
+end
+Assets.Exists = exists
+
+-- Discord serves every attachment from two hosts. When one of them does not resolve
+-- (DNS blocks, ISP filtering, outages) the other one often still works.
+local function mirrors(url)
+	local list = { url }
+	local host, rest = url:match("^https?://([^/]+)(/.*)$")
+	if host == "cdn.discordapp.com" then
+		table.insert(list, "https://media.discordapp.net" .. rest)
+	elseif host == "media.discordapp.net" then
+		table.insert(list, "https://cdn.discordapp.com" .. rest)
+	end
+	return list
+end
+
+local function friendlyError(url, err)
+	err = tostring(err or "download failed")
+	if err:find("resolve", 1, true) then
+		local host = url:match("^https?://([^/]+)") or "the server"
+		return "can't reach " .. host .. " (no internet, or your network/DNS blocks it - try another DNS or a VPN)"
+	end
+	return err
+end
+
+-- one GET: body, contentType | nil, nil, error, final (true = retrying will not help)
+local function getOnce(url, req)
+	local err = "download failed"
 	if req then
 		local ok, res = pcall(req, { Url = url, Method = "GET" })
 		if ok and type(res) == "table" then
-			local code = tonumber(res.StatusCode) or 200
+			local code = tonumber(res.StatusCode) or 0
 			if code >= 200 and code < 300 and type(res.Body) == "string" and #res.Body > 0 then
 				local headers = res.Headers or {}
 				return res.Body, headers["Content-Type"] or headers["content-type"]
 			end
-			return nil, nil, "HTTP " .. tostring(res.StatusCode)
+			if code == 401 or code == 403 or code == 404 or code == 410 then
+				err = "HTTP " .. code
+				if url:find("discord", 1, true) then
+					err = err .. " - this Discord link expired, copy the link again (they last about a day)"
+				end
+				return nil, nil, err, true
+			end
+			err = "HTTP " .. code .. (code == 0 and " (request failed)" or "")
+		elseif not ok then
+			err = tostring(res)
 		end
 	end
+	-- request() failed or is missing: game:HttpGet goes through a different code path on most executors
 	local ok, body = pcall(function() return game:HttpGet(url) end)
 	if ok and type(body) == "string" and #body > 0 then return body end
-	return nil, nil, "download failed"
+	if not ok then err = tostring(body) end
+	return nil, nil, err, false
 end
 
--- Resolve(src, kind?) -> contentId | nil, error
--- kind: "image" | "audio" (only used to pick a file extension). May yield for remote sources.
+-- download(url) -> body, contentType | nil, nil, error
+-- Tries every mirror, three rounds with a short back-off.
+local function download(url)
+	local req = fn("request") or fn("http_request") or (syn and syn.request) or (http and http.request)
+	local lastErr = "download failed"
+	for round = 1, 3 do
+		for _, u in ipairs(mirrors(url)) do
+			local body, ctype, err, final = getOnce(u, req)
+			if body then return body, ctype end
+			lastErr = friendlyError(u, err)
+			if final then return nil, nil, lastErr end
+		end
+		if round < 3 then task.wait(round * 0.6) end
+	end
+	return nil, nil, lastErr
+end
+Assets.HttpGet = download
+
+-- an HTML / JSON / plain-text error page saved as a ".png" would show up as a blank image
+local function looksLikeFile(body)
+	local head = body:sub(1, 64)
+	if head:find("^GIF8") or head:find("^\137PNG") or head:find("^\255\216") or head:find("^RIFF")
+		or head:find("^OggS") or head:find("^ID3") or head:find("^\255[\224-\255]") or head:find("^fLaC") then
+		return true
+	end
+	local trimmed = head:gsub("^%s+", ""):lower()
+	if trimmed:sub(1, 1) == "<" or trimmed:sub(1, 1) == "{" or trimmed:find("^this content is no longer available") then
+		return false
+	end
+	return true
+end
+
+-- Fetch(src, kind) -> local file path | nil, err   (downloads remote sources once)
+function Assets.Fetch(src, kind)
+	if type(src) ~= "string" then return nil, "unsupported source" end
+	src = src:gsub("^%s+", ""):gsub("%s+$", "")
+	if paths[src] then return paths[src] end
+	if not Assets.IsRemote(src) then
+		if exists(src) then
+			paths[src] = src
+			return src
+		end
+		return nil, "not a link and no such file: " .. src:sub(1, 60)
+	end
+	local writefile = fn("writefile")
+	if not writefile then return nil, "this executor has no writefile" end
+	if pending[src] then
+		local t = os.clock()
+		while pending[src] and os.clock() - t < 60 do task.wait(0.05) end
+		if paths[src] then return paths[src] end
+		return nil, "download failed"
+	end
+	pending[src] = true
+	-- signed links (Discord) change their query string, not their path: key on the path
+	local key = hash((src:gsub("[?#].*$", "")))
+	for _, ext in ipairs({ ".gif", ".png", ".jpg", ".mp3", ".ogg", ".wav", ".webp" }) do
+		local p = Assets.Folder .. "/" .. key .. ext
+		if exists(p) then
+			pending[src] = nil
+			paths[src] = p
+			return p
+		end
+	end
+	local body, ctype, err = download(src)
+	if body and not looksLikeFile(body) then
+		body, err = nil, "the link returned a web page instead of a file (expired, private or not a direct link)"
+	end
+	if not body then
+		pending[src] = nil
+		return nil, err or "download failed"
+	end
+	local path = Assets.Folder .. "/" .. key .. extension(src, ctype, kind, body)
+	ensureFolder()
+	local okW, errW = pcall(writefile, path, body)
+	pending[src] = nil
+	if not okW then return nil, "writefile failed: " .. tostring(errW) end
+	paths[src] = path
+	return path
+end
+
+-- Resolve(src, kind?) -> contentId | nil, error. May yield for remote sources.
 function Assets.Resolve(src, kind)
 	if src == nil or src == "" then return nil, "empty source" end
 	if Assets.IsDirect(src) then return direct(src) end
 	if type(src) ~= "string" then return nil, "unsupported source" end
 	src = src:gsub("^%s+", ""):gsub("%s+$", "")
 	if cache[src] then return cache[src] end
-
 	local getcustomasset = fn("getcustomasset")
 	if not getcustomasset then return nil, "this executor has no getcustomasset" end
-
-	if pending[src] then
-		local t = os.clock()
-		while pending[src] and os.clock() - t < 20 do task.wait(0.05) end
-		if cache[src] then return cache[src] end
-		return nil, "download failed"
+	local path, err = Assets.Fetch(src, kind)
+	if not path then return nil, err end
+	local okA, id = pcall(getcustomasset, path)
+	if okA and type(id) == "string" and id ~= "" then
+		cache[src] = id
+		return id
 	end
+	return nil, "getcustomasset failed: " .. tostring(id)
+end
 
-	if Assets.IsRemote(src) then
-		local writefile, isfile = fn("writefile"), fn("isfile")
-		if not writefile then return nil, "this executor has no writefile" end
-		pending[src] = true
-		local path
-		-- reuse a previous download of the same URL (signed Discord links keep their path)
-		local key = src:gsub("[?#].*$", "")
-		local okExisting = false
-		for _, ext in ipairs({ ".png", ".jpg", ".mp3", ".ogg", ".wav", ".gif", ".webp" }) do
-			local p = Assets.Folder .. "/" .. hash(key) .. ext
-			if isfile and select(2, pcall(isfile, p)) == true then path, okExisting = p, true break end
-		end
-		if not okExisting then
-			local body, ctype, err = download(src)
-			if not body then
-				pending[src] = nil
-				return nil, err or "download failed"
-			end
-			path = Assets.Folder .. "/" .. hash(key) .. extension(src, ctype, kind)
-			pcall(function()
-				local mk, isf = fn("makefolder"), fn("isfolder")
-				if mk then
-					if not (isf and isf("VertoxUI")) then mk("VertoxUI") end
-					if not (isf and isf(Assets.Folder)) then mk(Assets.Folder) end
+-- GIF playback ------------------------------------------------------------------
+-- Frames are decoded once per (file, size) and shared by every image showing that GIF.
+local gifs = {}                                -- key -> entry
+local players = setmetatable({}, { __mode = "k" }) -- inst -> player
+local tokens = setmetatable({}, { __mode = "k" })  -- inst -> apply counter
+local driver = nil
+
+local function setFrame(inst, frame)
+	if type(frame) == "string" then
+		inst.Image = frame
+	else
+		inst.ImageContent = Content.fromObject(frame) -- EditableImage
+	end
+end
+
+local function freeEntry(entry)
+	if entry.Refs > 0 or not entry.Ready then return end
+	gifs[entry.Key] = nil
+	for _, f in ipairs(entry.Frames) do
+		if type(f) ~= "string" then pcall(function() f:Destroy() end) end
+	end
+	table.clear(entry.Frames)
+end
+
+local function stopPlayer(inst)
+	local p = players[inst]
+	if not p then return end
+	players[inst] = nil
+	if p.DestroyConn then p.DestroyConn:Disconnect() end
+	local entry = p.Entry
+	entry.Refs = entry.Refs - 1
+	if entry.Refs <= 0 then
+		task.delay(15, freeEntry, entry) -- keep briefly in case the same GIF comes back
+	end
+end
+
+local function ensureDriver()
+	if driver then return end
+	driver = RunService.Heartbeat:Connect(function(dt)
+		local any = false
+		for inst, p in pairs(players) do
+			any = true
+			if inst.Parent ~= nil and p.Entry.Ready and #p.Entry.Frames > 1 then
+				local entry = p.Entry
+				p.Acc = p.Acc + dt
+				local changed = false
+				local guard = 0
+				while p.Acc >= entry.Delays[p.Index] and guard < 8 do
+					p.Acc = p.Acc - entry.Delays[p.Index]
+					p.Index = p.Index % #entry.Frames + 1
+					changed = true
+					guard = guard + 1
 				end
-			end)
-			local okW, errW = pcall(writefile, path, body)
-			if not okW then
-				pending[src] = nil
-				return nil, "writefile failed: " .. tostring(errW)
+				if guard >= 8 then p.Acc = 0 end
+				if changed and inst.Visible then setFrame(inst, entry.Frames[p.Index]) end
 			end
 		end
-		local okA, id = pcall(getcustomasset, path)
-		pending[src] = nil
-		if okA and type(id) == "string" and id ~= "" then
-			cache[src] = id
-			return id
+		if not any then
+			driver:Disconnect()
+			driver = nil
 		end
-		return nil, "getcustomasset failed: " .. tostring(id)
+	end)
+end
+
+local editableOk = nil -- nil = untested, true/false after the first try
+local function newEditable(w, h)
+	if editableOk == false or Assets.GifSettings.UseEditableImage == false then return nil end
+	local ok, img = pcall(function()
+		return game:GetService("AssetService"):CreateEditableImage({ Size = Vector2.new(w, h) })
+	end)
+	if ok and img then
+		editableOk = true
+		return img
+	end
+	if editableOk == nil then editableOk = false end
+	return nil
+end
+
+-- decode into EditableImages, or PNG files when EditableImage is not available
+local function decodeEntry(entry, data, path, onFirst)
+	local settings = Assets.GifSettings
+	local opts = { MaxSize = entry.MaxSize, MaxFrames = settings.MaxFrames, Budget = settings.Budget }
+	local probe = newEditable(1, 1)
+	local useFiles = probe == nil
+	if probe then probe:Destroy() end
+	local getcustomasset, writefile = fn("getcustomasset"), fn("writefile")
+	local folder = Assets.Folder .. "/gif_" .. hash(path) .. "_" .. entry.MaxSize
+	local metaPath = folder .. "/frames.txt"
+
+	if useFiles then
+		if not (getcustomasset and writefile) then return false, "no EditableImage and no getcustomasset" end
+		-- decoded before: reuse the PNG frames
+		local readfile = fn("readfile")
+		if readfile and exists(metaPath) then
+			local meta = readfile(metaPath)
+			local delays = {}
+			for d in meta:gmatch("[^,]+") do table.insert(delays, tonumber(d) or 0.1) end
+			for i = 1, #delays do
+				local ok, id = pcall(getcustomasset, folder .. "/" .. i .. ".png")
+				if not ok then delays = nil break end
+				entry.Frames[i] = id
+				if i == 1 then onFirst(id) end
+			end
+			if delays then
+				entry.Delays = delays
+				return true
+			end
+			table.clear(entry.Frames)
+		end
+		ensureFolder()
+		pcall(fn("makefolder"), folder)
 	end
 
-	-- local workspace file
-	local isfile = fn("isfile")
-	if isfile and select(2, pcall(isfile, src)) == true then
-		local okA, id = pcall(getcustomasset, src)
-		if okA and type(id) == "string" then
-			cache[src] = id
-			return id
+	local failed = false
+	local sliceStart = os.clock()
+	local function yield()
+		if os.clock() - sliceStart > settings.Budget then
+			task.wait()
+			sliceStart = os.clock()
 		end
-		return nil, "getcustomasset failed: " .. tostring(id)
 	end
-	return nil, "unknown source: " .. src
+	local info, err = Gif.Decode(data, opts, function(canvas, w, h, delay, index)
+		if failed then return end
+		entry.Delays[index] = delay
+		if not useFiles then
+			local img = newEditable(w, h)
+			if not img then failed = true return end -- memory budget reached: play what we have
+			img:WritePixelsBuffer(Vector2.zero, Vector2.new(w, h), canvas)
+			entry.Frames[index] = img
+		else
+			local png = Gif.EncodePNG(canvas, w, h, yield)
+			local file = folder .. "/" .. index .. ".png"
+			local ok = pcall(writefile, file, png)
+			local okA, id = false, nil
+			if ok then okA, id = pcall(getcustomasset, file) end
+			if not okA then failed = true return end
+			entry.Frames[index] = id
+		end
+		if index == 1 then onFirst(entry.Frames[1]) end
+	end)
+	if not info then return false, err end
+	-- drop delays of frames that could not be stored
+	for i = #entry.Delays, #entry.Frames + 1, -1 do table.remove(entry.Delays, i) end
+	if useFiles and #entry.Frames > 0 then
+		local parts = {}
+		for i, d in ipairs(entry.Delays) do parts[i] = tostring(d) end
+		pcall(writefile, metaPath, table.concat(parts, ","))
+		-- make sure every frame is loaded before swapping between them
+		pcall(function()
+			local probes = {}
+			for _, id in ipairs(entry.Frames) do
+				local l = Instance.new("ImageLabel")
+				l.Image = id
+				table.insert(probes, l)
+			end
+			game:GetService("ContentProvider"):PreloadAsync(probes)
+		end)
+	end
+	entry.Info = info
+	return #entry.Frames > 0, "no frames decoded"
+end
+
+-- Plays a GIF (local file path) on an ImageLabel/ImageButton. Yields while decoding.
+function Assets.PlayGif(inst, path, token)
+	local size = Assets.GifSettings.MaxSize
+	local key = path .. "#" .. size
+	local entry = gifs[key]
+	if not entry then
+		entry = { Key = key, Frames = {}, Delays = {}, Refs = 0, Ready = false, MaxSize = size }
+		gifs[key] = entry
+		local readfile = fn("readfile")
+		local okR, data = pcall(readfile, path)
+		if not okR or type(data) ~= "string" then
+			gifs[key] = nil
+			return false, "could not read " .. path
+		end
+		local ok, err = decodeEntry(entry, data, path, function(first)
+			if tokens[inst] == token then setFrame(inst, first) end
+		end)
+		entry.Ready = true
+		if not ok then
+			gifs[key] = nil
+			return false, err
+		end
+	else
+		local t = os.clock()
+		while not entry.Ready and os.clock() - t < 120 do task.wait(0.1) end
+		if not entry.Ready or #entry.Frames == 0 then return false, "GIF failed to load" end
+	end
+	if tokens[inst] ~= token then return true end
+	stopPlayer(inst)
+	entry.Refs = entry.Refs + 1
+	local player = { Entry = entry, Index = 1, Acc = 0 }
+	-- free the frames when the image is destroyed (directly or with an ancestor)
+	player.DestroyConn = inst.Destroying:Connect(function() stopPlayer(inst) end)
+	players[inst] = player
+	setFrame(inst, entry.Frames[1])
+	ensureDriver()
+	return true
+end
+
+-- Stop GIF playback on an instance (does not clear its image)
+function Assets.Stop(inst)
+	tokens[inst] = (tokens[inst] or 0) + 1
+	stopPlayer(inst)
+end
+
+local function isGifPath(path)
+	return type(path) == "string" and path:lower():sub(-4) == ".gif"
 end
 
 -- Apply a source to an ImageLabel/ImageButton property without blocking the caller.
+-- Animated GIFs play automatically. onDone(ok, err) runs once the image (or first GIF frame) is set.
 function Assets.Apply(inst, src, prop, onDone)
 	prop = prop or "Image"
+	local token = (tokens[inst] or 0) + 1
+	tokens[inst] = token
+	stopPlayer(inst)
+	if src == nil or src == "" then
+		inst[prop] = ""
+		if onDone then onDone(false, "empty source") end
+		return
+	end
 	if Assets.IsDirect(src) then
 		inst[prop] = direct(src)
 		if onDone then onDone(true) end
 		return
 	end
 	task.spawn(function()
-		local id, err = Assets.Resolve(src, "image")
-		if id and inst.Parent ~= nil then inst[prop] = id end
-		if not id then warn("[VertoxUI] image '" .. tostring(src) .. "': " .. tostring(err)) end
-		if onDone then onDone(id ~= nil, err) end
+		local path, err = Assets.Fetch(src, "image")
+		if tokens[inst] ~= token then return end
+		local ok = false
+		if path and isGifPath(path) then
+			ok, err = Assets.PlayGif(inst, path, token)
+		elseif path then
+			local id
+			id, err = Assets.Resolve(src, "image")
+			if id and tokens[inst] == token then inst[prop] = id end
+			ok = id ~= nil
+		end
+		if not ok then warn("[VertoxUI] image '" .. tostring(src):sub(1, 90) .. "': " .. tostring(err)) end
+		if onDone and tokens[inst] == token then onDone(ok, err) end
 	end)
 end
 
--- Animated image inside `frame` (Roblox cannot play GIFs, so animation is frame based):
+-- Animated image inside `frame` from separate images or a spritesheet:
 --   { Frames = { src1, src2, ... }, FPS = 12 }                         -- separate images
 --   { Sheet = src, Columns = 5, Rows = 4, Count = 20, FPS = 15 }       -- one spritesheet
--- Use tools/gif2sheet.py to turn a GIF into a spritesheet. Returns a controller with :Stop().
+-- (A plain .gif source works anywhere an image does; this is for hand-made animations.)
+-- Returns a controller with :Stop().
 function Assets.Animate(frame, anim, props)
 	props = props or {}
 	local controller = { Running = true }
@@ -259,6 +592,17 @@ function Assets.Animate(frame, anim, props)
 		holder:Destroy()
 	end
 	return controller
+end
+
+-- Free everything (library shutdown)
+function Assets.Shutdown()
+	for inst in pairs(players) do stopPlayer(inst) end
+	if driver then driver:Disconnect() driver = nil end
+	for _, entry in pairs(gifs) do
+		entry.Refs = 0
+		entry.Ready = true
+		freeEntry(entry)
+	end
 end
 
 return Assets
@@ -507,6 +851,463 @@ function Config:AutoLoad()
 end
 
 return Config
+end
+
+__VMODULES["Core/Gif"] = function(require)
+-- VertoxUI / Core / Gif
+-- Pure Luau GIF decoder (GIF87a/89a: global/local palettes, transparency, interlace, disposal 0-3)
+-- plus a minimal PNG writer, used to play animated GIFs where Roblox cannot.
+-- Frames are composited straight at the output size (nearest neighbour) to keep it cheap,
+-- and the decoder yields on a time budget so the game keeps running smoothly.
+
+local Gif = {}
+
+local readu8, writeu8 = buffer.readu8, buffer.writeu8
+local readu16, writeu16 = buffer.readu16, buffer.writeu16
+local writeu32 = buffer.writeu32
+local band, bor, bxor = bit32.band, bit32.bor, bit32.bxor
+local lshift, rshift = bit32.lshift, bit32.rshift
+
+function Gif.IsGif(data)
+	return type(data) == "string" and data:sub(1, 4) == "GIF8"
+end
+
+local function skipBlocks(buf, pos, size)
+	while pos < size do
+		local len = readu8(buf, pos)
+		pos = pos + 1
+		if len == 0 then break end
+		pos = pos + len
+	end
+	return pos
+end
+
+-- palette as 1-based array of packed little-endian RGBA u32 values
+local function readPalette(buf, pos, count)
+	local pal = table.create(256, 0xFF000000)
+	for i = 1, count do
+		local o = pos + (i - 1) * 3
+		pal[i] = readu8(buf, o) + readu8(buf, o + 1) * 256 + readu8(buf, o + 2) * 65536 + 0xFF000000
+	end
+	return pal
+end
+
+-- Walk the file once: frame offsets, delays, disposal and transparency.
+local function scan(buf, size)
+	if size < 13 or buffer.readstring(buf, 0, 4) ~= "GIF8" then return nil, "not a GIF" end
+	local info = { Width = readu16(buf, 6), Height = readu16(buf, 8), Frames = {} }
+	local packed = readu8(buf, 10)
+	local pos = 13
+	if band(packed, 0x80) ~= 0 then
+		local n = lshift(1, band(packed, 7) + 1)
+		info.Palette = readPalette(buf, pos, n)
+		pos = pos + n * 3
+	end
+	local gce = nil
+	while pos < size do
+		local b = readu8(buf, pos)
+		if b == 0x21 then
+			local label = readu8(buf, pos + 1)
+			if label == 0xF9 and pos + 7 < size then
+				local p = readu8(buf, pos + 3)
+				gce = {
+					Disposal = band(rshift(p, 2), 7),
+					Transparent = band(p, 1) ~= 0 and readu8(buf, pos + 6) or nil,
+					Delay = readu16(buf, pos + 4),
+				}
+			end
+			pos = skipBlocks(buf, pos + 2, size)
+		elseif b == 0x2C then
+			if pos + 10 > size then break end
+			local frame = {
+				Offset = pos,
+				Delay = gce and gce.Delay or 0,
+				Disposal = gce and gce.Disposal or 0,
+				Transparent = gce and gce.Transparent or nil,
+			}
+			local fp = readu8(buf, pos + 9)
+			local p = pos + 10
+			if band(fp, 0x80) ~= 0 then p = p + lshift(1, band(fp, 7) + 1) * 3 end
+			p = p + 1 -- LZW minimum code size
+			pos = skipBlocks(buf, p, size)
+			table.insert(info.Frames, frame)
+			gce = nil
+		elseif b == 0x3B then
+			break
+		else
+			break -- unknown block: stop at what we have
+		end
+	end
+	if #info.Frames == 0 then return nil, "GIF has no frames" end
+	return info
+end
+Gif.Scan = function(data)
+	local buf = buffer.fromstring(data)
+	return scan(buf, buffer.len(buf))
+end
+
+-- shared work buffers
+local prefix = buffer.create(4096 * 2)
+local suffix = buffer.create(4096)
+local stack = buffer.create(4097)
+
+-- LZW decode `srcLen` bytes of `src` into `out` (palette indices). Returns pixels written.
+local function lzw(src, srcLen, minCode, out, npix, yield)
+	if minCode < 2 or minCode > 11 then return 0 end
+	local clear = lshift(1, minCode)
+	local eoi = clear + 1
+	local codeSize = minCode + 1
+	local codeMask = lshift(1, codeSize) - 1
+	local nextCode = eoi + 1
+	local prev = -1
+	local first = 0
+	local bits, nbits, ip, op = 0, 0, 0, 0
+	local check = 16384
+	for i = 0, clear - 1 do writeu8(suffix, i, i) end
+	while op < npix do
+		while nbits < codeSize do
+			if ip >= srcLen then return op end
+			bits = bits + lshift(readu8(src, ip), nbits)
+			ip = ip + 1
+			nbits = nbits + 8
+		end
+		local code = band(bits, codeMask)
+		bits = rshift(bits, codeSize)
+		nbits = nbits - codeSize
+		if code == clear then
+			codeSize = minCode + 1
+			codeMask = lshift(1, codeSize) - 1
+			nextCode = eoi + 1
+			prev = -1
+		elseif code == eoi then
+			break
+		elseif prev == -1 then
+			if code >= clear then return op end
+			writeu8(out, op, code)
+			op = op + 1
+			first = code
+			prev = code
+		else
+			if code > nextCode then return op end -- corrupt stream
+			local inCode = code
+			local sp = 0
+			if code == nextCode then
+				writeu8(stack, 0, first)
+				sp = 1
+				code = prev
+			end
+			while code >= clear do
+				if sp >= 4096 then return op end
+				writeu8(stack, sp, readu8(suffix, code))
+				sp = sp + 1
+				code = readu16(prefix, code * 2)
+			end
+			first = code
+			writeu8(stack, sp, first)
+			sp = sp + 1
+			if op + sp > npix then sp = sp - (op + sp - npix) end
+			while sp > 0 do
+				sp = sp - 1
+				writeu8(out, op, readu8(stack, sp))
+				op = op + 1
+			end
+			if nextCode < 4096 then
+				writeu16(prefix, nextCode * 2, prev)
+				writeu8(suffix, nextCode, first)
+				nextCode = nextCode + 1
+				if nextCode > codeMask and codeSize < 12 then
+					codeSize = codeSize + 1
+					codeMask = lshift(1, codeSize) - 1
+				end
+			end
+			prev = inCode
+		end
+		if op >= check then
+			check = op + 16384
+			yield()
+		end
+	end
+	return op
+end
+
+-- Decode(data, opts, onFrame) -> info | nil, err
+--   opts.MaxSize   longest output side in pixels (default 400)
+--   opts.MaxFrames frames kept; extra frames are merged into the kept ones (default 100)
+--   opts.Budget    seconds of work per game frame before yielding (default 0.006)
+--   onFrame(canvas, width, height, delaySeconds, index, count): canvas is RGBA, reused, copy it
+function Gif.Decode(data, opts, onFrame)
+	opts = opts or {}
+	local buf = buffer.fromstring(data)
+	local size = buffer.len(buf)
+	local info, err = scan(buf, size)
+	if not info then return nil, err end
+
+	local W, H = info.Width, info.Height
+	if W < 1 or H < 1 then return nil, "bad GIF size" end
+	local maxSize = math.max(tonumber(opts.MaxSize) or 400, 16)
+	local scale = math.min(1, maxSize / math.max(W, H))
+	local ow, oh = math.max(1, math.floor(W * scale + 0.5)), math.max(1, math.floor(H * scale + 0.5))
+	info.OutWidth, info.OutHeight = ow, oh
+
+	-- which frames to keep and how long each one stays up
+	local total = #info.Frames
+	local maxFrames = math.max(tonumber(opts.MaxFrames) or 100, 1)
+	local step = math.max(1, math.ceil(total / maxFrames))
+	local kept, delays = {}, {}
+	for i = 1, total, step do
+		local d = 0
+		for j = i, math.min(i + step - 1, total) do
+			local fd = info.Frames[j].Delay
+			d = d + ((fd and fd >= 2) and fd or 10) -- browsers treat 0-1 as 10 (100 ms)
+		end
+		kept[i] = #delays + 1
+		table.insert(delays, d / 100)
+	end
+	info.Delays = delays
+	info.Count = #delays
+
+	-- output -> source pixel maps
+	local srcX, srcY = table.create(ow, 0), table.create(oh, 0)
+	for x = 0, ow - 1 do srcX[x + 1] = math.min(W - 1, math.floor((x + 0.5) * W / ow)) end
+	for y = 0, oh - 1 do srcY[y + 1] = math.min(H - 1, math.floor((y + 0.5) * H / oh)) end
+
+	local canvas = buffer.create(ow * oh * 4)
+	local saved = nil
+	local indices = buffer.create(math.max(W * H, 1))
+	local lzwData = buffer.create(65536)
+
+	local budget = tonumber(opts.Budget) or 0.006
+	local sliceStart = os.clock()
+	local function yield()
+		if os.clock() - sliceStart > budget then
+			task.wait()
+			sliceStart = os.clock()
+		end
+	end
+
+	local function outRange(f0, f1, map, n)
+		-- first/last output coordinate whose source lies in [f0, f1)
+		local a, b = nil, nil
+		for i = 1, n do
+			local s = map[i]
+			if s >= f0 and s < f1 then
+				if not a then a = i end
+				b = i
+			elseif a then
+				break
+			end
+		end
+		return a, b
+	end
+
+	local function clearRect(fx, fy, fw, fh)
+		local x0, x1 = outRange(fx, fx + fw, srcX, ow)
+		local y0, y1 = outRange(fy, fy + fh, srcY, oh)
+		if not x0 or not y0 then return end
+		for oy = y0, y1 do
+			buffer.fill(canvas, ((oy - 1) * ow + (x0 - 1)) * 4, 0, (x1 - x0 + 1) * 4)
+		end
+	end
+
+	local prevFrame = nil
+	for i, frame in ipairs(info.Frames) do
+		-- dispose the previous frame
+		if prevFrame then
+			if prevFrame.Disposal == 2 then
+				clearRect(prevFrame.X, prevFrame.Y, prevFrame.W, prevFrame.H)
+			elseif prevFrame.Disposal == 3 and saved then
+				buffer.copy(canvas, 0, saved)
+			end
+		end
+
+		local pos = frame.Offset
+		local fx, fy = readu16(buf, pos + 1), readu16(buf, pos + 3)
+		local fw, fh = readu16(buf, pos + 5), readu16(buf, pos + 7)
+		local fp = readu8(buf, pos + 9)
+		frame.X, frame.Y, frame.W, frame.H = fx, fy, fw, fh
+		pos = pos + 10
+		local palette = info.Palette
+		if band(fp, 0x80) ~= 0 then
+			local n = lshift(1, band(fp, 7) + 1)
+			palette = readPalette(buf, pos, n)
+			pos = pos + n * 3
+		end
+		palette = palette or readPalette(buf, 0, 0)
+		local interlaced = band(fp, 0x40) ~= 0
+		local minCode = readu8(buf, pos)
+		pos = pos + 1
+
+		-- gather the data sub-blocks into one buffer
+		local len, p = 0, pos
+		while p < size do
+			local l = readu8(buf, p)
+			if l == 0 then break end
+			len = len + l
+			p = p + l + 1
+		end
+		if len > buffer.len(lzwData) then lzwData = buffer.create(len) end
+		local w = 0
+		p = pos
+		while p < size do
+			local l = readu8(buf, p)
+			if l == 0 then break end
+			buffer.copy(lzwData, w, buf, p + 1, math.min(l, size - p - 1))
+			w = w + l
+			p = p + l + 1
+		end
+
+		local npix = fw * fh
+		if frame.Disposal == 3 then
+			saved = saved or buffer.create(ow * oh * 4)
+			buffer.copy(saved, 0, canvas)
+		end
+
+		if npix > 0 then
+			if npix > buffer.len(indices) then indices = buffer.create(npix) end
+			local got = lzw(lzwData, len, minCode, indices, npix, yield)
+			local transparent = frame.Transparent
+			if got < npix then buffer.fill(indices, got, transparent or 0, npix - got) end
+
+			-- decoded row -> image row (interlace)
+			local rowOf = nil
+			if interlaced then
+				rowOf = table.create(fh, 0)
+				local r = 0
+				for _, pass in ipairs({ { 0, 8 }, { 4, 8 }, { 2, 4 }, { 1, 2 } }) do
+					for y = pass[1], fh - 1, pass[2] do
+						rowOf[y + 1] = r
+						r = r + 1
+					end
+				end
+			end
+
+			local x0, x1 = outRange(fx, fx + fw, srcX, ow)
+			local y0, y1 = outRange(fy, fy + fh, srcY, oh)
+			if x0 and y0 then
+				local tIndex = transparent or -1
+				for oy = y0, y1 do
+					local row = srcY[oy] - fy
+					if rowOf then row = rowOf[row + 1] end
+					local base = row * fw - fx
+					local out = ((oy - 1) * ow) * 4
+					if oy % 32 == 0 then yield() end
+					for ox = x0, x1 do
+						local idx = readu8(indices, base + srcX[ox])
+						if idx ~= tIndex then
+							writeu32(canvas, out + (ox - 1) * 4, palette[idx + 1])
+						end
+					end
+				end
+			end
+		end
+
+		local k = kept[i]
+		if k then onFrame(canvas, ow, oh, delays[k], k, info.Count) end
+		prevFrame = frame
+		yield()
+	end
+	return info
+end
+
+-- PNG writer (stored deflate: no compression, but tiny and fast) ----------------
+local crcTable = table.create(256, 0)
+for n = 0, 255 do
+	local c = n
+	for _ = 1, 8 do
+		if band(c, 1) == 1 then c = bxor(0xEDB88320, rshift(c, 1)) else c = rshift(c, 1) end
+	end
+	crcTable[n + 1] = c
+end
+
+local function crc32(buf, off, len, yield)
+	local c = 0xFFFFFFFF
+	local i, last = off, off + len - 1
+	while i <= last do
+		local stop = math.min(last, i + 32767)
+		for j = i, stop do
+			c = bxor(crcTable[band(bxor(c, readu8(buf, j)), 255) + 1], rshift(c, 8))
+		end
+		i = stop + 1
+		if yield then yield() end
+	end
+	return bxor(c, 0xFFFFFFFF)
+end
+
+local function be32(buf, off, v)
+	writeu8(buf, off, band(rshift(v, 24), 255))
+	writeu8(buf, off + 1, band(rshift(v, 16), 255))
+	writeu8(buf, off + 2, band(rshift(v, 8), 255))
+	writeu8(buf, off + 3, band(v, 255))
+end
+
+function Gif.EncodePNG(canvas, w, h, yield)
+	local stride = w * 4 + 1
+	local rawLen = stride * h
+	local raw = buffer.create(rawLen)
+	for y = 0, h - 1 do
+		buffer.copy(raw, y * stride + 1, canvas, y * w * 4, w * 4)
+	end
+	-- adler32
+	local a, b = 1, 0
+	local i = 0
+	while i < rawLen do
+		local n = math.min(5552, rawLen - i)
+		for j = i, i + n - 1 do
+			a = a + readu8(raw, j)
+			b = b + a
+		end
+		a = a % 65521
+		b = b % 65521
+		i = i + n
+		if yield then yield() end
+	end
+	local blocks = math.max(1, math.ceil(rawLen / 65535))
+	local zlen = 2 + rawLen + blocks * 5 + 4
+	local total = 8 + 25 + (12 + zlen) + 12
+	local out = buffer.create(total)
+	buffer.writestring(out, 0, "\137PNG\r\n\26\n")
+	-- IHDR
+	be32(out, 8, 13)
+	buffer.writestring(out, 12, "IHDR")
+	be32(out, 16, w)
+	be32(out, 20, h)
+	writeu8(out, 24, 8) -- bit depth
+	writeu8(out, 25, 6) -- RGBA
+	writeu8(out, 26, 0)
+	writeu8(out, 27, 0)
+	writeu8(out, 28, 0)
+	be32(out, 29, crc32(out, 12, 17))
+	-- IDAT
+	local p = 33
+	be32(out, p, zlen)
+	buffer.writestring(out, p + 4, "IDAT")
+	local d = p + 8
+	writeu8(out, d, 0x78)
+	writeu8(out, d + 1, 0x01)
+	d = d + 2
+	local src = 0
+	for blk = 1, blocks do
+		local n = math.min(65535, rawLen - src)
+		writeu8(out, d, blk == blocks and 1 or 0)
+		writeu16(out, d + 1, n)
+		writeu16(out, d + 3, bxor(n, 0xFFFF))
+		buffer.copy(out, d + 5, raw, src, n)
+		d = d + 5 + n
+		src = src + n
+	end
+	be32(out, d, bor(lshift(b, 16), a))
+	d = d + 4
+	be32(out, d, crc32(out, p + 4, zlen + 4, yield))
+	if yield then yield() end
+	d = d + 4
+	-- IEND
+	be32(out, d, 0)
+	buffer.writestring(out, d + 4, "IEND")
+	be32(out, d + 8, crc32(out, d + 4, 4))
+	return buffer.tostring(out)
+end
+
+return Gif
 end
 
 __VMODULES["Core/Icons"] = function(require)
@@ -1021,11 +1822,16 @@ function KeySystem.Prompt(gui, opts)
 	Util.Corner(20, card)
 	Util.Stroke(card, "Stroke", 0.88)
 	local scale = Util.New("UIScale", { Scale = 0.9, Parent = card })
+	-- soft accent wash at the top of the card
 	local glow = Util.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(420, 160),
-		BackgroundTransparency = 0.94, ThemeTag = { BackgroundColor3 = "Accent" }, ZIndex = 0, Parent = card,
+		Size = UDim2.new(1, 0, 0, 130), BackgroundTransparency = 0, BorderSizePixel = 0,
+		ThemeTag = { BackgroundColor3 = "Accent" }, ZIndex = 0, Parent = card,
 	})
-	Util.Round(glow)
+	Util.New("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 1) }),
+		Parent = glow,
+	})
 
 	local body = Util.New("Frame", {
 		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = card,
@@ -1973,14 +2779,33 @@ function Util.MakeSlider(hitbox, callback, onEnd)
 		local ay = math.clamp((input.Position.Y - abs.Y) / math.max(size.Y, 1), 0, 1)
 		callback(ax, ay)
 	end
+	-- while dragging on touch screens, stop the page from scrolling with the finger
+	local frozen = {}
+	local function freezeScroll(on)
+		if on then
+			local p = hitbox.Parent
+			while p do
+				if p:IsA("ScrollingFrame") and p.ScrollingEnabled then
+					p.ScrollingEnabled = false
+					table.insert(frozen, p)
+				end
+				p = p.Parent
+			end
+		else
+			for _, f in ipairs(frozen) do f.ScrollingEnabled = true end
+			table.clear(frozen)
+		end
+	end
 	table.insert(conns, hitbox.InputBegan:Connect(function(input)
 		if Util.IsClick(input) then
 			active = true
+			if input.UserInputType == Enum.UserInputType.Touch then freezeScroll(true) end
 			update(input)
 			local c
 			c = input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					active = false
+					freezeScroll(false)
 					if c then c:Disconnect() end
 					if onEnd then onEnd() end
 				end
@@ -1990,6 +2815,7 @@ function Util.MakeSlider(hitbox, callback, onEnd)
 	table.insert(conns, UIS.InputChanged:Connect(function(input)
 		if active and Util.IsMove(input) then update(input) end
 	end))
+	table.insert(conns, { Disconnect = function() freezeScroll(false) end })
 	return conns
 end
 
@@ -2218,9 +3044,11 @@ function M.StatGrid(container, opts)
 		Name = "StatGrid", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y, Parent = container.Holder,
 	})
+	-- ceil() leaves a pixel of slack so rounding never pushes the last card onto a new row
 	Util.New("UIGridLayout", {
 		CellPadding = UDim2.fromOffset(gap, gap),
-		CellSize = UDim2.new(1 / cols, -gap * (cols - 1) / cols, 0, opts.CardHeight or 74),
+		CellSize = UDim2.new(1 / cols, -math.ceil(gap * (cols - 1) / cols), 0, opts.CardHeight or 74),
+		FillDirectionMaxCells = cols,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = frame,
 	})
@@ -2520,6 +3348,92 @@ function Base:Destroy()
 	if self.Container and self.Container.UnregisterElement then self.Container:UnregisterElement(self) end
 	if self.OnDestroy then pcall(self.OnDestroy, self) end
 	self.Frame:Destroy()
+end
+
+-- Tooltip: shown after hovering for a moment (mouse) or on a long press (touch).
+local UIS = Util.Services.UserInputService
+local shared = nil
+local function tooltipFor(gui)
+	if shared and shared.Frame.Parent == gui then return shared end
+	local frame = Util.New("Frame", {
+		Name = "VertoxTooltip", AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(),
+		BackgroundTransparency = 0.04, Visible = false, ZIndex = 500,
+		ThemeTag = { BackgroundColor3 = "Notification" }, Parent = gui,
+	})
+	Util.Corner(8, frame)
+	Util.Stroke(frame, "Stroke", 0.88)
+	Util.Padding(frame, 6, 10, 6, 10)
+	local label = Util.Label({
+		Text = "", TextSize = 13, AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(),
+		TextWrapped = true, ZIndex = 501, Parent = frame,
+	})
+	Util.New("UISizeConstraint", { MaxSize = Vector2.new(260, math.huge), Parent = label })
+	shared = { Frame = frame, Label = label, Owner = nil }
+	return shared
+end
+
+local function placeTooltip(tip, pos)
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	local size = tip.Frame.AbsoluteSize
+	local x = math.clamp(pos.X + 14, 4, math.max(4, vp.X - size.X - 4))
+	local y = pos.Y + 18
+	if y + size.Y > vp.Y - 4 then y = pos.Y - size.Y - 10 end
+	tip.Frame.Position = UDim2.fromOffset(x, y)
+end
+
+function Base:SetTooltip(text)
+	self.Tooltip = text
+	if self._tooltipHooked or not text then return end
+	local gui = self.Library and self.Library.ScreenGui
+	if not gui then return end
+	self._tooltipHooked = true
+	local frame = self.Frame
+	local hovering, token = false, 0
+	local function show(pos)
+		if not self.Tooltip or self.Tooltip == "" or not frame.Parent then return end
+		local tip = tooltipFor(gui)
+		tip.Owner = self
+		tip.Label.Text = tostring(self.Tooltip)
+		tip.Frame.Visible = true
+		placeTooltip(tip, pos or UIS:GetMouseLocation())
+	end
+	local function hide()
+		if shared and shared.Owner == self then
+			shared.Frame.Visible = false
+			shared.Owner = nil
+		end
+	end
+	table.insert(self.Connections, frame.MouseEnter:Connect(function()
+		hovering = true
+		token = token + 1
+		local my = token
+		task.delay(0.45, function()
+			if hovering and token == my then show() end
+		end)
+	end))
+	table.insert(self.Connections, frame.MouseLeave:Connect(function()
+		hovering = false
+		token = token + 1
+		hide()
+	end))
+	table.insert(self.Connections, frame.MouseMoved:Connect(function()
+		if shared and shared.Owner == self and shared.Frame.Visible then placeTooltip(shared, UIS:GetMouseLocation()) end
+	end))
+	table.insert(self.Connections, frame.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Touch then return end
+		token = token + 1
+		local my = token
+		local start = input.Position
+		task.delay(0.5, function()
+			if token == my and input.UserInputState ~= Enum.UserInputState.End
+				and (input.Position - start).Magnitude < 12 then
+				show(Vector2.new(input.Position.X, input.Position.Y))
+				task.delay(2.5, function() if token == my then hide() end end)
+			end
+		end)
+	end))
+	table.insert(self.Connections, { Disconnect = hide })
 end
 
 -- Register a flag for the config system.
@@ -2825,40 +3739,46 @@ local Paragraph = require("Elements/Paragraph")
 local Layout = require("Elements/Section")
 local Banner = require("Elements/Banner")
 local MusicPlayer = require("Elements/MusicPlayer")
+local Extra = require("Elements/Extra")
 
 local Methods = {}
 
 local order = 0
-local function track(container, el)
+local function track(container, el, opts)
 	container.Children = container.Children or {}
 	table.insert(container.Children, el)
 	order = order + 1
 	if el and el.Frame then el.Frame.LayoutOrder = order end
+	if el and type(opts) == "table" and opts.Tooltip and el.SetTooltip then el:SetTooltip(opts.Tooltip) end
 	return el
 end
 
-function Methods:Button(opts) return track(self, Button(self, opts)) end
-function Methods:Toggle(opts) return track(self, Toggle(self, opts)) end
+function Methods:Button(opts) return track(self, Button(self, opts), opts) end
+function Methods:Toggle(opts) return track(self, Toggle(self, opts), opts) end
 function Methods:Checkbox(opts)
 	opts = opts or {}
 	opts.Type = "Checkbox"
-	return track(self, Toggle(self, opts))
+	return track(self, Toggle(self, opts), opts)
 end
-function Methods:Slider(opts) return track(self, Slider(self, opts)) end
-function Methods:Dropdown(opts) return track(self, Dropdown(self, opts)) end
-function Methods:Input(opts) return track(self, Input(self, opts)) end
-function Methods:Keybind(opts) return track(self, Keybind(self, opts)) end
-function Methods:Colorpicker(opts) return track(self, ColorPicker(self, opts)) end
+function Methods:Slider(opts) return track(self, Slider(self, opts), opts) end
+function Methods:Dropdown(opts) return track(self, Dropdown(self, opts), opts) end
+function Methods:Input(opts) return track(self, Input(self, opts), opts) end
+function Methods:Keybind(opts) return track(self, Keybind(self, opts), opts) end
+function Methods:Colorpicker(opts) return track(self, ColorPicker(self, opts), opts) end
 Methods.ColorPicker = Methods.Colorpicker
-function Methods:Paragraph(opts) return track(self, Paragraph(self, opts)) end
-function Methods:Section(opts) return track(self, Layout.Section(self, opts)) end
-function Methods:Group(opts) return track(self, Layout.Group(self, opts)) end
-function Methods:Divider(opts) return track(self, Layout.Divider(self, opts)) end
-function Methods:Space(opts) return track(self, Layout.Space(self, opts)) end
-function Methods:Label(opts) return track(self, Layout.Label(self, opts)) end
-function Methods:Banner(opts) return track(self, Banner.Banner(self, opts)) end
-function Methods:StatGrid(opts) return track(self, Banner.StatGrid(self, opts)) end
-function Methods:MusicPlayer(opts) return track(self, MusicPlayer(self, opts)) end
+function Methods:Paragraph(opts) return track(self, Paragraph(self, opts), opts) end
+function Methods:Section(opts) return track(self, Layout.Section(self, opts), opts) end
+function Methods:Group(opts) return track(self, Layout.Group(self, opts), opts) end
+function Methods:Divider(opts) return track(self, Layout.Divider(self, opts), opts) end
+function Methods:Space(opts) return track(self, Layout.Space(self, opts), opts) end
+function Methods:Label(opts) return track(self, Layout.Label(self, opts), opts) end
+function Methods:Banner(opts) return track(self, Banner.Banner(self, opts), opts) end
+function Methods:StatGrid(opts) return track(self, Banner.StatGrid(self, opts), opts) end
+function Methods:MusicPlayer(opts) return track(self, MusicPlayer(self, opts), opts) end
+function Methods:Code(opts) return track(self, Extra.Code(self, opts), opts) end
+function Methods:Image(opts) return track(self, Extra.Image(self, opts), opts) end
+function Methods:Progress(opts) return track(self, Extra.Progress(self, opts), opts) end
+function Methods:Discord(opts) return track(self, Extra.Discord(self, opts), opts) end
 
 Container.Methods = Methods
 
@@ -3136,6 +4056,361 @@ return function(container, opts)
 	self:_flag(opts)
 	return self
 end
+end
+
+__VMODULES["Elements/Extra"] = function(require)
+-- VertoxUI / Elements / Extra
+-- Code block, Image, Progress bar and Discord invite card.
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+local Assets = require("Core/Assets")
+local Base = require("Elements/Base")
+
+local HttpService = Util.Services.HttpService
+
+local Extra = {}
+
+local function copy(text)
+	local fn = setclipboard or toclipboard or (syn and syn.write_clipboard)
+	if type(fn) ~= "function" then return false end
+	return pcall(fn, tostring(text))
+end
+
+local function escape(s)
+	return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+-- Code ------------------------------------------------------------------------
+local KEYWORDS = {}
+for _, k in ipairs({ "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in",
+	"local", "nil", "not", "or", "repeat", "return", "then", "true", "until", "while", "continue", "export", "type" }) do
+	KEYWORDS[k] = true
+end
+local BUILTINS = {}
+for _, k in ipairs({ "game", "workspace", "script", "print", "warn", "error", "task", "math", "string", "table",
+	"pairs", "ipairs", "require", "loadstring", "tostring", "tonumber", "typeof", "type", "Instance", "Vector3",
+	"Vector2", "CFrame", "Color3", "UDim2", "Enum", "pcall", "select", "setmetatable", "getgenv", "self" }) do
+	BUILTINS[k] = true
+end
+
+local function hex(c) return "#" .. c:ToHex() end
+
+-- simple Luau highlighter -> RichText
+local function highlight(code)
+	local t = Theme.Current
+	local cKeyword = hex(t.Accent)
+	local cString, cNumber, cBuiltin = "#A6E3A1", "#FAB387", "#89B4FA"
+	local cComment = hex(t.SubText)
+	local out = {}
+	local i, n = 1, #code
+	local function push(text, color)
+		text = escape(text)
+		if color then
+			table.insert(out, '<font color="' .. color .. '">' .. text .. "</font>")
+		else
+			table.insert(out, text)
+		end
+	end
+	while i <= n do
+		local c = code:sub(i, i)
+		local two = code:sub(i, i + 1)
+		if two == "--" then
+			local long = code:match("^%-%-%[(=*)%[", i)
+			local j
+			if long then
+				local _, e = code:find("]" .. long .. "]", i, true)
+				j = e or n
+			else
+				j = (code:find("\n", i, true) or n + 1) - 1
+			end
+			push(code:sub(i, j), cComment)
+			i = j + 1
+		elseif c == '"' or c == "'" or c == "`" then
+			local j = i + 1
+			while j <= n do
+				local d = code:sub(j, j)
+				if d == "\\" then j = j + 2
+				elseif d == c or d == "\n" then break
+				else j = j + 1 end
+			end
+			push(code:sub(i, math.min(j, n)), cString)
+			i = j + 1
+		elseif code:match("^%[=*%[", i) then
+			local eq = code:match("^%[(=*)%[", i)
+			local _, e = code:find("]" .. eq .. "]", i, true)
+			e = e or n
+			push(code:sub(i, e), cString)
+			i = e + 1
+		elseif c:match("%d") then
+			local num = code:match("^0[xX]%x+", i) or code:match("^%d[%d_]*%.?[%d_]*[eE]?[%+%-]?%d*", i)
+			push(num, cNumber)
+			i = i + #num
+		elseif c:match("[%a_]") then
+			local word = code:match("^[%w_]+", i)
+			if KEYWORDS[word] then push(word, cKeyword)
+			elseif BUILTINS[word] then push(word, cBuiltin)
+			else push(word) end
+			i = i + #word
+		else
+			local run = code:match("^[^%w_\"'`%-%[%d]+", i) or c
+			push(run)
+			i = i + #run
+		end
+	end
+	return table.concat(out)
+end
+
+function Extra.Code(container, opts)
+	opts = opts or {}
+	local self = Base.new(container, {
+		Title = opts.Title or "Code", Icon = opts.Icon or "code", RightWidth = 30, RightHeight = 30,
+	}, "Code")
+	self.Code = tostring(opts.Code or "")
+
+	local copyBtn = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(30, 30),
+		ThemeTag = { BackgroundColor3 = "Content" }, Parent = self.Right,
+	})
+	Util.Corner(8, copyBtn)
+	local copyIcon = Icons.Create("copy", { Size = 15, Color = "SubText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = copyBtn })
+
+	local body = self:AddBody()
+	local box = Util.New("Frame", {
+		Size = UDim2.new(1, 0, 0, 0), ThemeTag = { BackgroundColor3 = "Content" }, Parent = body,
+	})
+	Util.Corner(10, box)
+	Util.Stroke(box, "Stroke", 0.93)
+	local scroll = Util.New("ScrollingFrame", {
+		BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.XY, ScrollBarThickness = 3, BorderSizePixel = 0,
+		ScrollingDirection = Enum.ScrollingDirection.XY, ThemeTag = { ScrollBarImageColor3 = "SubText" }, Parent = box,
+	})
+	Util.Padding(scroll, 10, 12, 10, 12)
+	local label = Util.New("TextLabel", {
+		BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(),
+		FontFace = Font.new("rbxasset://fonts/families/RobotoMono.json"), TextSize = 13, RichText = true,
+		TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+		ThemeTag = { TextColor3 = "Text" }, Parent = scroll,
+	})
+	local maxHeight = tonumber(opts.MaxHeight) or 260
+
+	local function render()
+		local ok, rich = pcall(highlight, self.Code)
+		label.Text = ok and rich or escape(self.Code)
+		local lines = select(2, self.Code:gsub("\n", "")) + 1
+		box.Size = UDim2.new(1, 0, 0, math.min(lines * 16 + 22, maxHeight))
+	end
+	render()
+	self:OnTheme(render)
+
+	table.insert(self.Connections, copyBtn.MouseButton1Click:Connect(function()
+		if self.Locked then return end
+		local ok = copy(self.Code)
+		Icons.SetColor(copyIcon, ok and "Success" or "Danger")
+		if opts.Callback then Util.SafeCall(opts.Callback, self.Code) end
+		task.delay(1.2, function() if copyIcon.Parent then Icons.SetColor(copyIcon, "SubText") end end)
+	end))
+
+	function self:SetCode(code)
+		self.Code = tostring(code or "")
+		render()
+	end
+	function self:Get() return self.Code end
+	function self:Set(code) self:SetCode(code) end
+	return self
+end
+
+-- Image -----------------------------------------------------------------------
+-- opts: Image (any source, GIF included), Title, Desc, Height (default 180), ScaleType = "Crop"|"Fit"|"Stretch",
+-- Radius, Callback (makes it clickable)
+function Extra.Image(container, opts)
+	opts = opts or {}
+	local hasHeader = opts.Title ~= nil or opts.Desc ~= nil
+	local self = Base.new(container, { Title = opts.Title or "", Desc = opts.Desc, Icon = opts.Icon }, "Image")
+	if not hasHeader then self.Header.Visible = false end
+	local body = self:AddBody(tonumber(opts.Height) or 180)
+	local img = Util.New("ImageButton", {
+		AutoButtonColor = false, BackgroundTransparency = 0, Size = UDim2.fromScale(1, 1),
+		ScaleType = Enum.ScaleType[opts.ScaleType or "Crop"] or Enum.ScaleType.Crop,
+		ThemeTag = { BackgroundColor3 = "Content" }, Parent = body,
+	})
+	Util.Corner(tonumber(opts.Radius) or 10, img)
+	self.ImageLabel = img
+	if opts.Image then Assets.Apply(img, opts.Image) end
+	if opts.Callback then
+		table.insert(self.Connections, img.MouseButton1Click:Connect(function()
+			if not self.Locked then Util.SafeCall(opts.Callback) end
+		end))
+	end
+	function self:SetImage(src) Assets.Apply(img, src) end
+	function self:SetHeight(h) body.Size = UDim2.new(1, 0, 0, tonumber(h) or 180) end
+	function self.OnDestroy() Assets.Stop(img) end
+	return self
+end
+
+-- Progress --------------------------------------------------------------------
+-- opts: Title, Desc, Icon, Value, Min = 0, Max = 100, Suffix = "%", Color = "Accent", Decimals = 0
+function Extra.Progress(container, opts)
+	opts = opts or {}
+	local self = Base.new(container, { Title = opts.Title or "Progress", Desc = opts.Desc, Icon = opts.Icon, RightWidth = 70 }, "Progress")
+	self.Min = tonumber(opts.Min) or 0
+	self.Max = tonumber(opts.Max) or 100
+	self.Suffix = opts.Suffix == nil and "%" or tostring(opts.Suffix)
+	self.Decimals = tonumber(opts.Decimals) or 0
+	self.Color = opts.Color or "Accent"
+
+	local valueLabel = Util.Label({
+		Text = "", TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "SubText",
+		Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Right, Parent = self.Right,
+	})
+	local body = self:AddBody(8)
+	local track = Util.New("Frame", { Size = UDim2.fromScale(1, 1), ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = body })
+	Util.Round(track)
+	local fill = Util.New("Frame", { Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = self.Color }, Parent = track })
+	Util.Round(fill)
+	Util.New("UIGradient", {
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) }),
+		Parent = fill,
+	})
+
+	function self:Set(v)
+		v = math.clamp(tonumber(v) or self.Min, self.Min, self.Max)
+		self.Value = v
+		local range = self.Max - self.Min
+		local pct = range > 0 and (v - self.Min) / range or 0
+		Util.Tween(fill, 0.35, { Size = UDim2.fromScale(pct, 1) })
+		local shown = self.Suffix == "%" and pct * 100 or v
+		local mult = 10 ^ self.Decimals
+		valueLabel.Text = tostring(math.floor(shown * mult + 0.5) / mult):gsub("%.0$", "") .. self.Suffix
+	end
+	function self:Get() return self.Value end
+	function self:SetColor(key)
+		self.Color = key
+		Theme.Bind(fill, { BackgroundColor3 = key })
+	end
+	self:Set(opts.Value or opts.Default or self.Min)
+	return self
+end
+
+-- Discord invite card -----------------------------------------------------------
+-- opts: Invite = "code" | "https://discord.gg/code", Title (fallback name), Desc
+local function inviteCode(s)
+	s = tostring(s or "")
+	return s:match("discord%.gg/([%w%-_]+)") or s:match("discord%.com/invite/([%w%-_]+)") or s:match("^([%w%-_]+)$")
+end
+
+local function fetchInvite(code)
+	local req = (type(request) == "function" and request) or (type(http_request) == "function" and http_request)
+		or (syn and syn.request) or (http and http.request)
+	local url = "https://discord.com/api/v10/invites/" .. code .. "?with_counts=true"
+	local body
+	for attempt = 1, 3 do
+		if req then
+			local ok, res = pcall(req, { Url = url, Method = "GET" })
+			if ok and type(res) == "table" then
+				local status = tonumber(res.StatusCode) or 0
+				if status == 404 then return nil end -- unknown or expired invite
+				if status >= 200 and status < 300 then body = res.Body end
+			end
+		end
+		if not body then
+			local ok, b = pcall(function() return game:HttpGet(url) end)
+			if ok and type(b) == "string" and b ~= "" then body = b end
+		end
+		if body then break end
+		if attempt < 3 then task.wait(attempt * 0.6) end
+	end
+	if type(body) ~= "string" then return nil end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, body)
+	if not ok or type(data) ~= "table" or type(data.guild) ~= "table" then return nil end
+	return data
+end
+
+local function formatCount(n)
+	n = tonumber(n) or 0
+	if n >= 1e6 then return string.format("%.1fM", n / 1e6):gsub("%.0M", "M") end
+	if n >= 1e4 then return string.format("%.1fK", n / 1e3):gsub("%.0K", "K") end
+	return tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+end
+
+function Extra.Discord(container, opts)
+	opts = opts or {}
+	local code = inviteCode(opts.Invite)
+	local self = Base.new(container, { Title = opts.Title or "Discord", Desc = opts.Desc or "Loading server...", RightWidth = 84, RightHeight = 32, MinHeight = 48 }, "Discord")
+	self.Invite = code
+
+	-- server icon in front of the texts
+	local iconHolder = Util.New("Frame", {
+		Size = UDim2.fromOffset(48, 48), LayoutOrder = 0, BackgroundColor3 = Color3.fromRGB(88, 101, 242), Parent = self.Header,
+	})
+	Util.Corner(14, iconHolder)
+	local fallback = Icons.Create("message-circle", { Size = 24, Color = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = iconHolder })
+	local iconImg = Util.New("ImageLabel", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ScaleType = Enum.ScaleType.Crop, Parent = iconHolder })
+	Util.Corner(14, iconImg)
+	self.Texts.Size = UDim2.new(1, -(84 + 48 + 20), 0, 0)
+
+	local join = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(88, 101, 242), Parent = self.Right,
+	})
+	Util.Corner(9, join)
+	local joinLabel = Util.Label({
+		Text = "Join", TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = Color3.new(1, 1, 1),
+		Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = join,
+	})
+	table.insert(self.Connections, join.MouseEnter:Connect(function() Util.Tween(join, 0.15, { BackgroundColor3 = Color3.fromRGB(71, 82, 196) }) end))
+	table.insert(self.Connections, join.MouseLeave:Connect(function() Util.Tween(join, 0.15, { BackgroundColor3 = Color3.fromRGB(88, 101, 242) }) end))
+	table.insert(self.Connections, join.MouseButton1Click:Connect(function()
+		if self.Locked or not code then return end
+		local link = "https://discord.gg/" .. code
+		local ok = copy(link)
+		joinLabel.Text = ok and "Copied!" or "Failed"
+		if self.Library then
+			self.Library:Notify({
+				Title = "Discord", Icon = "message-circle", Type = ok and "Success" or "Error",
+				Content = ok and ("Invite copied: " .. link) or ("Could not copy, invite: " .. link),
+			})
+		end
+		if opts.Callback then Util.SafeCall(opts.Callback, link) end
+		task.delay(1.5, function() if joinLabel.Parent then joinLabel.Text = "Join" end end)
+	end))
+
+	function self:Refresh()
+		if not code then
+			self:SetDesc("Invalid invite")
+			return
+		end
+		task.spawn(function()
+			local data = fetchInvite(code)
+			if not self.Frame.Parent then return end
+			if not data then
+				self:SetDesc("discord.gg/" .. code)
+				return
+			end
+			local g = data.guild
+			self:SetTitle(opts.Title or g.name or "Discord")
+			local online, total = data.approximate_presence_count, data.approximate_member_count
+			if online and total then
+				self:SetDesc('<font color="#43B581">●</font> ' .. formatCount(online) .. ' online   <font color="#99AAB5">●</font> ' .. formatCount(total) .. " members")
+			else
+				self:SetDesc("discord.gg/" .. code)
+			end
+			if g.icon and g.id then
+				local animated = tostring(g.icon):sub(1, 2) == "a_"
+				local url = "https://cdn.discordapp.com/icons/" .. g.id .. "/" .. g.icon .. (animated and ".gif" or ".png") .. "?size=128"
+				Assets.Apply(iconImg, url, "Image", function(ok)
+					if ok and fallback.Parent then fallback.Visible = false end
+				end)
+			end
+		end)
+	end
+	function self.OnDestroy() Assets.Stop(iconImg) end
+	self:Refresh()
+	return self
+end
+
+return Extra
 end
 
 __VMODULES["Elements/Input"] = function(require)
@@ -4360,6 +5635,7 @@ local Assets = require("Core/Assets")
 local Container = require("Elements/Container")
 
 local UIS = Util.Services.UserInputService
+local RunService = Util.Services.RunService
 local Players = Util.Services.Players
 
 local Window = {}
@@ -4530,6 +5806,7 @@ function Window.new(library, opts)
 	local self = setmetatable({}, Window)
 	self.Library = library
 	self.Title = opts.Title or "Vertox Hub"
+	self.Icon = opts.Icon
 	self.Tabs = {}
 	self.Categories = {}
 	self._tabOrder = 0
@@ -4538,12 +5815,9 @@ function Window.new(library, opts)
 	self.Minimized = false
 	self.ToggleKey = opts.ToggleKey or Enum.KeyCode.RightShift
 
-	local camera = workspace.CurrentCamera
-	local vp = camera and camera.ViewportSize or Vector2.new(1280, 720)
 	local size = opts.Size or UDim2.fromOffset(700, 470)
-	local w = math.min(size.X.Offset, vp.X - 24)
-	local h = math.min(size.Y.Offset, vp.Y - 24)
-	self.Size = UDim2.fromOffset(w, h)
+	self.Size = UDim2.fromOffset(math.max(size.X.Offset, 420), math.max(size.Y.Offset, 300))
+	self.ScaleMultiplier = tonumber(opts.Scale) or 1
 
 	local main = Util.New("Frame", {
 		Name = "VertoxWindow",
@@ -4782,8 +6056,21 @@ function Window.new(library, opts)
 	if opts.Intro then
 		self:_intro(type(opts.Intro) == "table" and opts.Intro or {}, opts)
 	else
-		Util.Tween(uiScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+		Util.Tween(uiScale, 0.45, { Scale = self:_fitScale() }, Enum.EasingStyle.Back)
 	end
+
+	-- keep the window inside the screen on phones, tablets and when the game window is resized
+	local function watchViewport()
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+		table.insert(self.Connections, cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			if self.Visible and self.Main.Visible then
+				Util.Tween(self.UIScale, 0.2, { Scale = self:_fitScale() })
+			end
+		end))
+	end
+	watchViewport()
+	table.insert(self.Connections, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport))
 	return self
 end
 
@@ -4793,81 +6080,195 @@ function Window:SetBackground(src, transparency, fromTheme)
 	if not fromTheme then self._userBackground = src end
 	self._themeBackground = fromTheme and src ~= nil or nil
 	if src == nil or src == "" then
+		self._backgroundSource, self._backgroundLoaded = nil, false
 		Util.Tween(img, 0.3, { ImageTransparency = 1 })
-		task.delay(0.3, function() if not self._userBackground and not self._themeBackground then img.Visible = false end end)
+		task.delay(0.3, function()
+			if not self._userBackground and not self._themeBackground then
+				img.Visible = false
+				Assets.Stop(img) -- stop GIF playback, free its frames
+			end
+		end)
 		Util.Tween(self.Content, 0.3, { BackgroundTransparency = 0 })
 		return
 	end
 	img.Visible = true
 	local target = tonumber(transparency) or 0.35
-	Assets.Apply(img, src, "Image", function(ok)
-		if ok then Util.Tween(img, 0.4, { ImageTransparency = target }) end
-	end)
+	self._backgroundTransparency = target
+	if self._backgroundSource == src and self._backgroundLoaded then
+		Util.Tween(img, 0.25, { ImageTransparency = target })
+	else
+		self._backgroundSource, self._backgroundLoaded = src, false
+		Assets.Apply(img, src, "Image", function(ok)
+			if ok and self._backgroundSource == src then
+				self._backgroundLoaded = true
+				Util.Tween(img, 0.4, { ImageTransparency = self._backgroundTransparency or target })
+			end
+		end)
+	end
 	Util.Tween(self.Content, 0.3, { BackgroundTransparency = self._contentTransparency or 0.18 })
 end
 
+-- Change only the background image transparency (no reload)
+function Window:SetBackgroundTransparency(v)
+	self._backgroundTransparency = tonumber(v) or 0.35
+	if self.BackgroundImage.Visible and self._backgroundLoaded then
+		Util.Tween(self.BackgroundImage, 0.2, { ImageTransparency = self._backgroundTransparency })
+	end
+end
+
+-- Loading screen shown before the window opens.
+-- intro: { Title, Subtitle, Steps = { "Loading assets", ... }, Duration, Image, Blur = true }
 function Window:_intro(intro, opts)
 	local gui = self.Library.ScreenGui
 	self.Main.Visible = false
-	local splash = Util.New("CanvasGroup", {
-		Name = "VertoxIntro", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(300, 250), GroupTransparency = 1, BackgroundTransparency = 0.02,
-		ThemeTag = { BackgroundColor3 = "Background" }, ZIndex = 200, Parent = gui,
+	self._introRunning = true
+	local alive = true
+	local root = Util.New("Frame", {
+		Name = "VertoxIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+		ThemeTag = { BackgroundColor3 = "Overlay" }, ZIndex = 200, Parent = gui,
 	})
-	Util.Corner(22, splash)
-	Util.Stroke(splash, "Stroke", 0.88)
-	local scale = Util.New("UIScale", { Scale = 0.85, Parent = splash })
+	local blur = nil
+	if intro.Blur ~= false then
+		pcall(function()
+			blur = Instance.new("BlurEffect")
+			blur.Name = "VertoxIntroBlur"
+			blur.Size = 0
+			blur.Parent = workspace.CurrentCamera
+		end)
+	end
+	local function cleanup()
+		alive = false
+		self._introRunning = false
+		if blur then blur:Destroy() blur = nil end
+		if root.Parent then root:Destroy() end
+	end
+	table.insert(self.Connections, { Disconnect = cleanup })
+
+	local group = Util.New("CanvasGroup", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 330),
+		BackgroundTransparency = 1, GroupTransparency = 1, ZIndex = 201, Parent = root,
+	})
+	local scale = Util.New("UIScale", { Scale = 0.9, Parent = group })
+	local LOGO_Y = 100
+
 	local glow = Util.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(170, 170),
-		BackgroundTransparency = 0.86, ThemeTag = { BackgroundColor3 = "Accent" }, Parent = splash,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(170, 170),
+		BackgroundTransparency = 0.88, ThemeTag = { BackgroundColor3 = "Accent" }, Parent = group,
 	})
 	Util.Round(glow)
-	local logo = Util.New("ImageLabel", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(104, 104),
-		BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Parent = splash,
-	})
-	local logoSrc = intro.Image or opts.Logo
-	if logoSrc then
-		Util.Corner(22, logo)
-		Assets.Apply(logo, logoSrc)
-	else
-		logo:Destroy()
-		Icons.Create(opts.Icon or "zap", {
-			Size = 56, Color = "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Parent = splash,
-		})
-	end
-	Util.Label({
-		Text = tostring(intro.Title or self.Title), TextSize = 22, Weight = Enum.FontWeight.Bold,
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.66, 0), Size = UDim2.new(1, -40, 0, 26),
-		TextXAlignment = Enum.TextXAlignment.Center, Parent = splash,
-	})
-	Util.Label({
-		Text = tostring(intro.Subtitle or "Loading..."), TextSize = 13, Color = "SubText",
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.66, 28), Size = UDim2.new(1, -40, 0, 18),
-		TextXAlignment = Enum.TextXAlignment.Center, Parent = splash,
-	})
+	local glowScale = Util.New("UIScale", { Parent = glow })
 	local track = Util.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -22), Size = UDim2.new(1, -80, 0, 4),
-		ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = splash,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(136, 136),
+		BackgroundTransparency = 1, Parent = group,
 	})
 	Util.Round(track)
-	local fill = Util.New("Frame", { Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = track })
-	Util.Round(fill)
+	Util.Stroke(track, "Stroke", 0.9, 3)
+	local ring = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(136, 136),
+		BackgroundTransparency = 1, Parent = group,
+	})
+	Util.Round(ring)
+	local ringStroke = Util.Stroke(ring, "Accent", 0, 3)
+	local ringGradient = Util.New("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.35, 0.15),
+			NumberSequenceKeypoint.new(0.5, 1), NumberSequenceKeypoint.new(1, 1),
+		}),
+		Parent = ringStroke,
+	})
 
-	local duration = tonumber(intro.Duration) or 2.2
+	local logoSrc = intro.Image or opts.Logo
+	if logoSrc then
+		local logo = Util.New("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(96, 96),
+			BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop, Parent = group,
+		})
+		Util.Corner(26, logo)
+		Assets.Apply(logo, logoSrc)
+	else
+		local holder = Util.New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(96, 96),
+			ThemeTag = { BackgroundColor3 = "Element" }, Parent = group,
+		})
+		Util.Corner(26, holder)
+		Icons.Create(opts.Icon or "zap", {
+			Size = 46, Color = "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = holder,
+		})
+	end
+
+	Util.Label({
+		Text = tostring(intro.Title or self.Title), TextSize = 26, Weight = Enum.FontWeight.Bold,
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 190), Size = UDim2.new(1, -20, 0, 30),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = group,
+	})
+	local steps = intro.Steps
+	if type(steps) ~= "table" or #steps == 0 then
+		steps = { intro.Subtitle or "Preparing interface", "Loading assets", "Applying theme", "Almost ready" }
+	end
+	local status = Util.Label({
+		Text = tostring(steps[1]), TextSize = 14, Color = "SubText",
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 224), Size = UDim2.new(1, -20, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = group,
+	})
+	local bar = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 264), Size = UDim2.fromOffset(230, 5),
+		ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = group,
+	})
+	Util.Round(bar)
+	local fill = Util.New("Frame", { Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = bar })
+	Util.Round(fill)
+	Util.New("UIGradient", {
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0) }),
+		Parent = fill,
+	})
+	local percent = Util.Label({
+		Text = "0%", TextSize = 12, Color = "SubText", Weight = Enum.FontWeight.SemiBold,
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 278), Size = UDim2.fromOffset(80, 16),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = group,
+	})
+
+	local duration = math.max(tonumber(intro.Duration) or 2.4, 0.6)
+	local fitScale = self:_fitScale()
+	Util.Tween(root, 0.35, { BackgroundTransparency = 0.35 })
+	Util.Tween(group, 0.4, { GroupTransparency = 0 })
+	Util.Tween(scale, 0.5, { Scale = math.min(fitScale + 0.1, 1) }, Enum.EasingStyle.Back)
+	if blur then Util.Tween(blur, 0.4, { Size = 14 }) end
+
 	task.spawn(function()
-		Util.Tween(splash, 0.4, { GroupTransparency = 0 })
-		Util.Tween(scale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
-		Util.Tween(fill, duration, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
-		task.wait(duration + 0.1)
-		Util.Tween(splash, 0.3, { GroupTransparency = 1 })
-		Util.Tween(scale, 0.3, { Scale = 1.08 })
-		task.wait(0.3)
-		splash:Destroy()
+		local start = os.clock()
+		local stepIndex = 1
+		while alive do
+			local t = os.clock() - start
+			local p = math.clamp(t / duration, 0, 1)
+			local eased = 1 - (1 - p) ^ 3
+			fill.Size = UDim2.fromScale(eased, 1)
+			percent.Text = math.floor(eased * 100 + 0.5) .. "%"
+			ringGradient.Rotation = (t * 300) % 360
+			glowScale.Scale = 1 + math.sin(t * 3) * 0.05
+			local want = math.min(#steps, math.floor(eased * #steps) + 1)
+			if want ~= stepIndex then
+				stepIndex = want
+				status.TextTransparency = 1
+				status.Text = tostring(steps[stepIndex])
+				Util.Tween(status, 0.25, { TextTransparency = 0 })
+			end
+			if p >= 1 then break end
+			RunService.RenderStepped:Wait()
+		end
+		if not alive then return end
+		task.wait(0.15)
+		Util.Tween(group, 0.3, { GroupTransparency = 1 })
+		Util.Tween(scale, 0.3, { Scale = math.min(fitScale + 0.18, 1.1) })
+		Util.Tween(root, 0.35, { BackgroundTransparency = 1 })
+		if blur then Util.Tween(blur, 0.35, { Size = 0 }) end
+		self._introRunning = false
 		if self.Visible and self.Main.Parent then
 			self.Main.Visible = true
-			Util.Tween(self.UIScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+			self.UIScale.Scale = fitScale * 0.9
+			Util.Tween(self.UIScale, 0.45, { Scale = fitScale }, Enum.EasingStyle.Back)
 		end
+		task.wait(0.36)
+		cleanup()
 	end)
 end
 
@@ -4967,12 +6368,16 @@ function Window:_buildProfile(sidebar, popts)
 	Util.Corner(14, card)
 	Util.Stroke(card, "Stroke", 0.95)
 
+	local hideAvatar = popts.Anonymous == true
 	local avatar = Util.New("ImageLabel", {
 		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(38, 38),
-		Image = lp and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(lp.UserId) .. "&w=150&h=150") or "",
+		Image = (lp and not hideAvatar) and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(lp.UserId) .. "&w=150&h=150") or "",
 		ThemeTag = { BackgroundColor3 = "Content" }, Parent = card,
 	})
 	Util.Round(avatar)
+	if hideAvatar then
+		Icons.Create("user", { Size = 20, Color = "SubText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = avatar })
+	end
 	local statusDot = Util.New("Frame", {
 		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 1, 1, 1), Size = UDim2.fromOffset(11, 11),
 		ThemeTag = { BackgroundColor3 = popts.StatusColor or "Success" }, ZIndex = 2, Parent = avatar,
@@ -5085,17 +6490,37 @@ function Window:SelectTab(tab)
 	Util.Tween(page, 0.35, { Position = UDim2.fromOffset(0, 0) })
 end
 
+-- Scale that fits the window on the current screen (phones, tablets, small game windows).
+function Window:_fitScale()
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	if vp.X < 2 or vp.Y < 2 then vp = Vector2.new(1280, 720) end
+	if self._maximized then return 1 end
+	local size = self.Size
+	local w, h = math.max(size.X.Offset, 1), math.max(size.Y.Offset, 1)
+	local mult = self.ScaleMultiplier or 1
+	local room = math.min((vp.X - 20) / w, (vp.Y - 20) / h)
+	return math.clamp(math.min(room, mult, math.min(room, 1) * mult), 0.4, 1.5)
+end
+
+-- User scale on top of the automatic screen fit (e.g. 0.8 smaller, 1.2 bigger)
+function Window:SetScale(multiplier)
+	self.ScaleMultiplier = math.clamp(tonumber(multiplier) or 1, 0.5, 1.5)
+	if self.Visible then Util.Tween(self.UIScale, 0.2, { Scale = self:_fitScale() }) end
+end
+
 function Window:Open()
 	self.Visible = true
 	self.Main.Visible = true
 	self.Opener.Visible = false
-	self.UIScale.Scale = (Util.IsMobile() and 0.82 or 1) * 0.94
-	Util.Tween(self.UIScale, 0.35, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+	local fit = self:_fitScale()
+	self.UIScale.Scale = fit * 0.94
+	Util.Tween(self.UIScale, 0.35, { Scale = fit }, Enum.EasingStyle.Back)
 end
 
 function Window:Close()
 	self.Visible = false
-	Util.Tween(self.UIScale, 0.18, { Scale = 0.92 })
+	Util.Tween(self.UIScale, 0.18, { Scale = self:_fitScale() * 0.92 })
 	task.delay(0.16, function()
 		if not self.Visible then self.Main.Visible = false end
 	end)
@@ -5128,6 +6553,7 @@ function Window:Maximize()
 	if self._maximized then
 		self._maximized = false
 		Util.Tween(self.Main, 0.3, { Size = self._preMax or self.Size, Position = self._prePos or UDim2.fromScale(0.5, 0.5) })
+		Util.Tween(self.UIScale, 0.3, { Scale = self:_fitScale() })
 	else
 		self._maximized = true
 		self._preMax, self._prePos = self.Main.Size, self.Main.Position
@@ -5135,7 +6561,73 @@ function Window:Maximize()
 			Size = UDim2.fromOffset(math.min(vp.X - 40, 1100), math.min(vp.Y - 40, 720)),
 			Position = UDim2.fromScale(0.5, 0.5),
 		})
+		Util.Tween(self.UIScale, 0.3, { Scale = 1 })
 	end
+end
+
+-- Small info bar: title, FPS, ping and time. Draggable.
+-- opts: Text, Icon, FPS = true, Ping = true, Time = true, Position = "TopLeft" | "TopRight"
+function Window:Watermark(opts)
+	opts = opts or {}
+	if self._watermark then self._watermark:Destroy() end
+	local gui = self.Library.ScreenGui
+	local inset = 0
+	pcall(function() inset = Util.Services.GuiService:GetGuiInset().Y end)
+	local right = opts.Position == "TopRight"
+	local bar = Util.New("Frame", {
+		Name = "VertoxWatermark", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 32),
+		AnchorPoint = Vector2.new(right and 1 or 0, 0),
+		Position = right and UDim2.new(1, -12, 0, inset + 8) or UDim2.fromOffset(12, inset + 8),
+		BackgroundTransparency = 0.06, ThemeTag = { BackgroundColor3 = "Background" }, ZIndex = 150, Parent = gui,
+	})
+	Util.Corner(10, bar)
+	Util.Stroke(bar, "Stroke", 0.88)
+	Util.Padding(bar, 0, 12, 0, 10)
+	Util.List(bar, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	local accent = Util.New("Frame", { Size = UDim2.fromOffset(3, 14), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = bar })
+	Util.Round(accent)
+	local icon = opts.Icon or self.Icon
+	if icon then Icons.Create(icon, { Size = 16, Color = "Accent", LayoutOrder = 1, Parent = bar }) end
+	local label = Util.Label({
+		Text = "", TextSize = 13, Weight = Enum.FontWeight.Medium, AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1), LayoutOrder = 2, ZIndex = 151, Parent = bar,
+	})
+	local text = tostring(opts.Text or self.Title)
+	local frames, last = 0, os.clock()
+	local wm = { Frame = bar }
+	local sub = Theme.Get("SubText"):ToHex()
+	local function render(fps)
+		local parts = { "<b>" .. text .. "</b>" }
+		if opts.FPS ~= false then table.insert(parts, fps .. " fps") end
+		if opts.Ping ~= false then
+			local ok, ping = pcall(function() return Players.LocalPlayer:GetNetworkPing() end)
+			table.insert(parts, (ok and math.floor(ping * 1000) or 0) .. " ms")
+		end
+		if opts.Time ~= false then table.insert(parts, os.date("%H:%M")) end
+		label.Text = table.concat(parts, ' <font color="#' .. sub .. '">|</font> ')
+	end
+	render(0)
+	local conn = RunService.Heartbeat:Connect(function()
+		frames = frames + 1
+		local now = os.clock()
+		if now - last >= 0.5 then
+			render(math.floor(frames / (now - last) + 0.5))
+			frames, last = 0, now
+		end
+	end)
+	local themeConn = Theme.OnChanged(function() sub = Theme.Get("SubText"):ToHex() end)
+	local drags = Util.MakeDraggable(bar, bar)
+	function wm:SetText(t) text = tostring(t) end
+	function wm:SetVisible(v) bar.Visible = v and true or false end
+	function wm:Destroy()
+		conn:Disconnect()
+		themeConn.Disconnect()
+		Util.Disconnect(drags)
+		bar:Destroy()
+	end
+	self._watermark = wm
+	table.insert(self.Connections, { Disconnect = function() if bar.Parent then wm:Destroy() end end })
+	return wm
 end
 
 function Window:SetTitle(t)
@@ -5182,7 +6674,7 @@ local Window = require("Window/Window")
 local KeySystem = require("Core/KeySystem")
 
 local VertoxUI = {
-	Version = "1.2.0",
+	Version = "1.3.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -5191,6 +6683,7 @@ local VertoxUI = {
 	Config = Config,
 	Util = Util,
 	Assets = require("Core/Assets"),
+	Gif = require("Core/Gif"), -- .Decode(data, opts, onFrame), .EncodePNG(...)
 	NotifyConfig = Notify, -- .Max, .Width, .DefaultSound
 	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
 }
@@ -5268,6 +6761,26 @@ end
 
 function VertoxUI:Notify(opts)
 	if not ensureGui(self) then return nil end
+	for _, w in ipairs(self.Windows) do
+		if w._introRunning then
+			-- keep the loading screen clean: show it once the window is open
+			local real = nil
+			local proxy = setmetatable({}, {
+				__index = function(_, k)
+					return function(_, ...)
+						if real and type(real[k]) == "function" then return real[k](real, ...) end
+					end
+				end,
+			})
+			task.spawn(function()
+				while w._introRunning and not self.Destroyed do task.wait(0.05) end
+				if self.Destroyed then return end
+				task.wait(0.3)
+				real = Notify.Send(opts)
+			end)
+			return proxy
+		end
+	end
 	return Notify.Send(opts)
 end
 
@@ -5278,6 +6791,12 @@ end
 
 function VertoxUI:SetTheme(name)
 	return Theme.Set(name)
+end
+
+-- fn(name, palette) runs after every theme change; returns a connection with :Disconnect()
+function VertoxUI:OnThemeChanged(fn)
+	assert(type(fn) == "function", "OnThemeChanged expects a function")
+	return Theme.OnChanged(function(palette, name) fn(name, palette) end)
 end
 
 -- palette: { Accent = Color3 | "#hex", Background = ..., ... } — missing keys inherit from Dark
@@ -5305,6 +6824,7 @@ function VertoxUI:Destroy()
 		pcall(function() self.Windows[i]:Destroy() end)
 	end
 	table.clear(self.Flags)
+	pcall(self.Assets.Shutdown)
 	if self.ScreenGui then self.ScreenGui:Destroy() end
 	self.ScreenGui = nil
 end

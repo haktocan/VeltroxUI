@@ -200,6 +200,7 @@ ToggleTab:Toggle({ Title = "Toggle", Desc = "Locked" }):Lock("This element is lo
 -- Sliders
 local SliderTab = Elements:Tab({ Title = "Slider", Icon = "sliders-horizontal", IconColor = Color3.fromRGB(16, 200, 130) })
 SliderTab:Slider({ Title = "WalkSpeed", Desc = "Character walk speed", Icon = "zap", Min = 16, Max = 200, Default = 16, Flag = "WalkSpeed",
+	Tooltip = "Sets Humanoid.WalkSpeed",
 	Callback = function(v)
 		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
 		if hum then hum.WalkSpeed = v end
@@ -245,6 +246,27 @@ local s2 = Overview:Section({ Title = "Section 2", Opened = false })
 s2:Paragraph({ Title = "Collapsed by default", Desc = "Click the header to expand / collapse." })
 s2:Slider({ Title = "Inside a section", Min = 0, Max = 100, Default = 40 })
 
+-- Extras: code blocks, images/GIFs, progress bars, Discord card, tooltips
+local ExtrasTab = Elements:Tab({ Title = "Extras", Icon = "sparkles", IconColor = Color3.fromRGB(232, 36, 120) })
+ExtrasTab:Code({
+	Title = "Load VertoxUI",
+	Code = [[
+local VertoxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VertoxUI/main/dist/main.lua"))()
+
+local Window = VertoxUI:CreateWindow({ Title = "My Hub", Icon = "zap" })
+local Main = Window:Tab({ Title = "Main", Icon = "home" })
+Main:Button({ Title = "Hello", Callback = function() print("hi") end })]],
+})
+ExtrasTab:Image({ Title = "Animated GIF", Desc = "GIF links, Discord GIFs and files play anywhere", Image = ASSETS .. "veltrox-banner.gif", Height = 140 })
+local Quest = ExtrasTab:Progress({ Title = "Daily quest", Desc = "Progress bars animate on :Set()", Icon = "target", Value = 35,
+	Tooltip = "Quest:Set(value)" })
+local qg = ExtrasTab:Group()
+qg:Button({ Title = "- 10", Center = true, Callback = function() Quest:Set(Quest:Get() - 10) end })
+qg:Button({ Title = "+ 10", Center = true, Variant = "Primary", Callback = function() Quest:Set(Quest:Get() + 10) end })
+ExtrasTab:Discord({ Invite = "discord.gg/veltrox" })
+ExtrasTab:Button({ Title = "Hover me", Desc = "Any element can show a tooltip", Icon = "info",
+	Tooltip = 'Add Tooltip = "text" to any element. Long press on mobile.' })
+
 ----------------------------------------------------------------------
 -- Music
 ----------------------------------------------------------------------
@@ -277,8 +299,13 @@ MusicTab:Paragraph({
 ----------------------------------------------------------------------
 local Settings = Window:Category({ Title = "Settings" })
 local ThemeTab = Settings:Tab({ Title = "Appearance", Icon = "palette", IconColor = Color3.fromRGB(140, 92, 255) })
-ThemeTab:Dropdown({ Title = "Theme", Icon = "palette", Values = VertoxUI:GetThemes(), Default = VertoxUI:GetCurrentTheme(),
+local ThemeDropdown = ThemeTab:Dropdown({ Title = "Theme", Icon = "palette", Values = VertoxUI:GetThemes(), Default = VertoxUI:GetCurrentTheme(),
 	Callback = function(name) VertoxUI:SetTheme(name) end })
+-- keep the dropdown in sync when the theme changes from anywhere else (custom accent, configs, code)
+VertoxUI:OnThemeChanged(function(name)
+	ThemeDropdown:Refresh(VertoxUI:GetThemes(), true)
+	ThemeDropdown:Set(name, true)
+end)
 ThemeTab:Colorpicker({ Title = "Custom accent", Desc = "Creates a 'Custom' theme from the current one", Default = "#3ED6E8",
 	Callback = function(c)
 		VertoxUI:AddTheme("Custom", { Accent = c })
@@ -287,21 +314,35 @@ ThemeTab:Colorpicker({ Title = "Custom accent", Desc = "Creates a 'Custom' theme
 ThemeTab:Keybind({ Title = "Toggle UI key", Default = "RightShift", ChangedCallback = function(key)
 	if key then Window:SetToggleKey(key) end
 end })
+ThemeTab:Slider({ Title = "UI scale", Desc = "Make the window smaller or bigger", Min = 0.6, Max = 1.3, Step = 0.05, Default = 1,
+	Flag = "UIScale", Callback = function(v) Window:SetScale(v) end })
+local Watermark
+ThemeTab:Toggle({ Title = "Watermark", Desc = "FPS, ping and time bar (drag it anywhere)", Flag = "Watermark",
+	Callback = function(on)
+		if on and not Watermark then
+			Watermark = Window:Watermark({ Text = "Veltrox Hub", Icon = EMBLEM })
+		elseif not on and Watermark then
+			Watermark:Destroy()
+			Watermark = nil
+		end
+	end })
 
 local bgSection = ThemeTab:Section({ Title = "Window background", Icon = "image" })
 local bgSource, bgTransparency = "", 0.35
-bgSection:Input({ Title = "Image", Desc = "Asset ID, link or workspace file", Placeholder = "rbxassetid://... or https://...",
+bgSection:Input({ Title = "Image", Desc = "Asset ID, image/GIF link (Discord too) or workspace file", Placeholder = "rbxassetid://... or https://...",
 	Flag = "BackgroundSource", Callback = function(text) bgSource = text end })
 bgSection:Slider({ Title = "Image transparency", Min = 0, Max = 1, Step = 0.05, Default = 0.35, Flag = "BackgroundTransparency",
 	Callback = function(v)
 		bgTransparency = v
-		if bgSource ~= "" then Window:SetBackground(bgSource, v) end
+		Window:SetBackgroundTransparency(v)
 	end })
 local bgRow = bgSection:Group()
 bgRow:Button({ Title = "Apply", Icon = "check", Variant = "Primary", Callback = function()
 	if bgSource == "" then bgSource = LOGO end
 	Window:SetBackground(bgSource, bgTransparency)
 end })
+bgRow:Button({ Title = "GIF", Icon = "film", Center = true, Tooltip = "Animated background from a GIF link",
+	Callback = function() Window:SetBackground(ASSETS .. "veltrox-banner.gif", bgTransparency) end })
 bgRow:Button({ Title = "Remove", Icon = "x", Center = true, Callback = function() Window:SetBackground(nil) end })
 
 local ConfigTab = Settings:Tab({ Title = "Config", Icon = "save", IconColor = Color3.fromRGB(52, 211, 120) })

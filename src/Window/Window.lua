@@ -10,6 +10,7 @@ local Assets = require("Core/Assets")
 local Container = require("Elements/Container")
 
 local UIS = Util.Services.UserInputService
+local RunService = Util.Services.RunService
 local Players = Util.Services.Players
 
 local Window = {}
@@ -180,6 +181,7 @@ function Window.new(library, opts)
 	local self = setmetatable({}, Window)
 	self.Library = library
 	self.Title = opts.Title or "Vertox Hub"
+	self.Icon = opts.Icon
 	self.Tabs = {}
 	self.Categories = {}
 	self._tabOrder = 0
@@ -188,12 +190,9 @@ function Window.new(library, opts)
 	self.Minimized = false
 	self.ToggleKey = opts.ToggleKey or Enum.KeyCode.RightShift
 
-	local camera = workspace.CurrentCamera
-	local vp = camera and camera.ViewportSize or Vector2.new(1280, 720)
 	local size = opts.Size or UDim2.fromOffset(700, 470)
-	local w = math.min(size.X.Offset, vp.X - 24)
-	local h = math.min(size.Y.Offset, vp.Y - 24)
-	self.Size = UDim2.fromOffset(w, h)
+	self.Size = UDim2.fromOffset(math.max(size.X.Offset, 420), math.max(size.Y.Offset, 300))
+	self.ScaleMultiplier = tonumber(opts.Scale) or 1
 
 	local main = Util.New("Frame", {
 		Name = "VertoxWindow",
@@ -432,8 +431,21 @@ function Window.new(library, opts)
 	if opts.Intro then
 		self:_intro(type(opts.Intro) == "table" and opts.Intro or {}, opts)
 	else
-		Util.Tween(uiScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+		Util.Tween(uiScale, 0.45, { Scale = self:_fitScale() }, Enum.EasingStyle.Back)
 	end
+
+	-- keep the window inside the screen on phones, tablets and when the game window is resized
+	local function watchViewport()
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+		table.insert(self.Connections, cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			if self.Visible and self.Main.Visible then
+				Util.Tween(self.UIScale, 0.2, { Scale = self:_fitScale() })
+			end
+		end))
+	end
+	watchViewport()
+	table.insert(self.Connections, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport))
 	return self
 end
 
@@ -443,81 +455,195 @@ function Window:SetBackground(src, transparency, fromTheme)
 	if not fromTheme then self._userBackground = src end
 	self._themeBackground = fromTheme and src ~= nil or nil
 	if src == nil or src == "" then
+		self._backgroundSource, self._backgroundLoaded = nil, false
 		Util.Tween(img, 0.3, { ImageTransparency = 1 })
-		task.delay(0.3, function() if not self._userBackground and not self._themeBackground then img.Visible = false end end)
+		task.delay(0.3, function()
+			if not self._userBackground and not self._themeBackground then
+				img.Visible = false
+				Assets.Stop(img) -- stop GIF playback, free its frames
+			end
+		end)
 		Util.Tween(self.Content, 0.3, { BackgroundTransparency = 0 })
 		return
 	end
 	img.Visible = true
 	local target = tonumber(transparency) or 0.35
-	Assets.Apply(img, src, "Image", function(ok)
-		if ok then Util.Tween(img, 0.4, { ImageTransparency = target }) end
-	end)
+	self._backgroundTransparency = target
+	if self._backgroundSource == src and self._backgroundLoaded then
+		Util.Tween(img, 0.25, { ImageTransparency = target })
+	else
+		self._backgroundSource, self._backgroundLoaded = src, false
+		Assets.Apply(img, src, "Image", function(ok)
+			if ok and self._backgroundSource == src then
+				self._backgroundLoaded = true
+				Util.Tween(img, 0.4, { ImageTransparency = self._backgroundTransparency or target })
+			end
+		end)
+	end
 	Util.Tween(self.Content, 0.3, { BackgroundTransparency = self._contentTransparency or 0.18 })
 end
 
+-- Change only the background image transparency (no reload)
+function Window:SetBackgroundTransparency(v)
+	self._backgroundTransparency = tonumber(v) or 0.35
+	if self.BackgroundImage.Visible and self._backgroundLoaded then
+		Util.Tween(self.BackgroundImage, 0.2, { ImageTransparency = self._backgroundTransparency })
+	end
+end
+
+-- Loading screen shown before the window opens.
+-- intro: { Title, Subtitle, Steps = { "Loading assets", ... }, Duration, Image, Blur = true }
 function Window:_intro(intro, opts)
 	local gui = self.Library.ScreenGui
 	self.Main.Visible = false
-	local splash = Util.New("CanvasGroup", {
-		Name = "VertoxIntro", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(300, 250), GroupTransparency = 1, BackgroundTransparency = 0.02,
-		ThemeTag = { BackgroundColor3 = "Background" }, ZIndex = 200, Parent = gui,
+	self._introRunning = true
+	local alive = true
+	local root = Util.New("Frame", {
+		Name = "VertoxIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+		ThemeTag = { BackgroundColor3 = "Overlay" }, ZIndex = 200, Parent = gui,
 	})
-	Util.Corner(22, splash)
-	Util.Stroke(splash, "Stroke", 0.88)
-	local scale = Util.New("UIScale", { Scale = 0.85, Parent = splash })
+	local blur = nil
+	if intro.Blur ~= false then
+		pcall(function()
+			blur = Instance.new("BlurEffect")
+			blur.Name = "VertoxIntroBlur"
+			blur.Size = 0
+			blur.Parent = workspace.CurrentCamera
+		end)
+	end
+	local function cleanup()
+		alive = false
+		self._introRunning = false
+		if blur then blur:Destroy() blur = nil end
+		if root.Parent then root:Destroy() end
+	end
+	table.insert(self.Connections, { Disconnect = cleanup })
+
+	local group = Util.New("CanvasGroup", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 330),
+		BackgroundTransparency = 1, GroupTransparency = 1, ZIndex = 201, Parent = root,
+	})
+	local scale = Util.New("UIScale", { Scale = 0.9, Parent = group })
+	local LOGO_Y = 100
+
 	local glow = Util.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(170, 170),
-		BackgroundTransparency = 0.86, ThemeTag = { BackgroundColor3 = "Accent" }, Parent = splash,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(170, 170),
+		BackgroundTransparency = 0.88, ThemeTag = { BackgroundColor3 = "Accent" }, Parent = group,
 	})
 	Util.Round(glow)
-	local logo = Util.New("ImageLabel", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromOffset(104, 104),
-		BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit, Parent = splash,
-	})
-	local logoSrc = intro.Image or opts.Logo
-	if logoSrc then
-		Util.Corner(22, logo)
-		Assets.Apply(logo, logoSrc)
-	else
-		logo:Destroy()
-		Icons.Create(opts.Icon or "zap", {
-			Size = 56, Color = "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Parent = splash,
-		})
-	end
-	Util.Label({
-		Text = tostring(intro.Title or self.Title), TextSize = 22, Weight = Enum.FontWeight.Bold,
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.66, 0), Size = UDim2.new(1, -40, 0, 26),
-		TextXAlignment = Enum.TextXAlignment.Center, Parent = splash,
-	})
-	Util.Label({
-		Text = tostring(intro.Subtitle or "Loading..."), TextSize = 13, Color = "SubText",
-		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.66, 28), Size = UDim2.new(1, -40, 0, 18),
-		TextXAlignment = Enum.TextXAlignment.Center, Parent = splash,
-	})
+	local glowScale = Util.New("UIScale", { Parent = glow })
 	local track = Util.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -22), Size = UDim2.new(1, -80, 0, 4),
-		ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = splash,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(136, 136),
+		BackgroundTransparency = 1, Parent = group,
 	})
 	Util.Round(track)
-	local fill = Util.New("Frame", { Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = track })
-	Util.Round(fill)
+	Util.Stroke(track, "Stroke", 0.9, 3)
+	local ring = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(136, 136),
+		BackgroundTransparency = 1, Parent = group,
+	})
+	Util.Round(ring)
+	local ringStroke = Util.Stroke(ring, "Accent", 0, 3)
+	local ringGradient = Util.New("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.35, 0.15),
+			NumberSequenceKeypoint.new(0.5, 1), NumberSequenceKeypoint.new(1, 1),
+		}),
+		Parent = ringStroke,
+	})
 
-	local duration = tonumber(intro.Duration) or 2.2
+	local logoSrc = intro.Image or opts.Logo
+	if logoSrc then
+		local logo = Util.New("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(96, 96),
+			BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop, Parent = group,
+		})
+		Util.Corner(26, logo)
+		Assets.Apply(logo, logoSrc)
+	else
+		local holder = Util.New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, LOGO_Y), Size = UDim2.fromOffset(96, 96),
+			ThemeTag = { BackgroundColor3 = "Element" }, Parent = group,
+		})
+		Util.Corner(26, holder)
+		Icons.Create(opts.Icon or "zap", {
+			Size = 46, Color = "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = holder,
+		})
+	end
+
+	Util.Label({
+		Text = tostring(intro.Title or self.Title), TextSize = 26, Weight = Enum.FontWeight.Bold,
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 190), Size = UDim2.new(1, -20, 0, 30),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = group,
+	})
+	local steps = intro.Steps
+	if type(steps) ~= "table" or #steps == 0 then
+		steps = { intro.Subtitle or "Preparing interface", "Loading assets", "Applying theme", "Almost ready" }
+	end
+	local status = Util.Label({
+		Text = tostring(steps[1]), TextSize = 14, Color = "SubText",
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 224), Size = UDim2.new(1, -20, 0, 18),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = group,
+	})
+	local bar = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 264), Size = UDim2.fromOffset(230, 5),
+		ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = group,
+	})
+	Util.Round(bar)
+	local fill = Util.New("Frame", { Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = bar })
+	Util.Round(fill)
+	Util.New("UIGradient", {
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0) }),
+		Parent = fill,
+	})
+	local percent = Util.Label({
+		Text = "0%", TextSize = 12, Color = "SubText", Weight = Enum.FontWeight.SemiBold,
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 278), Size = UDim2.fromOffset(80, 16),
+		TextXAlignment = Enum.TextXAlignment.Center, Parent = group,
+	})
+
+	local duration = math.max(tonumber(intro.Duration) or 2.4, 0.6)
+	local fitScale = self:_fitScale()
+	Util.Tween(root, 0.35, { BackgroundTransparency = 0.35 })
+	Util.Tween(group, 0.4, { GroupTransparency = 0 })
+	Util.Tween(scale, 0.5, { Scale = math.min(fitScale + 0.1, 1) }, Enum.EasingStyle.Back)
+	if blur then Util.Tween(blur, 0.4, { Size = 14 }) end
+
 	task.spawn(function()
-		Util.Tween(splash, 0.4, { GroupTransparency = 0 })
-		Util.Tween(scale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
-		Util.Tween(fill, duration, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
-		task.wait(duration + 0.1)
-		Util.Tween(splash, 0.3, { GroupTransparency = 1 })
-		Util.Tween(scale, 0.3, { Scale = 1.08 })
-		task.wait(0.3)
-		splash:Destroy()
+		local start = os.clock()
+		local stepIndex = 1
+		while alive do
+			local t = os.clock() - start
+			local p = math.clamp(t / duration, 0, 1)
+			local eased = 1 - (1 - p) ^ 3
+			fill.Size = UDim2.fromScale(eased, 1)
+			percent.Text = math.floor(eased * 100 + 0.5) .. "%"
+			ringGradient.Rotation = (t * 300) % 360
+			glowScale.Scale = 1 + math.sin(t * 3) * 0.05
+			local want = math.min(#steps, math.floor(eased * #steps) + 1)
+			if want ~= stepIndex then
+				stepIndex = want
+				status.TextTransparency = 1
+				status.Text = tostring(steps[stepIndex])
+				Util.Tween(status, 0.25, { TextTransparency = 0 })
+			end
+			if p >= 1 then break end
+			RunService.RenderStepped:Wait()
+		end
+		if not alive then return end
+		task.wait(0.15)
+		Util.Tween(group, 0.3, { GroupTransparency = 1 })
+		Util.Tween(scale, 0.3, { Scale = math.min(fitScale + 0.18, 1.1) })
+		Util.Tween(root, 0.35, { BackgroundTransparency = 1 })
+		if blur then Util.Tween(blur, 0.35, { Size = 0 }) end
+		self._introRunning = false
 		if self.Visible and self.Main.Parent then
 			self.Main.Visible = true
-			Util.Tween(self.UIScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+			self.UIScale.Scale = fitScale * 0.9
+			Util.Tween(self.UIScale, 0.45, { Scale = fitScale }, Enum.EasingStyle.Back)
 		end
+		task.wait(0.36)
+		cleanup()
 	end)
 end
 
@@ -617,12 +743,16 @@ function Window:_buildProfile(sidebar, popts)
 	Util.Corner(14, card)
 	Util.Stroke(card, "Stroke", 0.95)
 
+	local hideAvatar = popts.Anonymous == true
 	local avatar = Util.New("ImageLabel", {
 		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(38, 38),
-		Image = lp and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(lp.UserId) .. "&w=150&h=150") or "",
+		Image = (lp and not hideAvatar) and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(lp.UserId) .. "&w=150&h=150") or "",
 		ThemeTag = { BackgroundColor3 = "Content" }, Parent = card,
 	})
 	Util.Round(avatar)
+	if hideAvatar then
+		Icons.Create("user", { Size = 20, Color = "SubText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = avatar })
+	end
 	local statusDot = Util.New("Frame", {
 		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 1, 1, 1), Size = UDim2.fromOffset(11, 11),
 		ThemeTag = { BackgroundColor3 = popts.StatusColor or "Success" }, ZIndex = 2, Parent = avatar,
@@ -735,17 +865,37 @@ function Window:SelectTab(tab)
 	Util.Tween(page, 0.35, { Position = UDim2.fromOffset(0, 0) })
 end
 
+-- Scale that fits the window on the current screen (phones, tablets, small game windows).
+function Window:_fitScale()
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	if vp.X < 2 or vp.Y < 2 then vp = Vector2.new(1280, 720) end
+	if self._maximized then return 1 end
+	local size = self.Size
+	local w, h = math.max(size.X.Offset, 1), math.max(size.Y.Offset, 1)
+	local mult = self.ScaleMultiplier or 1
+	local room = math.min((vp.X - 20) / w, (vp.Y - 20) / h)
+	return math.clamp(math.min(room, mult, math.min(room, 1) * mult), 0.4, 1.5)
+end
+
+-- User scale on top of the automatic screen fit (e.g. 0.8 smaller, 1.2 bigger)
+function Window:SetScale(multiplier)
+	self.ScaleMultiplier = math.clamp(tonumber(multiplier) or 1, 0.5, 1.5)
+	if self.Visible then Util.Tween(self.UIScale, 0.2, { Scale = self:_fitScale() }) end
+end
+
 function Window:Open()
 	self.Visible = true
 	self.Main.Visible = true
 	self.Opener.Visible = false
-	self.UIScale.Scale = (Util.IsMobile() and 0.82 or 1) * 0.94
-	Util.Tween(self.UIScale, 0.35, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+	local fit = self:_fitScale()
+	self.UIScale.Scale = fit * 0.94
+	Util.Tween(self.UIScale, 0.35, { Scale = fit }, Enum.EasingStyle.Back)
 end
 
 function Window:Close()
 	self.Visible = false
-	Util.Tween(self.UIScale, 0.18, { Scale = 0.92 })
+	Util.Tween(self.UIScale, 0.18, { Scale = self:_fitScale() * 0.92 })
 	task.delay(0.16, function()
 		if not self.Visible then self.Main.Visible = false end
 	end)
@@ -778,6 +928,7 @@ function Window:Maximize()
 	if self._maximized then
 		self._maximized = false
 		Util.Tween(self.Main, 0.3, { Size = self._preMax or self.Size, Position = self._prePos or UDim2.fromScale(0.5, 0.5) })
+		Util.Tween(self.UIScale, 0.3, { Scale = self:_fitScale() })
 	else
 		self._maximized = true
 		self._preMax, self._prePos = self.Main.Size, self.Main.Position
@@ -785,7 +936,73 @@ function Window:Maximize()
 			Size = UDim2.fromOffset(math.min(vp.X - 40, 1100), math.min(vp.Y - 40, 720)),
 			Position = UDim2.fromScale(0.5, 0.5),
 		})
+		Util.Tween(self.UIScale, 0.3, { Scale = 1 })
 	end
+end
+
+-- Small info bar: title, FPS, ping and time. Draggable.
+-- opts: Text, Icon, FPS = true, Ping = true, Time = true, Position = "TopLeft" | "TopRight"
+function Window:Watermark(opts)
+	opts = opts or {}
+	if self._watermark then self._watermark:Destroy() end
+	local gui = self.Library.ScreenGui
+	local inset = 0
+	pcall(function() inset = Util.Services.GuiService:GetGuiInset().Y end)
+	local right = opts.Position == "TopRight"
+	local bar = Util.New("Frame", {
+		Name = "VertoxWatermark", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 32),
+		AnchorPoint = Vector2.new(right and 1 or 0, 0),
+		Position = right and UDim2.new(1, -12, 0, inset + 8) or UDim2.fromOffset(12, inset + 8),
+		BackgroundTransparency = 0.06, ThemeTag = { BackgroundColor3 = "Background" }, ZIndex = 150, Parent = gui,
+	})
+	Util.Corner(10, bar)
+	Util.Stroke(bar, "Stroke", 0.88)
+	Util.Padding(bar, 0, 12, 0, 10)
+	Util.List(bar, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	local accent = Util.New("Frame", { Size = UDim2.fromOffset(3, 14), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = bar })
+	Util.Round(accent)
+	local icon = opts.Icon or self.Icon
+	if icon then Icons.Create(icon, { Size = 16, Color = "Accent", LayoutOrder = 1, Parent = bar }) end
+	local label = Util.Label({
+		Text = "", TextSize = 13, Weight = Enum.FontWeight.Medium, AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromScale(0, 1), LayoutOrder = 2, ZIndex = 151, Parent = bar,
+	})
+	local text = tostring(opts.Text or self.Title)
+	local frames, last = 0, os.clock()
+	local wm = { Frame = bar }
+	local sub = Theme.Get("SubText"):ToHex()
+	local function render(fps)
+		local parts = { "<b>" .. text .. "</b>" }
+		if opts.FPS ~= false then table.insert(parts, fps .. " fps") end
+		if opts.Ping ~= false then
+			local ok, ping = pcall(function() return Players.LocalPlayer:GetNetworkPing() end)
+			table.insert(parts, (ok and math.floor(ping * 1000) or 0) .. " ms")
+		end
+		if opts.Time ~= false then table.insert(parts, os.date("%H:%M")) end
+		label.Text = table.concat(parts, ' <font color="#' .. sub .. '">|</font> ')
+	end
+	render(0)
+	local conn = RunService.Heartbeat:Connect(function()
+		frames = frames + 1
+		local now = os.clock()
+		if now - last >= 0.5 then
+			render(math.floor(frames / (now - last) + 0.5))
+			frames, last = 0, now
+		end
+	end)
+	local themeConn = Theme.OnChanged(function() sub = Theme.Get("SubText"):ToHex() end)
+	local drags = Util.MakeDraggable(bar, bar)
+	function wm:SetText(t) text = tostring(t) end
+	function wm:SetVisible(v) bar.Visible = v and true or false end
+	function wm:Destroy()
+		conn:Disconnect()
+		themeConn.Disconnect()
+		Util.Disconnect(drags)
+		bar:Destroy()
+	end
+	self._watermark = wm
+	table.insert(self.Connections, { Disconnect = function() if bar.Parent then wm:Destroy() end end })
+	return wm
 end
 
 function Window:SetTitle(t)

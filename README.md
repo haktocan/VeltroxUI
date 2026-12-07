@@ -1,17 +1,56 @@
 <div align="center">
 
-<img src="assets/veltrox-banner.png" alt="VertoxUI" width="100%">
+<img src="assets/veltrox-banner.gif" alt="VertoxUI" width="100%">
 
 # VertoxUI
 
-**A modern, themeable UI library for Roblox script hubs.**
+**A modern, fast and themeable UI library for Roblox script hubs.**
 
-Window with sidebar and profile card · every common element · key system (Work.ink, LootLabs, your own API) ·
-themes with background images · rich notifications · dialogs · intro splash · music player · configs
+Built-in key system · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements · themes · configs
 
-`v1.2.0` · Luau · works on any executor with `loadstring` + `HttpGet`
+<a href="#-quick-start"><img src="https://img.shields.io/badge/version-1.3.0-3ED6E8?style=for-the-badge" alt="version"></a>
+<img src="https://img.shields.io/badge/Luau-Roblox-00A2FF?style=for-the-badge&logo=roblox&logoColor=white" alt="Luau">
+<img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="platforms">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT"></a>
+<a href="https://github.com/haktocan/VertoxUI/stargazers"><img src="https://img.shields.io/github/stars/haktocan/VertoxUI?style=for-the-badge&color=F5A623" alt="stars"></a>
+
+[**Quick start**](#-quick-start) · [**Key System**](#-key-system) · [**Elements**](#-elements) · [**GIFs**](#-gifs-images-and-audio) · [**Changelog**](CHANGELOG.md)
 
 </div>
+
+---
+
+## ✨ Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="assets/screenshots/home.png" alt="Home tab"><p align="center"><b>Banner, stat cards and sections</b></p></td>
+    <td width="50%"><img src="assets/screenshots/key-system.png" alt="Key system"><p align="center"><b>Key system</b></p></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/loading.png" alt="Loading screen"><p align="center"><b>Loading screen</b></p></td>
+    <td><img src="assets/screenshots/extras.png" alt="Extras"><p align="center"><b>Code blocks, GIFs, progress bars</b></p></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/music.png" alt="Music player"><p align="center"><b>Music player</b></p></td>
+    <td><img src="assets/screenshots/themes.png" alt="Themes"><p align="center"><b>Themes and settings</b></p></td>
+  </tr>
+</table>
+
+---
+
+## 💎 Why VertoxUI
+
+| | |
+| --- | --- |
+| 🔑 **Key system built in** | Fixed keys, a hosted key list, Work.ink, LootLabs / Linkvertise, or your own API with HWID. One option in `CreateWindow`. |
+| 🎞 **Real GIF support** | GIFs are decoded in Luau and play anywhere an image goes: window background, banners, images, icons, notifications. Discord GIF links work too. |
+| 📱 **Responsive** | The window scales to fit any screen, re-fits on rotation, and has a draggable open button. Sliders and tooltips are touch-friendly. |
+| 🧩 **20+ elements** | Buttons, toggles, sliders, dropdowns, inputs, keybinds, color pickers, code blocks, images, progress bars, Discord cards, stat grids, music player and more. |
+| 🎨 **Themes** | 6 built-in themes, custom themes, theme background images, live switching. |
+| 🔔 **Rich notifications** | Images, buttons, click callbacks, hover-to-pause, 4 screen positions, and dialogs. |
+| 💾 **Configs** | Add `Flag = "Name"` and the value is saved, loaded and auto-loaded. |
+| 🛡 **Safe to re-run** | Executing the script again cleanly replaces the old copy. No duplicate GUIs or stacked listeners. |
 
 ---
 
@@ -20,12 +59,14 @@ themes with background images · rich notifications · dialogs · intro splash �
 - [Quick start](#-quick-start)
 - [Key System](#-key-system)
 - [Window, tabs and categories](#-window-tabs-and-categories)
-- [Elements (how to make buttons, toggles, menus…)](#-elements)
+- [Elements (buttons, toggles, menus…)](#-elements)
 - [Notifications and dialogs](#-notifications-and-dialogs)
 - [Music player](#-music-player)
 - [Themes and backgrounds](#-themes-and-backgrounds)
 - [Configs](#-configs)
-- [Images, audio and GIFs](#-images-audio-and-gifs)
+- [GIFs, images and audio](#-gifs-images-and-audio)
+- [PC, mobile and tablet](#-pc-mobile-and-tablet)
+- [Executor support](#-executor-support)
 - [Türkçe hızlı rehber](#-türkçe-hızlı-rehber)
 - [Building from source](#-building-from-source)
 
@@ -202,17 +243,26 @@ the saved key goes to `<Config.Folder>/key.txt`.
 local Window = VertoxUI:CreateWindow({
 	Title = "My Hub",
 	Author = "by me",                       -- small text after the title
-	Icon = "zap",                           -- icon name, asset ID or image link
-	Logo = "https://.../logo.png",          -- used by the intro and key screen
+	Icon = "zap",                           -- icon name, asset ID, image or GIF link
+	Logo = "https://.../logo.png",          -- used by the loading screen and key screen
 	Version = "v1.0",                       -- optional badge
 	Theme = "Dark",
-	Size = UDim2.fromOffset(720, 480),
+	Size = UDim2.fromOffset(720, 480),      -- shrinks automatically on small screens
+	Scale = 1,                              -- extra size multiplier (0.5 - 1.5)
 	ToggleKey = Enum.KeyCode.RightShift,    -- show / hide
-	Intro = { Title = "My Hub", Subtitle = "Loading...", Duration = 2 },
-	Background = "rbxassetid://...",        -- optional background image
-	Profile = { Status = "Premium", StatusColor = "Accent" },  -- false to hide
+	Background = "https://.../bg.gif",      -- optional background (image or GIF)
+	Profile = { Status = "Premium", StatusColor = "Accent", Anonymous = false },  -- false to hide
 	Config = { Folder = "MyHub" },
 	KeySystem = { ... },                    -- see above
+
+	-- loading screen shown after the key (false or leave out to skip it)
+	Intro = {
+		Title = "My Hub",
+		Steps = { "Connecting", "Loading assets", "Applying theme", "Ready" },
+		Duration = 2.4,                     -- seconds
+		Blur = true,                        -- blurs the game behind it
+		Image = "https://.../logo.png",     -- defaults to Logo
+	},
 })
 
 -- tabs
@@ -226,15 +276,31 @@ Window:SelectTab(Main)
 ```
 
 **Window methods:** `SelectTab`, `Open`, `Close`, `Toggle`, `Minimize`, `Maximize`, `SetTitle`, `SetVersion`,
-`SetToggleKey`, `SetBackground(src, transparency)`, `SetStatus`, `SetTheme`, `Dialog`, `Notify`, `Destroy`.
+`SetToggleKey`, `SetScale(multiplier)`, `SetBackground(src, transparency)`, `SetBackgroundTransparency(value)`,
+`SetStatus`, `SetTheme`, `Watermark`, `Dialog`, `Notify`, `Destroy`.
+
+### Watermark
+
+A small draggable bar with your hub name, FPS, ping and time.
+
+```lua
+local Mark = Window:Watermark({
+	Text = "My Hub",
+	Icon = "zap",                 -- defaults to the window icon
+	FPS = true, Ping = true, Time = true,
+	Position = "TopLeft",         -- or "TopRight"
+})
+Mark:SetText("My Hub | Premium") ; Mark:SetVisible(false) ; Mark:Destroy()
+```
 
 ---
 
 ## 🧩 Elements
 
-All elements work on tabs, sections and groups. Add `Flag = "Name"` to save the value in configs.
-Every element also has `Set`, `Get`, `SetTitle`, `SetDesc`, `SetVisible`, `Lock(message)`, `Unlock`
-and `Destroy`.
+All elements work on tabs, sections and groups. Add `Flag = "Name"` to save the value in configs and
+`Tooltip = "text"` to show a hint on hover (long press on mobile).
+Every element also has `Set`, `Get`, `SetTitle`, `SetDesc`, `SetVisible`, `SetTooltip`, `Lock(message)`,
+`Unlock` and `Destroy`.
 
 ### Button
 
@@ -244,6 +310,7 @@ Tab:Button({
 	Desc = "Go to spawn",
 	Icon = "map-pin",
 	Variant = "Primary",   -- Default | Primary | Highlight | Success | Danger | Warning | Lime
+	Tooltip = "Teleports you to the spawn point",
 	Callback = function() print("clicked") end,
 })
 ```
@@ -275,6 +342,7 @@ Tab:Dropdown({ Title = "Targets", Values = { "Players", "NPCs", "Bosses" }, Mult
 	Default = { "Players" }, Callback = function(list) print(table.concat(list, ", ")) end })
 
 Weapon:Refresh({ "Axe", "Spear" })   -- replace the options
+Weapon:Set("Axe", true)              -- select without firing the callback
 ```
 
 ### Input
@@ -297,12 +365,57 @@ Tab:Keybind({ Title = "Toggle fly", Default = "F", Mode = "Toggle",  -- Press | 
 Tab:Colorpicker({ Title = "ESP color", Default = "#3ED6E8", Callback = function(color) end })
 ```
 
+### Code block
+
+Luau syntax highlighting, scrolling and a copy button.
+
+```lua
+local Snippet = Tab:Code({
+	Title = "Loader",
+	Code = [[print("Hello from VertoxUI")]],
+	MaxHeight = 220,
+})
+Snippet:SetCode("print('updated')")
+```
+
+### Image
+
+Any image source works here, GIF links included.
+
+```lua
+local Pic = Tab:Image({
+	Title = "Preview", Desc = "Animated",
+	Image = "https://raw.githubusercontent.com/you/repo/main/preview.gif",
+	Height = 160, ScaleType = "Crop",          -- Crop | Fit | Stretch
+	Callback = function() print("clicked") end,
+})
+Pic:SetImage("rbxassetid://1234567") ; Pic:SetHeight(200)
+```
+
+### Progress bar
+
+```lua
+local Quest = Tab:Progress({ Title = "Daily quest", Icon = "target", Value = 35, Min = 0, Max = 100,
+	Suffix = "%", Color = "Accent" })
+Quest:Set(80) ; Quest:SetColor("Success")
+```
+
+### Discord invite card
+
+Shows the server's name, icon (animated icons too), online and member counts, and a Join button that
+copies the invite.
+
+```lua
+Tab:Discord({ Invite = "discord.gg/your-invite" })
+```
+
 ### Text, layout and cards
 
 ```lua
 Tab:Paragraph({ Title = "Info", Desc = "Some text", Icon = "info", Color = "Success" })
 Tab:Banner({ Title = "Welcome", Desc = "Have fun", Image = "https://.../banner.png", Buttons = { ... } })
-Tab:StatGrid({ Columns = 3, Stats = { { Title = "Kills", Value = 0, Icon = "sword" } } })
+local Stats = Tab:StatGrid({ Columns = 3, Stats = { { Title = "Kills", Value = 0, Icon = "sword" } } })
+Stats:Set("Kills", 12)
 
 local Sec = Tab:Section({ Title = "Movement", Icon = "move", Opened = true })  -- collapsible box
 Sec:Toggle({ Title = "Noclip" })
@@ -331,7 +444,7 @@ VertoxUI:Notify({
 	Title = "Update",
 	Content = "A new version is out.",
 	Type = "Info",                     -- Info | Success | Warning | Error
-	Image = "https://.../logo.png",    -- or Icon = "bell"
+	Image = "https://.../logo.gif",    -- or Icon = "bell"
 	Duration = 6,                      -- 0 = stays until closed
 	Buttons = {
 		{ Title = "Open", Variant = "Primary", Callback = function() end },
@@ -352,6 +465,8 @@ Window:Dialog({
 })
 ```
 
+Notifications sent while the loading screen is running wait until it is done.
+
 ---
 
 ## 🎵 Music player
@@ -361,7 +476,7 @@ local Player = Tab:MusicPlayer({
 	Title = "Music",
 	Tracks = {
 		{ Name = "Track 1", Artist = "Someone", Id = 1837849285 },
-		{ Name = "My song", Id = "https://cdn.discordapp.com/attachments/.../song.mp3" },
+		{ Name = "My song", Id = "https://raw.githubusercontent.com/you/repo/main/song.mp3" },
 	},
 	Volume = 50,
 })
@@ -380,11 +495,14 @@ Built-in themes: `Dark`, `Midnight`, `Vanta Red`, `Emerald`, `Violet`, `Light`.
 ```lua
 VertoxUI:AddTheme("Mine", {
 	Accent = "#3ED6E8", Background = "#0B0E12", Content = "#11161C", Element = "#18202A",
-	BackgroundImage = "rbxassetid://123",   -- optional
+	BackgroundImage = "rbxassetid://123",   -- optional, GIF links work too
 	BackgroundImageTransparency = 0.5,
 })
 VertoxUI:SetTheme("Mine")
-Window:SetBackground("https://.../wallpaper.png", 0.4)  -- or nil to remove
+VertoxUI:OnThemeChanged(function(name) print("theme is now", name) end)
+
+Window:SetBackground("https://.../wallpaper.gif", 0.4)  -- or nil to remove
+Window:SetBackgroundTransparency(0.6)                   -- change it without reloading the image
 ```
 
 Theme keys: `Accent, AccentText, Background, Topbar, Sidebar, Content, Element, ElementHover, Section,
@@ -405,7 +523,7 @@ Configs are JSON files in `<Folder>/configs`. Without file functions they are ke
 
 ---
 
-## 🖼 Images, audio and GIFs
+## 🎞 GIFs, images and audio
 
 Wherever an image or sound is accepted, you can use:
 
@@ -413,12 +531,54 @@ Wherever an image or sound is accepted, you can use:
 | --- | --- |
 | Roblox asset ID | `1234567`, `"rbxassetid://1234567"` |
 | Icon name (icons only) | `"home"`, `"lucide:settings"`, `"solar:music"` |
-| Web or Discord link | `"https://raw.githubusercontent.com/you/repo/main/logo.png"` |
-| Workspace file | `"MyHub/logo.png"`, `"MyHub/song.mp3"` |
+| Web link (PNG, JPG, **GIF**, MP3, OGG) | `"https://raw.githubusercontent.com/you/repo/main/logo.gif"` |
+| Discord attachment link | `"https://cdn.discordapp.com/attachments/.../banner.gif?ex=..."` |
+| Workspace file | `"MyHub/logo.png"`, `"MyHub/background.gif"`, `"MyHub/song.mp3"` |
 
-Links are downloaded once and cached in `VertoxUI/assets`. This needs `writefile` and `getcustomasset`.
-Roblox cannot play GIFs. Convert one with `python tools/gif2sheet.py my.gif`, then pass the printed
-table as `Animation` to a Banner.
+Links are downloaded once and cached in `VertoxUI/assets`. Downloads retry automatically, and Discord
+links switch between `cdn.discordapp.com` and `media.discordapp.net` when one of them can't be reached.
+
+**GIFs** are decoded in Luau a few rows per frame, so the game never freezes. The first frame shows right
+away and the rest stream in. On executors with `EditableImage`, frames stay in memory. Otherwise they are
+saved once as PNG files and reused on the next run. Lower the quality for weak devices:
+
+```lua
+VertoxUI.Assets.GifSettings.MaxSize = 300     -- longest side in pixels (default 420, 300 on phones)
+VertoxUI.Assets.GifSettings.MaxFrames = 60    -- extra frames are merged, the GIF keeps its speed
+```
+
+> Discord attachment links expire after about a day. For anything permanent, upload the file to your
+> GitHub repo and use the raw link.
+
+You can also turn a GIF into a spritesheet for the Banner `Animation` option with
+`python tools/gif2sheet.py my.gif`.
+
+---
+
+## 📱 PC, mobile and tablet
+
+- The window measures the screen and scales itself down to fit, then re-fits when the screen rotates or
+  resizes. Players can make it bigger or smaller with `Window:SetScale(0.8)`.
+- When the window is hidden, a draggable **open button** stays on screen, so touch players can always
+  bring it back.
+- Sliders lock page scrolling while you drag them, so a swipe never moves the wrong thing.
+- Tooltips open with a long press on touch screens.
+- GIF quality drops automatically on phones (smaller frames, fewer frames).
+
+---
+
+## 🧪 Executor support
+
+| Feature | Needs |
+| --- | --- |
+| Library | `loadstring`, `game:HttpGet` |
+| Image, GIF and audio links, workspace files | `writefile`, `isfile`, `getcustomasset` |
+| GIFs in memory (faster) | `EditableImage` support; falls back to PNG frames |
+| Key system API / Work.ink | `request` (or `http_request`); falls back to `HttpGet` for GET |
+| Saved keys, configs | `writefile`, `readfile`, `makefolder` |
+| Copy buttons | `setclipboard` |
+
+If a function is missing, that feature turns itself off. The rest of the library keeps working.
 
 ---
 
@@ -435,8 +595,13 @@ table as `Animation` to a Banner.
    - LootLabs için linkini `Link`'e koy, anahtarları `KeyURL` dosyasında tut.
    - Kendi sitenin API'si için `API = { URL = "https://site.com/check?key={key}" }` kullan.
 8. Bildirim: `VertoxUI:Notify({ Title = "Merhaba", Content = "Yüklendi", Type = "Success" })`
+9. GIF arka plan: `Window:SetBackground("https://.../arkaplan.gif", 0.4)`. Discord GIF linkleri de çalışır.
+   Discord linkleri yaklaşık bir gün sonra geçersiz olur; kalıcı olması için dosyayı GitHub'a yükle.
+10. Yükleme ekranı: `CreateWindow`'a `Intro = { Title = "Hub'ım", Steps = { "Bağlanıyor", "Yükleniyor" } }` ekle.
+11. İpucu: her elemente `Tooltip = "açıklama"` ekleyebilirsin (mobilde basılı tut).
+12. Boyut: `Window:SetScale(0.8)` pencereyi küçültür. Telefonda pencere ekrana kendiliğinden sığar.
 
-Pencere varsayılan olarak **RightShift** ile gizlenip açılır.
+Pencere varsayılan olarak **RightShift** ile gizlenip açılır. Mobilde ekrandaki butonla açılır.
 
 ---
 
@@ -444,16 +609,28 @@ Pencere varsayılan olarak **RightShift** ile gizlenip açılır.
 
 ```
 npm install
-node build.js          # bundles src/ into dist/main.lua and syntax-checks it
+node build.js          # bundles src/ into dist/main.lua and syntax-checks it and Example.lua
 node build.js --check  # check only
 ```
 
 ```
 src/
   init.lua            library entry
-  Core/               Util, Theme, Icons, Assets, Config, Notify, KeySystem
-  Window/Window.lua   window, sidebar, intro, dialogs
+  Core/               Util, Theme, Icons, Assets, Gif, Config, Notify, KeySystem
+  Window/Window.lua   window, sidebar, loading screen, watermark, dialogs
   Elements/           every element
-assets/               Veltrox brand images
+assets/               Veltrox brand images and screenshots
 tools/gif2sheet.py    GIF → spritesheet converter
 ```
+
+Found a bug or want a feature? [Open an issue](https://github.com/haktocan/VertoxUI/issues/new/choose).
+
+---
+
+<div align="center">
+
+**If VertoxUI helps you, leave a ⭐. It helps other people find it.**
+
+[MIT License](LICENSE) · made for the Roblox scripting community
+
+</div>

@@ -265,11 +265,16 @@ function KeySystem.Prompt(gui, opts)
 	Util.Corner(20, card)
 	Util.Stroke(card, "Stroke", 0.88)
 	local scale = Util.New("UIScale", { Scale = 0.9, Parent = card })
+	-- soft accent wash at the top of the card
 	local glow = Util.New("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(420, 160),
-		BackgroundTransparency = 0.94, ThemeTag = { BackgroundColor3 = "Accent" }, ZIndex = 0, Parent = card,
+		Size = UDim2.new(1, 0, 0, 130), BackgroundTransparency = 0, BorderSizePixel = 0,
+		ThemeTag = { BackgroundColor3 = "Accent" }, ZIndex = 0, Parent = card,
 	})
-	Util.Round(glow)
+	Util.New("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 1) }),
+		Parent = glow,
+	})
 
 	local body = Util.New("Frame", {
 		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = card,

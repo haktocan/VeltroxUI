@@ -179,9 +179,11 @@ function M.StatGrid(container, opts)
 		Name = "StatGrid", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y, Parent = container.Holder,
 	})
+	-- ceil() leaves a pixel of slack so rounding never pushes the last card onto a new row
 	Util.New("UIGridLayout", {
 		CellPadding = UDim2.fromOffset(gap, gap),
-		CellSize = UDim2.new(1 / cols, -gap * (cols - 1) / cols, 0, opts.CardHeight or 74),
+		CellSize = UDim2.new(1 / cols, -math.ceil(gap * (cols - 1) / cols), 0, opts.CardHeight or 74),
+		FillDirectionMaxCells = cols,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = frame,
 	})

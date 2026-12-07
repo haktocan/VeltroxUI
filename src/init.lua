@@ -10,7 +10,7 @@ local Window = require("Window/Window")
 local KeySystem = require("Core/KeySystem")
 
 local VertoxUI = {
-	Version = "1.2.0",
+	Version = "1.3.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -19,6 +19,7 @@ local VertoxUI = {
 	Config = Config,
 	Util = Util,
 	Assets = require("Core/Assets"),
+	Gif = require("Core/Gif"), -- .Decode(data, opts, onFrame), .EncodePNG(...)
 	NotifyConfig = Notify, -- .Max, .Width, .DefaultSound
 	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
 }
@@ -96,6 +97,26 @@ end
 
 function VertoxUI:Notify(opts)
 	if not ensureGui(self) then return nil end
+	for _, w in ipairs(self.Windows) do
+		if w._introRunning then
+			-- keep the loading screen clean: show it once the window is open
+			local real = nil
+			local proxy = setmetatable({}, {
+				__index = function(_, k)
+					return function(_, ...)
+						if real and type(real[k]) == "function" then return real[k](real, ...) end
+					end
+				end,
+			})
+			task.spawn(function()
+				while w._introRunning and not self.Destroyed do task.wait(0.05) end
+				if self.Destroyed then return end
+				task.wait(0.3)
+				real = Notify.Send(opts)
+			end)
+			return proxy
+		end
+	end
 	return Notify.Send(opts)
 end
 
@@ -106,6 +127,12 @@ end
 
 function VertoxUI:SetTheme(name)
 	return Theme.Set(name)
+end
+
+-- fn(name, palette) runs after every theme change; returns a connection with :Disconnect()
+function VertoxUI:OnThemeChanged(fn)
+	assert(type(fn) == "function", "OnThemeChanged expects a function")
+	return Theme.OnChanged(function(palette, name) fn(name, palette) end)
 end
 
 -- palette: { Accent = Color3 | "#hex", Background = ..., ... } — missing keys inherit from Dark
@@ -133,6 +160,7 @@ function VertoxUI:Destroy()
 		pcall(function() self.Windows[i]:Destroy() end)
 	end
 	table.clear(self.Flags)
+	pcall(self.Assets.Shutdown)
 	if self.ScreenGui then self.ScreenGui:Destroy() end
 	self.ScreenGui = nil
 end
