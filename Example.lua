@@ -1,11 +1,4 @@
---[[
-	Veltrox Hub — VertoxUI example
-	Showcases every component: intro, window/topbar/sidebar/profile, animated Banner,
-	StatGrid, all elements + Lock/Unlock, notifications, dialogs, MusicPlayer
-	(asset IDs, Discord/web links, files), themes, background images and configs.
-]]
 
--- Load the library: local build (executor workspace) first, then remote.
 local function loadVertox()
 	if isfile and readfile and isfile("VertoxUI/main.lua") then
 		return loadstring(readfile("VertoxUI/main.lua"))()
