@@ -1,0 +1,95 @@
+-- VertoxUI — modern Roblox UI library
+-- Entry module: exposes CreateWindow, Notify, theming, icons and config.
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+local Config = require("Core/Config")
+local Notify = require("Core/Notify")
+local Window = require("Window/Window")
+
+local VertoxUI = {
+	Version = "1.0.0",
+	Flags = {},
+	Windows = {},
+	Theme = Theme,
+	Themes = Theme.Themes,
+	Icons = Icons,
+	Config = Config,
+	Util = Util,
+}
+
+local function ensureGui(self)
+	if self.ScreenGui and self.ScreenGui.Parent then return self.ScreenGui end
+	local parent = Util.GetGuiParent()
+	-- replace a previous instance of the library (re-execution)
+	pcall(function()
+		local old = parent:FindFirstChild("VertoxUI")
+		if old then old:Destroy() end
+	end)
+	local gui = Util.New("ScreenGui", {
+		Name = "VertoxUI",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 999,
+	})
+	Util.Protect(gui)
+	gui.Parent = parent
+	self.ScreenGui = gui
+	Notify.Init(gui)
+	return gui
+end
+
+function VertoxUI:CreateWindow(opts)
+	opts = opts or {}
+	ensureGui(self)
+	if opts.Theme then Theme.Set(opts.Theme, true) end
+	if opts.IconType then Icons.SetType(opts.IconType) end
+	if opts.Font then Util.FontFamily = opts.Font end
+	local win = Window.new(self, opts)
+	table.insert(self.Windows, win)
+	return win
+end
+
+function VertoxUI:Notify(opts)
+	ensureGui(self)
+	return Notify.Send(opts)
+end
+
+function VertoxUI:SetTheme(name)
+	return Theme.Set(name)
+end
+
+-- palette: { Accent = Color3 | "#hex", Background = ..., ... } — missing keys inherit from Dark
+function VertoxUI:AddTheme(name, palette)
+	return Theme.Add(name, palette)
+end
+
+function VertoxUI:GetThemes()
+	local list = {}
+	for _, n in ipairs(Theme.Order) do table.insert(list, n) end
+	return list
+end
+
+function VertoxUI:GetCurrentTheme()
+	return Theme.CurrentName
+end
+
+function VertoxUI:SetFont(fontFamily)
+	Util.FontFamily = fontFamily
+end
+
+function VertoxUI:Destroy()
+	for i = #self.Windows, 1, -1 do
+		pcall(function() self.Windows[i]:Destroy() end)
+	end
+	table.clear(self.Flags)
+	if self.ScreenGui then self.ScreenGui:Destroy() end
+	self.ScreenGui = nil
+end
+
+-- start fetching the remote icon pack early (non-blocking)
+Icons.Preload()
+
+return VertoxUI

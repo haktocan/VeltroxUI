@@ -1,0 +1,4055 @@
+--[[
+  VertoxUI v1.0.0 — modern Roblox UI library
+  Bundled 2026-12-07 from 20 modules. Do not edit; edit src/ and run `node build.js`.
+]]
+local __VMODULES, __VCACHE, __VLOADING = {}, {}, {}
+local function __vrequire(name)
+	local cached = __VCACHE[name]
+	if cached ~= nil then return cached end
+	local loader = __VMODULES[name]
+	if not loader then error("[VertoxUI] module not found: " .. tostring(name), 2) end
+	if __VLOADING[name] then error("[VertoxUI] circular require: " .. tostring(name), 2) end
+	__VLOADING[name] = true
+	local result = loader(__vrequire)
+	__VLOADING[name] = nil
+	if result == nil then result = true end
+	__VCACHE[name] = result
+	return result
+end
+
+__VMODULES["Core/Config"] = function(require)
+-- VertoxUI / Core / Config
+-- Profile-based JSON settings. Uses executor file APIs when present
+-- (writefile/readfile/isfile/makefolder/listfiles/delfile), otherwise an in-memory store.
+
+local HttpService = game:GetService("HttpService")
+
+local Config = {}
+Config.__index = Config
+
+local memoryStore = {} -- path -> contents (fallback)
+
+local function has(fnName)
+	local ok, v = pcall(function() return getfenv(0)[fnName] end)
+	return ok and type(v) == "function"
+end
+
+local FS = {}
+
+function FS.Available()
+	return has("writefile") and has("readfile") and has("isfile")
+end
+
+function FS.MakeFolder(path)
+	if not FS.Available() then return end
+	pcall(function()
+		local isfolderFn = has("isfolder") and isfolder or nil
+		if has("makefolder") and not (isfolderFn and isfolderFn(path)) then makefolder(path) end
+	end)
+end
+
+function FS.Write(path, contents)
+	if FS.Available() then
+		local ok, err = pcall(writefile, path, contents)
+		if ok then return true end
+		warn("[VertoxUI] writefile failed, using memory: " .. tostring(err))
+	end
+	memoryStore[path] = contents
+	return true
+end
+
+function FS.Read(path)
+	if FS.Available() then
+		local ok, exists = pcall(isfile, path)
+		if ok and exists then
+			local ok2, data = pcall(readfile, path)
+			if ok2 then return data end
+		end
+	end
+	return memoryStore[path]
+end
+
+function FS.Exists(path)
+	if FS.Available() then
+		local ok, exists = pcall(isfile, path)
+		if ok and exists then return true end
+	end
+	return memoryStore[path] ~= nil
+end
+
+function FS.Delete(path)
+	local removed = false
+	if FS.Available() and has("delfile") then
+		local ok, exists = pcall(isfile, path)
+		if ok and exists then removed = pcall(delfile, path) end
+	end
+	if memoryStore[path] then
+		memoryStore[path] = nil
+		removed = true
+	end
+	return removed
+end
+
+function FS.List(folder)
+	local out, seen = {}, {}
+	if FS.Available() and has("listfiles") then
+		local ok, files = pcall(listfiles, folder)
+		if ok and type(files) == "table" then
+			for _, f in ipairs(files) do
+				local name = tostring(f):gsub("\\", "/"):match("([^/]+)%.json$")
+				if name and not seen[name] then
+					seen[name] = true
+					table.insert(out, name)
+				end
+			end
+		end
+	end
+	local prefix = folder .. "/"
+	for path in pairs(memoryStore) do
+		if path:sub(1, #prefix) == prefix then
+			local name = path:sub(#prefix + 1):match("^([^/]+)%.json$")
+			if name and not seen[name] then
+				seen[name] = true
+				table.insert(out, name)
+			end
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+Config.FS = FS
+
+-- Serializers per element type ------------------------------------------------
+local Serializers = {
+	Colorpicker = {
+		Encode = function(v)
+			if typeof(v) ~= "Color3" then return nil end
+			return string.format("#%02X%02X%02X", math.floor(v.R * 255 + 0.5), math.floor(v.G * 255 + 0.5), math.floor(v.B * 255 + 0.5))
+		end,
+		Decode = function(v)
+			if type(v) ~= "string" then return nil end
+			local hex = v:gsub("#", "")
+			if #hex ~= 6 then return nil end
+			return Color3.fromRGB(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16))
+		end,
+	},
+	Keybind = {
+		Encode = function(v)
+			if typeof(v) == "EnumItem" then return v.Name end
+			return v
+		end,
+		Decode = function(v) return v end,
+	},
+}
+
+local function encode(kind, value)
+	local s = Serializers[kind]
+	if s then return s.Encode(value) end
+	return value
+end
+
+local function decode(kind, value)
+	local s = Serializers[kind]
+	if s then return s.Decode(value) end
+	return value
+end
+
+-- Manager ---------------------------------------------------------------------
+-- library: VertoxUI library (for Flags); folder: root folder name
+function Config.new(library, folder)
+	local self = setmetatable({}, Config)
+	self.Library = library
+	self.Folder = folder or "VertoxUI"
+	self.ConfigFolder = self.Folder .. "/configs"
+	self.Persistent = FS.Available()
+	FS.MakeFolder(self.Folder)
+	FS.MakeFolder(self.ConfigFolder)
+	return self
+end
+
+function Config:_path(name)
+	name = tostring(name or "default"):gsub("[^%w%-%_ ]", "")
+	if name == "" then name = "default" end
+	return self.ConfigFolder .. "/" .. name .. ".json", name
+end
+
+function Config:Serialize()
+	local data = { __vertox = 1, flags = {} }
+	for flag, element in pairs(self.Library.Flags) do
+		if element.Get and element.Save ~= false then
+			local ok, value = pcall(function() return element:Get() end)
+			if ok and value ~= nil then
+				data.flags[flag] = { type = element.Type, value = encode(element.Type, value) }
+			end
+		end
+	end
+	return HttpService:JSONEncode(data)
+end
+
+function Config:Apply(json)
+	local ok, data = pcall(function() return HttpService:JSONDecode(json) end)
+	if not ok or type(data) ~= "table" or type(data.flags) ~= "table" then return false, "invalid config" end
+	local applied = 0
+	for flag, entry in pairs(data.flags) do
+		local element = self.Library.Flags[flag]
+		if element and element.Set and type(entry) == "table" then
+			local value = decode(entry.type or element.Type, entry.value)
+			if value ~= nil then
+				local okSet = pcall(function() element:Set(value) end)
+				if okSet then applied = applied + 1 end
+			end
+		end
+	end
+	return true, applied
+end
+
+function Config:Save(name)
+	local path, clean = self:_path(name)
+	local ok, json = pcall(function() return self:Serialize() end)
+	if not ok then return false, tostring(json) end
+	FS.Write(path, json)
+	return true, clean
+end
+
+function Config:Load(name)
+	local path, clean = self:_path(name)
+	local json = FS.Read(path)
+	if not json then return false, "config '" .. clean .. "' not found" end
+	return self:Apply(json)
+end
+
+function Config:Delete(name)
+	local path = self:_path(name)
+	local removed = FS.Delete(path)
+	if self:GetAutoLoad() == select(2, self:_path(name)) then self:SetAutoLoad(nil) end
+	return removed
+end
+
+function Config:Exists(name)
+	return FS.Exists((self:_path(name)))
+end
+
+function Config:List()
+	return FS.List(self.ConfigFolder)
+end
+
+function Config:SetAutoLoad(name)
+	local path = self.Folder .. "/autoload.txt"
+	if name == nil or name == "" then
+		FS.Delete(path)
+		return true
+	end
+	local _, clean = self:_path(name)
+	FS.Write(path, clean)
+	return true
+end
+
+function Config:GetAutoLoad()
+	local v = FS.Read(self.Folder .. "/autoload.txt")
+	if type(v) == "string" and v ~= "" then return v end
+	return nil
+end
+
+function Config:AutoLoad()
+	local name = self:GetAutoLoad()
+	if name and self:Exists(name) then
+		return self:Load(name)
+	end
+	return false, "no autoload config"
+end
+
+return Config
+end
+
+__VMODULES["Core/Icons"] = function(require)
+-- VertoxUI / Core / Icons
+-- Resolves icon names ("home", "lucide:settings", "solar:music", ...), asset ids
+-- (12345, "rbxassetid://12345") and URLs into image data. Unknown icons never
+-- render as a broken image: they fall back to a themed glyph.
+
+local Theme = require("Core/Theme")
+
+local Icons = {}
+
+Icons.DefaultType = "lucide"
+Icons.Types = { lucide = true, craft = true, geist = true, solar = true }
+Icons.RemoteEnabled = true
+Icons.RemoteSource = "https://raw.githubusercontent.com/Footagesus/Icons/main/Main-v2.lua"
+Icons.Custom = {} -- [ "type:name" or "name" ] = "rbxassetid://..." or { Image, ImageRectSize, ImageRectOffset }
+
+-- Monochrome glyph fallbacks for common names (used when no image source resolves).
+Icons.Glyphs = {
+	home = "⌂", house = "⌂", settings = "⚙", cog = "⚙", gear = "⚙", music = "♪", ["music-2"] = "♫",
+	["list-music"] = "♫", palette = "◐", save = "▣", folder = "▤", ["folder-open"] = "▤",
+	play = "▶", pause = "❚❚", ["skip-forward"] = "»", ["skip-back"] = "«", ["fast-forward"] = "»",
+	rewind = "«", ["repeat"] = "↻", ["repeat-1"] = "↻", shuffle = "⇄", volume = "♪", ["volume-1"] = "♪",
+	["volume-2"] = "♪", ["volume-x"] = "×", check = "✓", ["check-circle"] = "✓", x = "✕", close = "✕",
+	plus = "+", minus = "−", lock = "⊘", unlock = "○", search = "⌕", info = "i", user = "☺",
+	users = "☺", star = "★", heart = "♥", bell = "◔", zap = "ϟ", bolt = "ϟ", sword = "⚔", swords = "⚔",
+	shield = "⛨", eye = "◉", ["eye-off"] = "◎", trash = "✕", ["trash-2"] = "✕", copy = "❐",
+	download = "↓", upload = "↑", refresh = "↻", ["refresh-cw"] = "↻", ["rotate-ccw"] = "↺",
+	["chevron-down"] = "⌄", ["chevron-up"] = "⌃", ["chevron-right"] = "›", ["chevron-left"] = "‹",
+	["arrow-right"] = "→", ["arrow-left"] = "←", sun = "☼", moon = "☾", keyboard = "⌨", link = "∞",
+	["mouse-pointer-click"] = "➚", pointer = "➚", sparkles = "✦", crown = "♛", flag = "⚑",
+	["sliders-horizontal"] = "≡", sliders = "≡", ["toggle-right"] = "◑", ["list"] = "≡", menu = "≡",
+	["layout-grid"] = "▦", grid = "▦", box = "▢", package = "▢", code = "‹›", terminal = ">_",
+	globe = "◍", map = "◫", ["map-pin"] = "⌖", target = "◎", crosshair = "⌖", activity = "∿",
+	["bar-chart"] = "▥", ["chart-bar"] = "▥", clock = "◷", timer = "◷", gamepad = "◈", ["gamepad-2"] = "◈",
+	coins = "◎", gift = "▣", ["message-circle"] = "◌", discord = "◌", github = "◌", ["text-cursor-input"] = "I",
+	type = "T", pipette = "◢", brush = "◢", droplet = "◖", image = "▨", disc = "◉", ["disc-3"] = "◉",
+	headphones = "◠", radio = "◉", ["log-out"] = "⇥", power = "⏻", ["alert-triangle"] = "!", ["triangle-alert"] = "!",
+	["circle-alert"] = "!", ["alert-circle"] = "!", ["circle-check"] = "✓", ["circle-x"] = "✕", ["badge-check"] = "✓",
+}
+
+local remote = nil
+local remoteTried = false
+local remoteLoading = false
+
+local function tryLoadRemote()
+	if remoteLoading then
+		local t = os.clock()
+		while remoteLoading and os.clock() - t < 6 do task.wait() end
+		return remote
+	end
+	if remoteTried then return remote end
+	remoteTried = true
+	if not Icons.RemoteEnabled or type(loadstring) ~= "function" then return nil end
+	remoteLoading = true
+	local ok, mod = pcall(function()
+		local src = game:HttpGet(Icons.RemoteSource)
+		local fn = loadstring(src)
+		return fn and fn()
+	end)
+	if ok and type(mod) == "table" then
+		remote = mod
+		pcall(function()
+			if type(mod.SetIconsType) == "function" then mod.SetIconsType(Icons.DefaultType) end
+		end)
+	end
+	remoteLoading = false
+	return remote
+end
+
+-- Normalize whatever a provider returns into { Image, ImageRectSize, ImageRectOffset }.
+local function normalize(data)
+	if data == nil then return nil end
+	if type(data) == "string" then
+		if data == "" then return nil end
+		return { Image = data }
+	end
+	if type(data) == "number" then
+		return { Image = "rbxassetid://" .. tostring(data) }
+	end
+	if type(data) ~= "table" then return nil end
+	local image = data.Image or data.image or data.Id or data[1]
+	local rect = (type(data[2]) == "table" and data[2]) or data
+	if type(image) == "number" then image = "rbxassetid://" .. image end
+	if type(image) ~= "string" or image == "" then return nil end
+	return {
+		Image = image,
+		ImageRectSize = rect.ImageRectSize or rect.RectSize,
+		ImageRectOffset = rect.ImageRectOffset or rect.ImageRectPosition or rect.RectOffset,
+	}
+end
+
+local function fromRemote(name, iconType)
+	local mod = tryLoadRemote()
+	if not mod then return nil end
+	local attempts = {
+		function() return mod.Icon2 and mod.Icon2(name, iconType, true) end,
+		function() return mod.Icon and mod.Icon(name, iconType) end,
+		function() return mod.GetIcon and mod.GetIcon(name, iconType) end,
+		function() return mod.Icons and mod.Icons[iconType] and mod.Icons[iconType][name] end,
+		function() return mod[iconType] and mod[iconType][name] end,
+	}
+	for _, attempt in ipairs(attempts) do
+		local ok, res = pcall(attempt)
+		if ok and res then
+			local n = normalize(res)
+			if n then return n end
+		end
+	end
+	return nil
+end
+
+-- Parse into (kind, value, type, name). kind: "asset" | "named"
+function Icons.Parse(icon)
+	if icon == nil or icon == "" then return nil end
+	if type(icon) == "number" then return "asset", "rbxassetid://" .. tostring(icon) end
+	if type(icon) ~= "string" then return nil end
+	if icon:match("^%d+$") then return "asset", "rbxassetid://" .. icon end
+	if icon:match("^rbxassetid://") or icon:match("^rbxasset://") or icon:match("^rbxthumb://")
+		or icon:match("^https?://") or icon:match("^rbxhttp://") then
+		return "asset", icon
+	end
+	local prefix, rest = icon:match("^(%w+):(.+)$")
+	if prefix and Icons.Types[prefix:lower()] then
+		return "named", nil, prefix:lower(), rest
+	end
+	return "named", nil, Icons.DefaultType, icon
+end
+
+-- Returns image data table or nil (never errors).
+function Icons.Get(icon)
+	local kind, value, iconType, name = Icons.Parse(icon)
+	if not kind then return nil end
+	if kind == "asset" then return { Image = value } end
+	local custom = Icons.Custom[iconType .. ":" .. name] or Icons.Custom[name]
+	if custom then return normalize(custom) end
+	local res = fromRemote(name, iconType)
+	if not res and iconType ~= Icons.DefaultType then
+		res = fromRemote(name, Icons.DefaultType)
+	end
+	return res
+end
+
+function Icons.Register(name, data)
+	Icons.Custom[name] = data
+end
+
+function Icons.SetType(iconType)
+	if Icons.Types[iconType] then
+		Icons.DefaultType = iconType
+		if remote and type(remote.SetIconsType) == "function" then pcall(remote.SetIconsType, iconType) end
+	end
+end
+
+function Icons.Glyph(icon)
+	if type(icon) ~= "string" then return "•" end
+	local _, _, _, name = Icons.Parse(icon)
+	name = (name or icon):lower()
+	return Icons.Glyphs[name] or Icons.Glyphs[name:gsub("^lucide%-", "")] or name:sub(1, 1):upper()
+end
+
+-- Create an icon instance. Always returns a GuiObject (ImageLabel or glyph TextLabel).
+-- opts: Size (number|UDim2), Color (theme key or Color3), Parent, Position, AnchorPoint, LayoutOrder, ZIndex
+function Icons.Create(icon, opts)
+	opts = opts or {}
+	local size = opts.Size or 18
+	local sizeUDim = typeof(size) == "UDim2" and size or UDim2.fromOffset(size, size)
+	local color = opts.Color or "Icon"
+	local data = Icons.Get(icon)
+	local inst
+	if data then
+		inst = Instance.new("ImageLabel")
+		inst.BackgroundTransparency = 1
+		inst.Image = data.Image
+		inst.ScaleType = Enum.ScaleType.Fit
+		if data.ImageRectSize then inst.ImageRectSize = data.ImageRectSize end
+		if data.ImageRectOffset then inst.ImageRectOffset = data.ImageRectOffset end
+		local kind = Icons.Parse(icon)
+		local isTinted = opts.Tint ~= false and not (kind == "asset" and opts.Tint == nil and not opts.ForceTint)
+		if isTinted then
+			if typeof(color) == "Color3" then inst.ImageColor3 = color else Theme.Bind(inst, { ImageColor3 = color }) end
+		end
+	else
+		inst = Instance.new("TextLabel")
+		inst.BackgroundTransparency = 1
+		inst.Text = Icons.Glyph(icon)
+		inst.TextScaled = true
+		inst.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold)
+		inst.TextXAlignment = Enum.TextXAlignment.Center
+		inst.TextYAlignment = Enum.TextYAlignment.Center
+		if typeof(color) == "Color3" then inst.TextColor3 = color else Theme.Bind(inst, { TextColor3 = color }) end
+	end
+	inst.Name = "Icon"
+	inst.Size = sizeUDim
+	if opts.Position then inst.Position = opts.Position end
+	if opts.AnchorPoint then inst.AnchorPoint = opts.AnchorPoint end
+	if opts.LayoutOrder then inst.LayoutOrder = opts.LayoutOrder end
+	if opts.ZIndex then inst.ZIndex = opts.ZIndex end
+	if opts.Parent then inst.Parent = opts.Parent end
+	return inst
+end
+
+-- Recolor an icon created by Icons.Create (works for both image and glyph variants).
+function Icons.SetColor(inst, color)
+	if not inst then return end
+	local prop = inst:IsA("ImageLabel") and "ImageColor3" or "TextColor3"
+	if typeof(color) == "Color3" then
+		Theme.Unbind(inst)
+		inst[prop] = color
+	else
+		Theme.Bind(inst, { [prop] = color })
+	end
+end
+
+-- Preload the remote pack in the background so the first window doesn't wait.
+function Icons.Preload()
+	task.spawn(tryLoadRemote)
+end
+
+return Icons
+end
+
+__VMODULES["Core/Notify"] = function(require)
+-- VertoxUI / Core / Notify
+-- Bottom-right stacked toast notifications.
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+
+local Notify = {}
+
+local holder
+
+local TypeStyle = {
+	Info = { Icon = "info", Color = "Accent" },
+	Success = { Icon = "circle-check", Color = "Success" },
+	Warning = { Icon = "triangle-alert", Color = "Warning" },
+	Error = { Icon = "circle-x", Color = "Danger" },
+}
+
+function Notify.Init(screenGui)
+	if holder and holder.Parent then return holder end
+	holder = Util.New("Frame", {
+		Name = "Notifications",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -16, 1, -16),
+		Size = UDim2.new(0, 300, 1, -32),
+		ZIndex = 100,
+		Parent = screenGui,
+	})
+	Util.List(holder, 8, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Bottom)
+	return holder
+end
+
+local order = 0
+
+function Notify.Send(opts)
+	opts = opts or {}
+	if not holder then return nil end
+	local style = TypeStyle[opts.Type or "Info"] or TypeStyle.Info
+	local duration = tonumber(opts.Duration) or 5
+	order = order + 1
+
+	-- outer wrapper animates height so the stack slides smoothly
+	local wrap = Util.New("Frame", {
+		Name = "Toast",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		ClipsDescendants = false,
+		LayoutOrder = order,
+		ZIndex = 100,
+		Parent = holder,
+	})
+
+	local card = Util.New("CanvasGroup", {
+		BackgroundTransparency = 0,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Position = UDim2.new(1, 40, 0, 0),
+		GroupTransparency = 1,
+		ZIndex = 100,
+		ThemeTag = { BackgroundColor3 = "Notification" },
+		Parent = wrap,
+	})
+	Util.Corner(14, card)
+	Util.Stroke(card, "Stroke", 0.9)
+	Util.Padding(card, 12, 12, 14, 12)
+
+	local accentBar = Util.New("Frame", {
+		Size = UDim2.new(0, 3, 1, -24),
+		Position = UDim2.new(0, -6, 0, 12),
+		BorderSizePixel = 0,
+		ThemeTag = { BackgroundColor3 = style.Color },
+		Parent = card,
+	})
+	Util.Round(accentBar)
+
+	local row = Util.New("Frame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = card,
+	})
+
+	local iconBox = Util.New("Frame", {
+		Size = UDim2.fromOffset(30, 30),
+		BackgroundTransparency = 0.82,
+		ThemeTag = { BackgroundColor3 = style.Color },
+		Parent = row,
+	})
+	Util.Corner(9, iconBox)
+	Icons.Create(opts.Icon or style.Icon, {
+		Size = 16, Color = style.Color, AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5), Parent = iconBox,
+	})
+
+	local texts = Util.New("Frame", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(40, 0),
+		Size = UDim2.new(1, -64, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = row,
+	})
+	Util.List(texts, 2)
+	Util.Label({
+		Text = tostring(opts.Title or "Notification"), TextSize = 15, Weight = Enum.FontWeight.SemiBold,
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, Parent = texts,
+	})
+	if opts.Content and opts.Content ~= "" then
+		Util.Label({
+			Text = tostring(opts.Content), TextSize = 13, Color = "SubText", Weight = Enum.FontWeight.Regular,
+			Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
+			LayoutOrder = 2, Parent = texts,
+		})
+	end
+
+	local closeBtn = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0),
+		Size = UDim2.fromOffset(20, 20), Parent = row,
+	})
+	Icons.Create("x", { Size = 14, Color = "SubText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = closeBtn })
+
+	local progress = Util.New("Frame", {
+		BackgroundTransparency = 0.6,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 2),
+		Position = UDim2.new(0, 0, 1, 12),
+		ThemeTag = { BackgroundColor3 = style.Color },
+		Parent = card,
+	})
+
+	local closed = false
+	local toast = {}
+
+	function toast:Close()
+		if closed then return end
+		closed = true
+		Util.Tween(card, 0.3, { GroupTransparency = 1, Position = UDim2.new(1, 40, 0, 0) })
+		task.wait(0.2)
+		Util.Tween(wrap, 0.25, { Size = UDim2.new(1, 0, 0, 0) })
+		task.wait(0.27)
+		Theme.Unbind(card)
+		wrap:Destroy()
+		if opts.OnClose then Util.SafeCall(opts.OnClose) end
+	end
+
+	closeBtn.MouseButton1Click:Connect(function() task.spawn(toast.Close, toast) end)
+
+	-- animate in
+	task.defer(function()
+		local h = card.AbsoluteSize.Y
+		if h <= 1 then task.wait() h = card.AbsoluteSize.Y end
+		Util.Tween(wrap, 0.25, { Size = UDim2.new(1, 0, 0, h) })
+		Util.Tween(card, 0.4, { GroupTransparency = 0, Position = UDim2.new(0, 0, 0, 0) })
+		card:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			if not closed then wrap.Size = UDim2.new(1, 0, 0, card.AbsoluteSize.Y) end
+		end)
+		if duration > 0 then
+			Util.Tween(progress, duration, { Size = UDim2.new(0, 0, 0, 2) }, Enum.EasingStyle.Linear)
+			task.wait(duration)
+			toast:Close()
+		end
+	end)
+
+	return toast
+end
+
+return Notify
+end
+
+__VMODULES["Core/Theme"] = function(require)
+-- VertoxUI / Core / Theme
+-- Theme registry, live binding of instance properties and runtime switching.
+
+local TweenService = game:GetService("TweenService")
+
+local Theme = {}
+
+local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
+
+-- Every theme key used by the library. Custom themes inherit missing keys from "Dark".
+Theme.Keys = {
+	"Accent", "AccentText", "Background", "Topbar", "Sidebar", "Content", "Element", "ElementHover",
+	"Section", "Stroke", "Text", "SubText", "Placeholder", "Toggle", "Knob", "Icon",
+	"Success", "Warning", "Danger", "Highlight", "Overlay", "Shadow", "Notification",
+}
+
+Theme.Themes = {
+	Dark = {
+		Accent = rgb(62, 214, 232), AccentText = rgb(10, 18, 22),
+		Background = rgb(17, 17, 19), Topbar = rgb(17, 17, 19), Sidebar = rgb(17, 17, 19),
+		Content = rgb(26, 26, 29), Element = rgb(38, 38, 42), ElementHover = rgb(46, 46, 51),
+		Section = rgb(31, 31, 35), Stroke = rgb(255, 255, 255), Text = rgb(240, 240, 245),
+		SubText = rgb(150, 150, 160), Placeholder = rgb(110, 110, 120), Toggle = rgb(62, 62, 68),
+		Knob = rgb(255, 255, 255), Icon = rgb(220, 220, 228),
+		Success = rgb(52, 211, 120), Warning = rgb(250, 190, 60), Danger = rgb(244, 72, 60),
+		Highlight = rgb(160, 240, 40), Overlay = rgb(10, 10, 12), Shadow = rgb(0, 0, 0),
+		Notification = rgb(24, 24, 27),
+	},
+	Midnight = {
+		Accent = rgb(59, 99, 255), AccentText = rgb(255, 255, 255),
+		Background = rgb(10, 13, 26), Topbar = rgb(10, 13, 26), Sidebar = rgb(10, 13, 26),
+		Content = rgb(16, 21, 40), Element = rgb(25, 31, 56), ElementHover = rgb(32, 40, 70),
+		Section = rgb(20, 26, 48), Text = rgb(232, 236, 255), SubText = rgb(138, 148, 190),
+		Placeholder = rgb(98, 108, 150), Toggle = rgb(44, 52, 86), Icon = rgb(200, 210, 255),
+		Overlay = rgb(6, 8, 18), Notification = rgb(15, 19, 36),
+	},
+	["Vanta Red"] = {
+		Accent = rgb(232, 36, 56), AccentText = rgb(255, 255, 255),
+		Background = rgb(9, 8, 9), Topbar = rgb(9, 8, 9), Sidebar = rgb(9, 8, 9),
+		Content = rgb(18, 15, 16), Element = rgb(29, 23, 25), ElementHover = rgb(38, 29, 31),
+		Section = rgb(23, 19, 20), Text = rgb(245, 235, 236), SubText = rgb(160, 136, 140),
+		Placeholder = rgb(120, 98, 102), Toggle = rgb(52, 40, 43), Icon = rgb(240, 210, 214),
+		Overlay = rgb(6, 4, 5), Notification = rgb(17, 13, 14),
+	},
+	Emerald = {
+		Accent = rgb(16, 200, 130), AccentText = rgb(4, 24, 16),
+		Background = rgb(9, 20, 16), Topbar = rgb(9, 20, 16), Sidebar = rgb(9, 20, 16),
+		Content = rgb(14, 30, 24), Element = rgb(21, 42, 34), ElementHover = rgb(27, 52, 42),
+		Section = rgb(17, 36, 29), Text = rgb(226, 250, 240), SubText = rgb(128, 176, 156),
+		Placeholder = rgb(92, 136, 118), Toggle = rgb(36, 64, 54), Icon = rgb(190, 240, 220),
+		Overlay = rgb(5, 12, 9), Notification = rgb(13, 27, 22),
+	},
+	Violet = {
+		Accent = rgb(140, 92, 255), AccentText = rgb(255, 255, 255),
+		Background = rgb(16, 12, 26), Topbar = rgb(16, 12, 26), Sidebar = rgb(16, 12, 26),
+		Content = rgb(24, 18, 40), Element = rgb(35, 27, 58), ElementHover = rgb(44, 34, 72),
+		Section = rgb(29, 22, 48), Text = rgb(240, 234, 255), SubText = rgb(160, 146, 200),
+		Placeholder = rgb(116, 104, 156), Toggle = rgb(56, 44, 88), Icon = rgb(220, 206, 255),
+		Overlay = rgb(9, 7, 16), Notification = rgb(22, 17, 36),
+	},
+	Light = {
+		Accent = rgb(37, 99, 235), AccentText = rgb(255, 255, 255),
+		Background = rgb(236, 237, 241), Topbar = rgb(236, 237, 241), Sidebar = rgb(236, 237, 241),
+		Content = rgb(248, 248, 250), Element = rgb(255, 255, 255), ElementHover = rgb(242, 243, 247),
+		Section = rgb(241, 242, 246), Stroke = rgb(0, 0, 0), Text = rgb(24, 24, 30),
+		SubText = rgb(100, 100, 115), Placeholder = rgb(150, 150, 160), Toggle = rgb(208, 210, 218),
+		Icon = rgb(50, 50, 60), Overlay = rgb(230, 231, 236), Notification = rgb(255, 255, 255),
+	},
+}
+
+Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Light" }
+Theme.CurrentName = "Dark"
+Theme.Current = Theme.Themes.Dark
+Theme.StrokeTransparency = { Dark = 0.93, Light = 0.9 }
+
+local bindings = setmetatable({}, { __mode = "k" })
+local listeners = {}
+
+local function resolve(name)
+	local base = Theme.Themes.Dark
+	local t = Theme.Themes[name]
+	if not t then return nil end
+	if t == base then return t end
+	return setmetatable({}, {
+		__index = function(_, k)
+			local v = rawget(t, k)
+			if v == nil then v = base[k] end
+			return v
+		end,
+	})
+end
+
+function Theme.Get(key)
+	local v = Theme.Current[key]
+	if v == nil then v = Theme.Themes.Dark[key] end
+	return v or Color3.new(1, 0, 1)
+end
+
+-- Bind: map of Property -> ThemeKey (or function(theme) -> value)
+function Theme.Bind(inst, map)
+	local existing = bindings[inst]
+	if existing then
+		for k, v in pairs(map) do existing[k] = v end
+	else
+		bindings[inst] = map
+		existing = map
+	end
+	for prop, key in pairs(map) do
+		local value = type(key) == "function" and key(Theme.Current) or Theme.Get(key)
+		pcall(function() inst[prop] = value end)
+	end
+	return inst
+end
+
+function Theme.Unbind(inst)
+	bindings[inst] = nil
+end
+
+function Theme.OnChanged(fn)
+	table.insert(listeners, fn)
+	return {
+		Disconnect = function()
+			for i, f in ipairs(listeners) do
+				if f == fn then table.remove(listeners, i) break end
+			end
+		end,
+	}
+end
+
+function Theme.Add(name, palette)
+	assert(type(name) == "string", "Theme name must be a string")
+	local t = {}
+	for k, v in pairs(palette or {}) do
+		if typeof(v) == "Color3" then
+			t[k] = v
+		elseif type(v) == "string" and v:sub(1, 1) == "#" then
+			local hex = v:sub(2)
+			if #hex == 6 then
+				t[k] = Color3.fromRGB(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16))
+			end
+		end
+	end
+	local isNew = Theme.Themes[name] == nil
+	Theme.Themes[name] = t
+	if isNew then table.insert(Theme.Order, name) end
+	if Theme.CurrentName == name then Theme.Set(name, true) end
+	return t
+end
+
+function Theme.Set(name, instant)
+	local resolved = resolve(name)
+	if not resolved then
+		warn("[VertoxUI] Unknown theme: " .. tostring(name))
+		return false
+	end
+	Theme.CurrentName = name
+	Theme.Current = resolved
+	local info = TweenInfo.new(instant and 0 or 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	for inst, map in pairs(bindings) do
+		if typeof(inst) == "Instance" and inst.Parent ~= nil then
+			local goal = {}
+			for prop, key in pairs(map) do
+				goal[prop] = type(key) == "function" and key(resolved) or Theme.Get(key)
+			end
+			local ok = pcall(function() TweenService:Create(inst, info, goal):Play() end)
+			if not ok then
+				for prop, value in pairs(goal) do pcall(function() inst[prop] = value end) end
+			end
+		end
+	end
+	for _, fn in ipairs(listeners) do
+		task.spawn(pcall, fn, resolved, name)
+	end
+	return true
+end
+
+function Theme.GetStrokeTransparency()
+	return Theme.CurrentName == "Light" and 0.9 or 0.93
+end
+
+return Theme
+end
+
+__VMODULES["Core/Util"] = function(require)
+-- VertoxUI / Core / Util
+-- Instance factory, tweens, drag/resize helpers and safe service access.
+
+local Theme = require("Core/Theme")
+
+local Util = {}
+
+local cloneref = (type(cloneref) == "function" and cloneref) or function(x) return x end
+
+local function Service(name)
+	local ok, svc = pcall(function() return game:GetService(name) end)
+	if ok and svc then return cloneref(svc) end
+	return nil
+end
+
+Util.Services = {
+	Players = Service("Players"),
+	TweenService = Service("TweenService"),
+	UserInputService = Service("UserInputService"),
+	RunService = Service("RunService"),
+	HttpService = Service("HttpService"),
+	SoundService = Service("SoundService"),
+	CoreGui = Service("CoreGui"),
+	TextService = Service("TextService"),
+	GuiService = Service("GuiService"),
+}
+
+local TweenService = Util.Services.TweenService
+local UIS = Util.Services.UserInputService
+
+Util.FontFamily = "rbxasset://fonts/families/BuilderSans.json"
+
+function Util.Font(weight)
+	return Font.new(Util.FontFamily, weight or Enum.FontWeight.Medium, Enum.FontStyle.Normal)
+end
+
+-- Instance builder ---------------------------------------------------------
+-- Special keys:
+--   ThemeTag = { Property = "ThemeKey" }  -> bound to the active theme
+--   Children = { ... }                    -> parented after creation
+--   [event name] = function               -> connected when value is a function and key is an RBXScriptSignal
+function Util.New(className, props, children)
+	local inst = Instance.new(className)
+	local themeTag, parent
+	if props then
+		for k, v in pairs(props) do
+			if k == "ThemeTag" then
+				themeTag = v
+			elseif k == "Parent" then
+				parent = v
+			elseif k ~= "Children" then
+				if type(v) == "function" then
+					local ok, sig = pcall(function() return inst[k] end)
+					if ok and typeof(sig) == "RBXScriptSignal" then
+						sig:Connect(v)
+					else
+						inst[k] = v
+					end
+				else
+					inst[k] = v
+				end
+			end
+		end
+		if props.Children then
+			for _, c in ipairs(props.Children) do c.Parent = inst end
+		end
+	end
+	if children then
+		for _, c in ipairs(children) do c.Parent = inst end
+	end
+	if themeTag then Theme.Bind(inst, themeTag) end
+	if parent then inst.Parent = parent end
+	return inst
+end
+
+function Util.Corner(radius, parent)
+	return Util.New("UICorner", { CornerRadius = UDim.new(0, radius or 10), Parent = parent })
+end
+
+function Util.Round(parent)
+	return Util.New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = parent })
+end
+
+function Util.Stroke(parent, themeKey, transparency, thickness)
+	return Util.New("UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0,
+		ThemeTag = { Color = themeKey or "Stroke" },
+		Parent = parent,
+	})
+end
+
+function Util.Padding(parent, t, r, b, l)
+	t = t or 0
+	return Util.New("UIPadding", {
+		PaddingTop = UDim.new(0, t),
+		PaddingRight = UDim.new(0, r or t),
+		PaddingBottom = UDim.new(0, b or t),
+		PaddingLeft = UDim.new(0, l or r or t),
+		Parent = parent,
+	})
+end
+
+function Util.List(parent, padding, direction, hAlign, vAlign)
+	return Util.New("UIListLayout", {
+		Padding = UDim.new(0, padding or 0),
+		FillDirection = direction or Enum.FillDirection.Vertical,
+		HorizontalAlignment = hAlign or Enum.HorizontalAlignment.Left,
+		VerticalAlignment = vAlign or Enum.VerticalAlignment.Top,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = parent,
+	})
+end
+
+function Util.Label(props)
+	local base = {
+		BackgroundTransparency = 1,
+		FontFace = Util.Font(props.Weight or Enum.FontWeight.Medium),
+		TextSize = props.TextSize or 15,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		RichText = true,
+		ThemeTag = { TextColor3 = props.Color or "Text" },
+	}
+	for k, v in pairs(props) do
+		if k ~= "Weight" and k ~= "Color" then base[k] = v end
+	end
+	return Util.New("TextLabel", base)
+end
+
+-- Tweens -------------------------------------------------------------------
+function Util.Tween(inst, time, props, style, direction)
+	if not inst then return nil end
+	local ok, tw = pcall(function()
+		return TweenService:Create(inst, TweenInfo.new(time or 0.2, style or Enum.EasingStyle.Quint, direction or Enum.EasingDirection.Out), props)
+	end)
+	if ok and tw then
+		tw:Play()
+		return tw
+	end
+	for k, v in pairs(props) do pcall(function() inst[k] = v end) end
+	return nil
+end
+
+-- Callbacks ----------------------------------------------------------------
+local unpack = table.unpack or unpack
+
+function Util.SafeCall(fn, ...)
+	if type(fn) ~= "function" then return end
+	local args = { ... }
+	local n = select("#", ...)
+	task.spawn(function()
+		local ok, err = pcall(fn, unpack(args, 1, n))
+		if not ok then warn("[VertoxUI] callback error: " .. tostring(err)) end
+	end)
+end
+
+-- Colors -------------------------------------------------------------------
+function Util.ToHex(c)
+	return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+end
+
+function Util.FromHex(hex)
+	if typeof(hex) == "Color3" then return hex end
+	if type(hex) ~= "string" then return nil end
+	hex = hex:gsub("#", "")
+	if #hex == 3 then hex = hex:sub(1, 1):rep(2) .. hex:sub(2, 2):rep(2) .. hex:sub(3, 3):rep(2) end
+	if #hex ~= 6 or hex:find("[^%x]") then return nil end
+	return Color3.fromRGB(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16))
+end
+
+function Util.Darken(c, amount)
+	local h, s, v = c:ToHSV()
+	return Color3.fromHSV(h, s, math.clamp(v - (amount or 0.1), 0, 1))
+end
+
+function Util.FormatTime(sec)
+	sec = math.max(0, math.floor(tonumber(sec) or 0))
+	return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+end
+
+-- Input --------------------------------------------------------------------
+function Util.IsClick(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+
+function Util.IsMove(input)
+	return input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch
+end
+
+function Util.IsMobile()
+	return UIS and UIS.TouchEnabled and not UIS.KeyboardEnabled
+end
+
+-- Drag a target by a handle with light smoothing. Returns a connection bag.
+function Util.MakeDraggable(handle, target, onDrag)
+	local dragging, dragStart, startPos, dragInput = false, nil, nil, nil
+	local conns = {}
+	table.insert(conns, handle.InputBegan:Connect(function(input)
+		if Util.IsClick(input) then
+			dragging = true
+			dragStart = input.Position
+			startPos = target.Position
+			local c
+			c = input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					if c then c:Disconnect() end
+				end
+			end)
+		end
+	end))
+	table.insert(conns, handle.InputChanged:Connect(function(input)
+		if Util.IsMove(input) then dragInput = input end
+	end))
+	table.insert(conns, UIS.InputChanged:Connect(function(input)
+		if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+			local delta = input.Position - dragStart
+			local pos = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+			Util.Tween(target, 0.08, { Position = pos }, Enum.EasingStyle.Quad)
+			if onDrag then onDrag(pos) end
+		end
+	end))
+	return conns
+end
+
+function Util.MakeResizable(handle, target, minSize, maxSize)
+	local resizing, startInput, startSize = false, nil, nil
+	local conns = {}
+	table.insert(conns, handle.InputBegan:Connect(function(input)
+		if Util.IsClick(input) then
+			resizing = true
+			startInput = input.Position
+			startSize = target.AbsoluteSize
+			local c
+			c = input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					resizing = false
+					if c then c:Disconnect() end
+				end
+			end)
+		end
+	end))
+	table.insert(conns, UIS.InputChanged:Connect(function(input)
+		if resizing and Util.IsMove(input) then
+			local d = input.Position - startInput
+			local w = math.clamp(startSize.X + d.X, minSize.X, maxSize and maxSize.X or 4000)
+			local h = math.clamp(startSize.Y + d.Y, minSize.Y, maxSize and maxSize.Y or 4000)
+			target.Size = UDim2.fromOffset(w, h)
+		end
+	end))
+	return conns
+end
+
+-- Drag along an axis inside a frame; callback receives alpha 0..1 (x, y).
+function Util.MakeSlider(hitbox, callback, onEnd)
+	local active = false
+	local conns = {}
+	local function update(input)
+		local abs, size = hitbox.AbsolutePosition, hitbox.AbsoluteSize
+		local ax = math.clamp((input.Position.X - abs.X) / math.max(size.X, 1), 0, 1)
+		local ay = math.clamp((input.Position.Y - abs.Y) / math.max(size.Y, 1), 0, 1)
+		callback(ax, ay)
+	end
+	table.insert(conns, hitbox.InputBegan:Connect(function(input)
+		if Util.IsClick(input) then
+			active = true
+			update(input)
+			local c
+			c = input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					active = false
+					if c then c:Disconnect() end
+					if onEnd then onEnd() end
+				end
+			end)
+		end
+	end))
+	table.insert(conns, UIS.InputChanged:Connect(function(input)
+		if active and Util.IsMove(input) then update(input) end
+	end))
+	return conns
+end
+
+function Util.Disconnect(list)
+	if not list then return end
+	for _, c in ipairs(list) do
+		pcall(function() c:Disconnect() end)
+	end
+	table.clear(list)
+end
+
+-- GUI parent: gethui > protected CoreGui > PlayerGui
+function Util.GetGuiParent()
+	if type(gethui) == "function" then
+		local ok, hui = pcall(gethui)
+		if ok and hui then return hui end
+	end
+	local core = Util.Services.CoreGui
+	if core then
+		local ok = pcall(function()
+			local probe = Instance.new("Folder")
+			probe.Parent = core
+			probe:Destroy()
+		end)
+		if ok then return core end
+	end
+	local lp = Util.Services.Players and Util.Services.Players.LocalPlayer
+	if lp then return lp:WaitForChild("PlayerGui") end
+	return nil
+end
+
+function Util.Protect(gui)
+	pcall(function()
+		if syn and syn.protect_gui then syn.protect_gui(gui) end
+	end)
+end
+
+function Util.RandomName()
+	local s = {}
+	for i = 1, 12 do s[i] = string.char(math.random(97, 122)) end
+	return table.concat(s)
+end
+
+return Util
+end
+
+__VMODULES["Elements/Banner"] = function(require)
+-- VertoxUI / Elements / Banner & StatGrid
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+
+local M = {}
+
+-- opts: Title, Desc, Icon, Image (asset / rbxthumb), Height, Buttons = { {Title, Icon, Callback} }
+function M.Banner(container, opts)
+	opts = opts or {}
+	local height = opts.Height or 128
+	local banner = { Type = "Banner", Title = opts.Title }
+
+	local frame = Util.New("Frame", {
+		Name = "Banner", Size = UDim2.new(1, 0, 0, height), ClipsDescendants = true,
+		ThemeTag = { BackgroundColor3 = "Accent" }, Parent = container.Holder,
+	})
+	Util.Corner(18, frame)
+	local grad = Util.New("UIGradient", {
+		Rotation = 20,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(70, 70, 80)),
+		}),
+		Parent = frame,
+	})
+	banner.Frame = frame
+
+	-- decorative orbs
+	for i, d in ipairs({ { 1.02, -0.35, 200, 0.82 }, { 0.82, 0.55, 140, 0.88 }, { 0.62, -0.6, 110, 0.9 } }) do
+		local orb = Util.New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(d[1], d[2]),
+			Size = UDim2.fromOffset(d[3], d[3]), BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = d[4], Parent = frame,
+		})
+		Util.Round(orb)
+	end
+
+	local rightW = 0
+	if opts.Image then
+		local data = Icons.Get(opts.Image)
+		local size = height - 36
+		local imgHolder = Util.New("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -20, 0.5, 0), Size = UDim2.fromOffset(size, size),
+			BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, ZIndex = 2, Parent = frame,
+		})
+		Util.Round(imgHolder)
+		Util.New("UIStroke", { Color = Color3.new(1, 1, 1), Transparency = 0.5, Thickness = 2, Parent = imgHolder })
+		local img = Util.New("ImageLabel", {
+			BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Image = data and data.Image or "",
+			ZIndex = 3, Parent = imgHolder,
+		})
+		Util.Round(img)
+		banner.ImageLabel = img
+		rightW = size + 30
+	end
+
+	local content = Util.New("Frame", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(22, 0), Size = UDim2.new(1, -(44 + rightW), 1, 0),
+		ZIndex = 2, Parent = frame,
+	})
+	Util.List(content, 4, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+
+	if opts.Icon then
+		local chip = Util.New("Frame", {
+			BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, Size = UDim2.fromOffset(0, 24),
+			AutomaticSize = Enum.AutomaticSize.X, ZIndex = 2, Parent = content,
+		})
+		Util.Round(chip)
+		Util.Padding(chip, 0, 10, 0, 8)
+		Util.List(chip, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+		Icons.Create(opts.Icon, { Size = 14, Color = "AccentText", ZIndex = 3, Parent = chip })
+		Util.Label({
+			Text = tostring(opts.Tag or "VertoxUI"), TextSize = 12, Weight = Enum.FontWeight.Bold, Color = "AccentText",
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 3, Parent = chip,
+		})
+	end
+	banner.TitleLabel = Util.Label({
+		Text = tostring(opts.Title or "Welcome"), TextSize = opts.TitleSize or 24, Weight = Enum.FontWeight.Bold,
+		Color = "AccentText", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
+		LayoutOrder = 2, ZIndex = 2, Parent = content,
+	})
+	banner.DescLabel = Util.Label({
+		Text = tostring(opts.Desc or ""), TextSize = 14, Weight = Enum.FontWeight.Medium, Color = "AccentText",
+		TextTransparency = 0.25, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true,
+		LayoutOrder = 3, ZIndex = 2, Visible = opts.Desc ~= nil, Parent = content,
+	})
+
+	function banner:SetTitle(t) self.TitleLabel.Text = tostring(t) end
+	function banner:SetDesc(t) self.DescLabel.Text = tostring(t) self.DescLabel.Visible = t ~= nil end
+	function banner:SetImage(img)
+		if self.ImageLabel then self.ImageLabel.Image = (Icons.Get(img) or {}).Image or "" end
+	end
+	function banner:SetVisible(v) frame.Visible = v and true or false end
+	function banner:Destroy() frame:Destroy() end
+	return banner
+end
+
+-- opts: Columns (default 3), Stats = { { Title, Value, Icon, Color = themeKey } }
+function M.StatGrid(container, opts)
+	opts = opts or {}
+	local cols = opts.Columns or 3
+	local gap = 8
+	local grid = { Type = "StatGrid", Cards = {} }
+
+	local frame = Util.New("Frame", {
+		Name = "StatGrid", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, Parent = container.Holder,
+	})
+	Util.New("UIGridLayout", {
+		CellPadding = UDim2.fromOffset(gap, gap),
+		CellSize = UDim2.new(1 / cols, -gap * (cols - 1) / cols, 0, opts.CardHeight or 74),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = frame,
+	})
+	grid.Frame = frame
+
+	for i, st in ipairs(opts.Stats or {}) do
+		local colorKey = st.Color or "Accent"
+		local card = Util.New("Frame", { LayoutOrder = i, ThemeTag = { BackgroundColor3 = "Element" }, Parent = frame })
+		Util.Corner(14, card)
+		Util.Padding(card, 12, 12, 12, 14)
+		local badge = Util.New("Frame", {
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(30, 30),
+			BackgroundTransparency = 0.82, ThemeTag = { BackgroundColor3 = colorKey }, Parent = card,
+		})
+		Util.Corner(9, badge)
+		Icons.Create(st.Icon or "activity", {
+			Size = 16, Color = colorKey, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = badge,
+		})
+		local value = Util.Label({
+			Text = tostring(st.Value or "-"), TextSize = 22, Weight = Enum.FontWeight.Bold,
+			Size = UDim2.new(1, -36, 0, 26), TextTruncate = Enum.TextTruncate.AtEnd, Parent = card,
+		})
+		local title = Util.Label({
+			Text = tostring(st.Title or ""), TextSize = 13, Color = "SubText", Weight = Enum.FontWeight.Medium,
+			AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 16),
+			TextTruncate = Enum.TextTruncate.AtEnd, Parent = card,
+		})
+		grid.Cards[i] = { Frame = card, Value = value, Title = title, Key = st.Title }
+	end
+
+	-- Set(indexOrTitle, value)
+	function grid:Set(key, value)
+		for i, c in ipairs(self.Cards) do
+			if i == key or c.Key == key then
+				c.Value.Text = tostring(value)
+				return true
+			end
+		end
+		return false
+	end
+	function grid:SetVisible(v) frame.Visible = v and true or false end
+	function grid:Destroy() frame:Destroy() end
+	return grid
+end
+
+return M
+end
+
+__VMODULES["Elements/Base"] = function(require)
+-- VertoxUI / Elements / Base
+-- Shared element card: title/description/icon, right-side slot, optional body,
+-- hover feedback and the Lock/Unlock overlay.
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+
+local Base = {}
+Base.__index = Base
+
+-- opts: Title, Desc, Icon, RightWidth, RightHeight, Clickable, NoCard, BackgroundKey
+function Base.new(container, opts, kind)
+	local self = setmetatable({}, Base)
+	self.Type = kind or "Element"
+	self.Container = container
+	self.Window = container.Window
+	self.Library = container.Library
+	self.Title = opts.Title or kind or "Element"
+	self.Desc = opts.Desc
+	self.Locked = false
+	self.Connections = {}
+	self.ThemeConns = {}
+	self.BackgroundKey = opts.BackgroundKey or "Element"
+
+	local outer = Util.New("Frame", {
+		Name = kind or "Element",
+		BackgroundTransparency = opts.Transparent and 1 or 0,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		ThemeTag = { BackgroundColor3 = self.BackgroundKey },
+		Parent = container.Holder,
+	})
+	Util.Corner(opts.Radius or 14, outer)
+	self.Frame = outer
+
+	local inner = Util.New("Frame", {
+		Name = "Inner",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = outer,
+	})
+	Util.Padding(inner, opts.PaddingY or 13, 14, opts.PaddingY or 13, 16)
+	Util.List(inner, 10)
+	self.Inner = inner
+
+	local header = Util.New("Frame", {
+		Name = "Header",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		Parent = inner,
+	})
+	Util.New("UISizeConstraint", { MinSize = Vector2.new(0, opts.MinHeight or 22), Parent = header })
+	Util.List(header, 10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	self.Header = header
+
+	local rightW = opts.RightWidth or 0
+	local iconW = 0
+	if opts.Icon then
+		local iconSize = opts.IconSize or 18
+		iconW = iconSize + 10
+		self.IconInstance = Icons.Create(opts.Icon, { Size = iconSize, Color = opts.IconColorKey or "Icon", LayoutOrder = 0, Parent = header })
+	end
+
+	local texts = Util.New("Frame", {
+		Name = "Texts",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -(rightW + iconW + (rightW > 0 and 10 or 0)), 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 1,
+		Parent = header,
+	})
+	Util.List(texts, 3)
+	self.Texts = texts
+
+	self.TitleLabel = Util.Label({
+		Name = "Title",
+		Text = tostring(self.Title),
+		TextSize = 15,
+		Weight = Enum.FontWeight.SemiBold,
+		Color = opts.TitleColor or "Text",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextWrapped = true,
+		TextXAlignment = opts.CenterTitle and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left,
+		Parent = texts,
+	})
+	self.DescLabel = Util.Label({
+		Name = "Desc",
+		Text = tostring(self.Desc or ""),
+		TextSize = 13,
+		Weight = Enum.FontWeight.Regular,
+		Color = opts.DescColor or "SubText",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextWrapped = true,
+		Visible = self.Desc ~= nil and self.Desc ~= "",
+		LayoutOrder = 2,
+		TextXAlignment = opts.CenterTitle and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left,
+		Parent = texts,
+	})
+
+	if rightW > 0 then
+		self.Right = Util.New("Frame", {
+			Name = "Right",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(rightW, opts.RightHeight or 26),
+			LayoutOrder = 2,
+			Parent = header,
+		})
+	end
+
+	if opts.Clickable then
+		local hit = Util.New("TextButton", {
+			Name = "Hit",
+			Text = "",
+			AutoButtonColor = false,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 2,
+			Parent = outer,
+		})
+		self.Hit = hit
+		self:_hover(hit)
+	end
+
+	-- Search registry
+	if container.RegisterElement then container:RegisterElement(self) end
+	return self
+end
+
+function Base:_hover(btn)
+	table.insert(self.Connections, btn.MouseEnter:Connect(function()
+		if self.Locked or self.NoHover then return end
+		Util.Tween(self.Frame, 0.15, { BackgroundColor3 = Theme.Get("ElementHover") })
+	end))
+	table.insert(self.Connections, btn.MouseLeave:Connect(function()
+		Util.Tween(self.Frame, 0.2, { BackgroundColor3 = Theme.Get(self.BackgroundKey) })
+	end))
+end
+
+function Base:AddBody(height)
+	local body = Util.New("Frame", {
+		Name = "Body",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, height or 0),
+		AutomaticSize = height and Enum.AutomaticSize.None or Enum.AutomaticSize.Y,
+		LayoutOrder = 5,
+		Parent = self.Inner,
+	})
+	self.Body = body
+	return body
+end
+
+function Base:OnTheme(fn)
+	local c = Theme.OnChanged(fn)
+	table.insert(self.ThemeConns, c)
+	return c
+end
+
+function Base:SetTitle(text)
+	self.Title = text
+	self.TitleLabel.Text = tostring(text)
+end
+
+function Base:SetDesc(text)
+	self.Desc = text
+	self.DescLabel.Text = tostring(text or "")
+	self.DescLabel.Visible = text ~= nil and text ~= ""
+end
+
+function Base:SetVisible(v)
+	self.Frame.Visible = v and true or false
+end
+
+function Base:Lock(message)
+	if self.Locked then
+		if self.LockLabel then self.LockLabel.Text = tostring(message or "This element is locked") end
+		return
+	end
+	self.Locked = true
+	local overlay = Util.New("TextButton", {
+		Name = "LockOverlay",
+		Text = "",
+		AutoButtonColor = false,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 20,
+		ThemeTag = { BackgroundColor3 = "Overlay" },
+		Parent = self.Frame,
+	})
+	Util.Corner(14, overlay)
+	local row = Util.New("Frame", {
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -24, 0, 22),
+		ZIndex = 21,
+		Parent = overlay,
+	})
+	Util.List(row, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+	local icon = Icons.Create("lock", { Size = 17, Color = "Text", ZIndex = 22, Parent = row })
+	local label = Util.Label({
+		Text = tostring(message or "This element is locked"),
+		TextSize = 15,
+		Weight = Enum.FontWeight.SemiBold,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.new(0, 0, 1, 0),
+		TextTransparency = 1,
+		ZIndex = 22,
+		LayoutOrder = 2,
+		Parent = row,
+	})
+	if icon:IsA("ImageLabel") then icon.ImageTransparency = 1 else icon.TextTransparency = 1 end
+	self.LockOverlay = overlay
+	self.LockLabel = label
+	Util.Tween(overlay, 0.25, { BackgroundTransparency = 0.25 })
+	Util.Tween(label, 0.25, { TextTransparency = 0 })
+	Util.Tween(icon, 0.25, icon:IsA("ImageLabel") and { ImageTransparency = 0 } or { TextTransparency = 0 })
+	Util.Tween(self.Frame, 0.2, { BackgroundColor3 = Theme.Get(self.BackgroundKey) })
+	if self.OnLockChanged then self:OnLockChanged(true) end
+end
+
+function Base:Unlock()
+	if not self.Locked then return end
+	self.Locked = false
+	local overlay = self.LockOverlay
+	self.LockOverlay, self.LockLabel = nil, nil
+	if overlay then
+		Util.Tween(overlay, 0.2, { BackgroundTransparency = 1 })
+		for _, d in ipairs(overlay:GetDescendants()) do
+			if d:IsA("TextLabel") then Util.Tween(d, 0.2, { TextTransparency = 1 }) end
+			if d:IsA("ImageLabel") then Util.Tween(d, 0.2, { ImageTransparency = 1 }) end
+		end
+		task.delay(0.22, function() overlay:Destroy() end)
+	end
+	if self.OnLockChanged then self:OnLockChanged(false) end
+end
+
+function Base:Destroy()
+	Util.Disconnect(self.Connections)
+	for _, c in ipairs(self.ThemeConns) do c.Disconnect() end
+	if self.Flag and self.Library and self.Library.Flags[self.Flag] == self then
+		self.Library.Flags[self.Flag] = nil
+	end
+	if self.Container and self.Container.UnregisterElement then self.Container:UnregisterElement(self) end
+	if self.OnDestroy then pcall(self.OnDestroy, self) end
+	self.Frame:Destroy()
+end
+
+-- Register a flag for the config system.
+function Base:_flag(opts)
+	if opts.Flag and self.Library then
+		self.Flag = opts.Flag
+		self.Save = opts.Save
+		self.Library.Flags[opts.Flag] = self
+	end
+end
+
+-- Element-style builder helpers
+function Base.Pill(parent, props)
+	local p = Util.New("Frame", {
+		BackgroundTransparency = 0,
+		Size = props.Size or UDim2.fromScale(1, 1),
+		Position = props.Position,
+		AnchorPoint = props.AnchorPoint,
+		ThemeTag = { BackgroundColor3 = props.Color or "Content" },
+		Parent = parent,
+	})
+	Util.Corner(props.Radius or 9, p)
+	if props.Stroke ~= false then Util.Stroke(p, "Stroke", 0.92) end
+	return p
+end
+
+return Base
+end
+
+__VMODULES["Elements/Button"] = function(require)
+-- VertoxUI / Elements / Button
+-- Variants: "Default", "Highlight" (accent outline), "Primary", "Success", "Danger", "Warning", "Lime"
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+local Base = require("Elements/Base")
+
+local Variants = {
+	Default = { Bg = "Element", Text = "Text", Sub = "SubText", Icon = "Icon" },
+	Highlight = { Bg = "Element", Text = "Text", Sub = "SubText", Icon = "Accent", Stroke = "Accent" },
+	Primary = { Bg = "Accent", Text = "AccentText", Sub = "AccentText", Icon = "AccentText", Hover = 0.08 },
+	Success = { Bg = "Success", Text = "Background", Sub = "Background", Icon = "Background", Hover = 0.08 },
+	Danger = { Bg = "Danger", Text = "Knob", Sub = "Knob", Icon = "Knob", Hover = 0.08 },
+	Warning = { Bg = "Warning", Text = "Background", Sub = "Background", Icon = "Background", Hover = 0.08 },
+	Lime = { Bg = "Highlight", Text = "Background", Sub = "Background", Icon = "Background", Hover = 0.08 },
+}
+
+return function(container, opts)
+	opts = opts or {}
+	local variant = Variants[opts.Variant or "Default"] or Variants.Default
+	local centered = opts.Center or (opts.Variant ~= nil and opts.Variant ~= "Default" and opts.Variant ~= "Highlight" and not opts.Desc)
+	local hasRightIcon = not centered and opts.RightIcon ~= false
+
+	local self = Base.new(container, {
+		Title = opts.Title or "Button",
+		Desc = opts.Desc,
+		Icon = (not centered) and opts.Icon or nil,
+		IconColorKey = variant.Icon,
+		RightWidth = hasRightIcon and 22 or 0,
+		RightHeight = 22,
+		Clickable = true,
+		BackgroundKey = variant.Bg,
+		TitleColor = variant.Text,
+		DescColor = variant.Sub,
+	}, "Button")
+	self.Callback = opts.Callback
+
+	if variant.Hover then self.NoHover = true end
+	if variant.Stroke then Util.Stroke(self.Frame, variant.Stroke, 0.55, 1) end
+
+	if centered then
+		self.Texts.Size = UDim2.new(1, 0, 0, 0)
+		self.TitleLabel.TextXAlignment = Enum.TextXAlignment.Center
+		self.DescLabel.TextXAlignment = Enum.TextXAlignment.Center
+		if opts.Icon then
+			-- icon + text centered as a row
+			self.TitleLabel.AutomaticSize = Enum.AutomaticSize.XY
+			self.TitleLabel.Size = UDim2.new(0, 0, 0, 0)
+			local row = Util.New("Frame", {
+				BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), Parent = self.Texts,
+			})
+			Util.List(row, 10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+			Icons.Create(opts.Icon, { Size = 18, Color = variant.Icon, Parent = row })
+			self.TitleLabel.Parent = row
+			self.TitleLabel.LayoutOrder = 2
+		end
+	elseif hasRightIcon then
+		self.RightIcon = Icons.Create(opts.RightIcon or "mouse-pointer-click", {
+			Size = 18, Color = variant.Sub, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Parent = self.Right,
+		})
+	end
+
+	if variant.Hover then
+		table.insert(self.Connections, self.Hit.MouseEnter:Connect(function()
+			if self.Locked then return end
+			Util.Tween(self.Frame, 0.15, { BackgroundColor3 = Util.Darken(Theme.Get(variant.Bg), variant.Hover) })
+		end))
+		table.insert(self.Connections, self.Hit.MouseLeave:Connect(function()
+			Util.Tween(self.Frame, 0.2, { BackgroundColor3 = Theme.Get(variant.Bg) })
+		end))
+	end
+
+	local scale = Util.New("UIScale", { Parent = self.Frame })
+	table.insert(self.Connections, self.Hit.MouseButton1Down:Connect(function()
+		if self.Locked then return end
+		Util.Tween(scale, 0.1, { Scale = 0.98 })
+	end))
+	table.insert(self.Connections, self.Hit.MouseButton1Up:Connect(function()
+		Util.Tween(scale, 0.15, { Scale = 1 })
+	end))
+	table.insert(self.Connections, self.Hit.MouseLeave:Connect(function()
+		Util.Tween(scale, 0.15, { Scale = 1 })
+	end))
+	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
+		if self.Locked then return end
+		Util.SafeCall(self.Callback)
+	end))
+
+	function self:Fire()
+		if not self.Locked then Util.SafeCall(self.Callback) end
+	end
+	function self:SetCallback(fn) self.Callback = fn end
+
+	return self
+end
+end
+
+__VMODULES["Elements/ColorPicker"] = function(require)
+-- VertoxUI / Elements / ColorPicker
+-- opts: Title, Desc, Icon, Default (Color3 or "#hex"), Flag, Callback(Color3)
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Base = require("Elements/Base")
+
+return function(container, opts)
+	opts = opts or {}
+	local self = Base.new(container, {
+		Title = opts.Title or "Color",
+		Desc = opts.Desc,
+		Icon = opts.Icon,
+		RightWidth = 40,
+		RightHeight = 26,
+		Clickable = true,
+	}, "Colorpicker")
+	self.Callback = opts.Callback
+	self.Opened = false
+
+	local start = Util.FromHex(opts.Default) or Color3.fromRGB(62, 214, 232)
+	local h, s, v = start:ToHSV()
+	self.Value = start
+
+	local swatch = Util.New("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(40, 26),
+		BackgroundColor3 = start, Parent = self.Right,
+	})
+	Util.Corner(8, swatch)
+	Util.Stroke(swatch, "Stroke", 0.85)
+
+	local body = self:AddBody(0)
+	body.ClipsDescendants = true
+	body.Visible = false
+	local panelH = 186
+
+	local sv = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 130),
+		BackgroundColor3 = Color3.fromHSV(h, 1, 1), Parent = body,
+	})
+	Util.Corner(10, sv)
+	local white = Util.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), Parent = sv })
+	Util.Corner(10, white)
+	Util.New("UIGradient", {
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) }),
+		Parent = white,
+	})
+	local black = Util.New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), ZIndex = 2, Parent = sv })
+	Util.Corner(10, black)
+	Util.New("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) }),
+		Parent = black,
+	})
+	local svKnob = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1, ZIndex = 3, Parent = sv,
+	})
+	Util.Round(svKnob)
+	Util.New("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2, Parent = svKnob })
+
+	local hue = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, Position = UDim2.fromOffset(0, 140), Size = UDim2.new(1, 0, 0, 12),
+		BackgroundColor3 = Color3.new(1, 1, 1), Parent = body,
+	})
+	Util.Round(hue)
+	local keys = {}
+	for i = 0, 6 do
+		table.insert(keys, ColorSequenceKeypoint.new(i / 6, Color3.fromHSV((i / 6) % 1, 1, 1)))
+	end
+	keys[#keys] = ColorSequenceKeypoint.new(1, Color3.fromHSV(0, 1, 1))
+	Util.New("UIGradient", { Color = ColorSequence.new(keys), Parent = hue })
+	local hueKnob = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(h, 0, 0.5, 0), Size = UDim2.fromOffset(16, 16),
+		BackgroundColor3 = Color3.new(1, 1, 1), Parent = hue,
+	})
+	Util.Round(hueKnob)
+
+	local bottom = Util.New("Frame", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 162), Size = UDim2.new(1, 0, 0, 24), Parent = body,
+	})
+	local hexPill = Base.Pill(bottom, { Color = "Content", Size = UDim2.new(0, 110, 1, 0) })
+	local hexBox = Util.New("TextBox", {
+		BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "", ClearTextOnFocus = false,
+		FontFace = Util.Font(Enum.FontWeight.SemiBold), TextSize = 13, ThemeTag = { TextColor3 = "Text" }, Parent = hexPill,
+	})
+	local rgbLabel = Util.Label({
+		Text = "", TextSize = 13, Color = "SubText", Position = UDim2.fromOffset(122, 0), Size = UDim2.new(1, -122, 1, 0), Parent = bottom,
+	})
+
+	local function render(fire)
+		local c = Color3.fromHSV(h, s, v)
+		self.Value = c
+		swatch.BackgroundColor3 = c
+		sv.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+		svKnob.Position = UDim2.new(s, 0, 1 - v, 0)
+		hueKnob.Position = UDim2.new(h, 0, 0.5, 0)
+		hexBox.Text = Util.ToHex(c)
+		rgbLabel.Text = string.format("RGB %d, %d, %d", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+		if fire then Util.SafeCall(self.Callback, c) end
+	end
+	render(false)
+
+	for _, c in ipairs(Util.MakeSlider(sv, function(ax, ay)
+		if self.Locked then return end
+		s, v = ax, 1 - ay
+		render(true)
+	end)) do table.insert(self.Connections, c) end
+	for _, c in ipairs(Util.MakeSlider(hue, function(ax)
+		if self.Locked then return end
+		h = math.clamp(ax, 0, 0.999)
+		render(true)
+	end)) do table.insert(self.Connections, c) end
+
+	table.insert(self.Connections, hexBox.FocusLost:Connect(function()
+		local c = Util.FromHex(hexBox.Text)
+		if c and not self.Locked then
+			h, s, v = c:ToHSV()
+			render(true)
+		else
+			render(false)
+		end
+	end))
+
+	function self:Open()
+		if self.Locked or self.Opened then return end
+		self.Opened = true
+		body.Visible = true
+		Util.Tween(body, 0.25, { Size = UDim2.new(1, 0, 0, panelH) })
+	end
+	function self:Close()
+		if not self.Opened then return end
+		self.Opened = false
+		Util.Tween(body, 0.2, { Size = UDim2.new(1, 0, 0, 0) })
+		task.delay(0.21, function() if not self.Opened then body.Visible = false end end)
+	end
+	function self:Set(color, silent)
+		local c = Util.FromHex(color)
+		if not c then return end
+		h, s, v = c:ToHSV()
+		render(not silent)
+	end
+	function self:Get() return self.Value end
+	function self:SetCallback(fn) self.Callback = fn end
+	function self:OnLockChanged(locked) if locked then self:Close() end end
+
+	self.Hit.Size = UDim2.new(1, 0, 0, 0)
+	local function syncHit() self.Hit.Size = UDim2.new(1, 0, 0, self.Header.AbsoluteSize.Y + 26) end
+	syncHit()
+	table.insert(self.Connections, self.Header:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncHit))
+	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
+		if self.Opened then self:Close() else self:Open() end
+	end))
+
+	self:_flag(opts)
+	return self
+end
+end
+
+__VMODULES["Elements/Container"] = function(require)
+-- VertoxUI / Elements / Container
+-- Mixin that gives tabs, sections and groups every element constructor.
+-- A container must provide: Holder (Frame), Window, Library.
+
+local Container = {}
+
+local Button = require("Elements/Button")
+local Toggle = require("Elements/Toggle")
+local Slider = require("Elements/Slider")
+local Dropdown = require("Elements/Dropdown")
+local Input = require("Elements/Input")
+local Keybind = require("Elements/Keybind")
+local ColorPicker = require("Elements/ColorPicker")
+local Paragraph = require("Elements/Paragraph")
+local Layout = require("Elements/Section")
+local Banner = require("Elements/Banner")
+local MusicPlayer = require("Elements/MusicPlayer")
+
+local Methods = {}
+
+local order = 0
+local function track(container, el)
+	container.Children = container.Children or {}
+	table.insert(container.Children, el)
+	order = order + 1
+	if el and el.Frame then el.Frame.LayoutOrder = order end
+	return el
+end
+
+function Methods:Button(opts) return track(self, Button(self, opts)) end
+function Methods:Toggle(opts) return track(self, Toggle(self, opts)) end
+function Methods:Checkbox(opts)
+	opts = opts or {}
+	opts.Type = "Checkbox"
+	return track(self, Toggle(self, opts))
+end
+function Methods:Slider(opts) return track(self, Slider(self, opts)) end
+function Methods:Dropdown(opts) return track(self, Dropdown(self, opts)) end
+function Methods:Input(opts) return track(self, Input(self, opts)) end
+function Methods:Keybind(opts) return track(self, Keybind(self, opts)) end
+function Methods:Colorpicker(opts) return track(self, ColorPicker(self, opts)) end
+Methods.ColorPicker = Methods.Colorpicker
+function Methods:Paragraph(opts) return track(self, Paragraph(self, opts)) end
+function Methods:Section(opts) return track(self, Layout.Section(self, opts)) end
+function Methods:Group(opts) return track(self, Layout.Group(self, opts)) end
+function Methods:Divider(opts) return track(self, Layout.Divider(self, opts)) end
+function Methods:Space(opts) return track(self, Layout.Space(self, opts)) end
+function Methods:Label(opts) return track(self, Layout.Label(self, opts)) end
+function Methods:Banner(opts) return track(self, Banner.Banner(self, opts)) end
+function Methods:StatGrid(opts) return track(self, Banner.StatGrid(self, opts)) end
+function Methods:MusicPlayer(opts) return track(self, MusicPlayer(self, opts)) end
+
+Container.Methods = Methods
+
+function Container.Extend(obj)
+	for name, fn in pairs(Methods) do
+		if obj[name] == nil then obj[name] = fn end
+	end
+	return obj
+end
+
+return Container
+end
+
+__VMODULES["Elements/Dropdown"] = function(require)
+-- VertoxUI / Elements / Dropdown
+-- opts: Title, Desc, Icon, Values, Default (value or table), Multi, AllowNone, Search, Flag, Callback
+-- Values may be strings or { Title = "...", Icon = "..." } tables.
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+local Base = require("Elements/Base")
+
+local function titleOf(v)
+	if type(v) == "table" then return tostring(v.Title or v.Name or v[1]) end
+	return tostring(v)
+end
+
+return function(container, opts)
+	opts = opts or {}
+	local multi = opts.Multi == true
+	local self = Base.new(container, {
+		Title = opts.Title or "Dropdown",
+		Desc = opts.Desc,
+		Icon = opts.Icon,
+		RightWidth = opts.Width or 170,
+		RightHeight = 30,
+		Clickable = true,
+	}, "Dropdown")
+	self.Multi = multi
+	self.Values = opts.Values or {}
+	self.Callback = opts.Callback
+	self.Opened = false
+
+	if multi then
+		self.Value = {}
+		if type(opts.Default) == "table" then
+			for _, v in ipairs(opts.Default) do table.insert(self.Value, titleOf(v)) end
+		elseif opts.Default ~= nil then
+			table.insert(self.Value, titleOf(opts.Default))
+		end
+	else
+		if type(opts.Default) == "number" and self.Values[opts.Default] then
+			self.Value = titleOf(self.Values[opts.Default])
+		elseif opts.Default ~= nil then
+			self.Value = titleOf(opts.Default)
+		end
+	end
+
+	-- right pill
+	local pill = Base.Pill(self.Right, { Color = "Content" })
+	local selLabel = Util.Label({
+		Text = "", TextSize = 13, Color = "Text",
+		Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -34, 1, 0),
+		TextTruncate = Enum.TextTruncate.AtEnd, Parent = pill,
+	})
+	local chevron = Icons.Create("chevron-down", {
+		Size = 14, Color = "SubText", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Parent = pill,
+	})
+
+	-- options panel (inline expansion)
+	local body = self:AddBody(0)
+	body.ClipsDescendants = true
+	body.Visible = false
+
+	local panel = Util.New("Frame", {
+		BackgroundTransparency = 0, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		ThemeTag = { BackgroundColor3 = "Content" }, Parent = body,
+	})
+	Util.Corner(10, panel)
+	Util.Stroke(panel, "Stroke", 0.93)
+	Util.Padding(panel, 6)
+	Util.List(panel, 6)
+
+	local searchBox
+	local showSearch = opts.Search == true or (opts.Search ~= false and #self.Values > 7)
+	if showSearch then
+		local sb = Base.Pill(panel, { Color = "Element", Size = UDim2.new(1, 0, 0, 30), Stroke = false })
+		Icons.Create("search", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = sb })
+		searchBox = Util.New("TextBox", {
+			BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -40, 1, 0),
+			Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, FontFace = Util.Font(),
+			TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
+			ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" }, Parent = sb,
+		})
+	end
+
+	local list = Util.New("ScrollingFrame", {
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3, BorderSizePixel = 0,
+		ScrollingDirection = Enum.ScrollingDirection.Y, LayoutOrder = 2,
+		ThemeTag = { ScrollBarImageColor3 = "SubText" }, Parent = panel,
+	})
+	local listLayout = Util.List(list, 3)
+
+	local optionRows = {}
+
+	local function isSelected(name)
+		if multi then
+			for _, v in ipairs(self.Value) do if v == name then return true end end
+			return false
+		end
+		return self.Value == name
+	end
+
+	local function displayText()
+		if multi then
+			if #self.Value == 0 then return "None" end
+			return table.concat(self.Value, ", ")
+		end
+		return self.Value ~= nil and tostring(self.Value) or "Select..."
+	end
+
+	local function renderRows()
+		for name, row in pairs(optionRows) do
+			local on = isSelected(name)
+			Util.Tween(row.Frame, 0.15, { BackgroundTransparency = on and 0 or 1 })
+			row.Label.TextColor3 = on and Theme.Get("Text") or Theme.Get("SubText")
+			row.Check.Visible = on
+		end
+		selLabel.Text = displayText()
+		selLabel.TextColor3 = (multi and #self.Value == 0 or (not multi and self.Value == nil)) and Theme.Get("Placeholder") or Theme.Get("Text")
+	end
+
+	local function panelHeight()
+		local rows = 0
+		for _, row in pairs(optionRows) do if row.Frame.Visible then rows = rows + 1 end end
+		local listH = math.min(rows, 6) * 33
+		list.Size = UDim2.new(1, 0, 0, listH)
+		return listH + 12 + (showSearch and 36 or 0)
+	end
+
+	local function fire()
+		if multi then
+			local copy = {}
+			for i, v in ipairs(self.Value) do copy[i] = v end
+			Util.SafeCall(self.Callback, copy)
+		else
+			Util.SafeCall(self.Callback, self.Value)
+		end
+	end
+
+	local function choose(name)
+		if self.Locked then return end
+		if multi then
+			local idx
+			for i, v in ipairs(self.Value) do if v == name then idx = i end end
+			if idx then table.remove(self.Value, idx) else table.insert(self.Value, name) end
+		else
+			if self.Value == name and opts.AllowNone then
+				self.Value = nil
+			else
+				self.Value = name
+			end
+		end
+		renderRows()
+		fire()
+		if not multi then self:Close() end
+	end
+
+	local function build()
+		for _, row in pairs(optionRows) do row.Frame:Destroy() end
+		optionRows = {}
+		for i, v in ipairs(self.Values) do
+			local name = titleOf(v)
+			local frame = Util.New("TextButton", {
+				Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.new(1, -4, 0, 30),
+				LayoutOrder = i, ThemeTag = { BackgroundColor3 = "Element" }, Parent = list,
+			})
+			Util.Corner(8, frame)
+			local x = 10
+			if type(v) == "table" and v.Icon then
+				Icons.Create(v.Icon, { Size = 15, Color = "Icon", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = frame })
+				x = 32
+			end
+			local label = Util.Label({
+				Text = name, TextSize = 14, Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 30), 1, 0),
+				TextTruncate = Enum.TextTruncate.AtEnd, Parent = frame,
+			})
+			local check = Icons.Create("check", { Size = 14, Color = "Accent", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Parent = frame })
+			frame.MouseButton1Click:Connect(function() choose(name) end)
+			frame.MouseEnter:Connect(function()
+				if not isSelected(name) then Util.Tween(frame, 0.12, { BackgroundTransparency = 0.5 }) end
+			end)
+			frame.MouseLeave:Connect(function()
+				Util.Tween(frame, 0.15, { BackgroundTransparency = isSelected(name) and 0 or 1 })
+			end)
+			optionRows[name] = { Frame = frame, Label = label, Check = check }
+		end
+		renderRows()
+	end
+	build()
+
+	if searchBox then
+		table.insert(self.Connections, searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+			local q = searchBox.Text:lower()
+			for name, row in pairs(optionRows) do
+				row.Frame.Visible = q == "" or name:lower():find(q, 1, true) ~= nil
+			end
+			if self.Opened then body.Size = UDim2.new(1, 0, 0, panelHeight()) end
+		end))
+	end
+
+	function self:Open()
+		if self.Locked or self.Opened then return end
+		self.Opened = true
+		body.Visible = true
+		Util.Tween(body, 0.25, { Size = UDim2.new(1, 0, 0, panelHeight()) })
+		Util.Tween(chevron, 0.25, { Rotation = 180 })
+	end
+	function self:Close()
+		if not self.Opened then return end
+		self.Opened = false
+		Util.Tween(chevron, 0.25, { Rotation = 0 })
+		local tw = Util.Tween(body, 0.2, { Size = UDim2.new(1, 0, 0, 0) })
+		task.delay(0.21, function() if not self.Opened then body.Visible = false end end)
+	end
+	function self:Set(value, silent)
+		if multi then
+			self.Value = {}
+			if type(value) == "table" then
+				for _, v in ipairs(value) do table.insert(self.Value, titleOf(v)) end
+			elseif value ~= nil then
+				table.insert(self.Value, titleOf(value))
+			end
+		else
+			self.Value = value ~= nil and titleOf(value) or nil
+		end
+		renderRows()
+		if not silent then fire() end
+	end
+	self.Select = self.Set
+	function self:Get()
+		if multi then
+			local copy = {}
+			for i, v in ipairs(self.Value) do copy[i] = v end
+			return copy
+		end
+		return self.Value
+	end
+	function self:Refresh(values, keepSelection)
+		self.Values = values or {}
+		if not keepSelection then
+			if multi then self.Value = {} else self.Value = nil end
+		end
+		build()
+		if self.Opened then body.Size = UDim2.new(1, 0, 0, panelHeight()) end
+	end
+	function self:SetCallback(fn) self.Callback = fn end
+	function self:OnLockChanged(locked) if locked then self:Close() end end
+
+	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
+		if self.Opened then self:Close() else self:Open() end
+	end))
+	self:OnTheme(function() renderRows() end)
+
+	-- keep the hit area to the header so clicks on options aren't captured
+	self.Hit.Size = UDim2.new(1, 0, 0, 0)
+	local function syncHit()
+		self.Hit.Size = UDim2.new(1, 0, 0, self.Header.AbsoluteSize.Y + 26)
+	end
+	syncHit()
+	table.insert(self.Connections, self.Header:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncHit))
+
+	self:_flag(opts)
+	return self
+end
+end
+
+__VMODULES["Elements/Input"] = function(require)
+-- VertoxUI / Elements / Input
+-- opts: Title, Desc, Icon, Placeholder, Default, Numeric, MultiLine, Live, ClearOnFocus, MaxLength, Flag, Callback
+
+local Util = require("Core/Util")
+local Icons = require("Core/Icons")
+local Base = require("Elements/Base")
+
+return function(container, opts)
+	opts = opts or {}
+	local multiLine = opts.MultiLine == true or opts.Type == "Textarea"
+	local self = Base.new(container, {
+		Title = opts.Title or "Input",
+		Desc = opts.Desc,
+		Icon = opts.Icon,
+		RightWidth = multiLine and 0 or (opts.Width or 170),
+		RightHeight = 30,
+	}, "Input")
+	self.Value = tostring(opts.Default or opts.Value or "")
+	self.Callback = opts.Callback
+
+	local holder
+	if multiLine then
+		holder = Base.Pill(self:AddBody(), { Color = "Content", Size = UDim2.new(1, 0, 0, 0) })
+		holder.AutomaticSize = Enum.AutomaticSize.Y
+		Util.New("UISizeConstraint", { MinSize = Vector2.new(0, 70), Parent = holder })
+	else
+		holder = Base.Pill(self.Right, { Color = "Content" })
+	end
+	local stroke = holder:FindFirstChildOfClass("UIStroke")
+
+	local leftPad = 10
+	if opts.InputIcon then
+		Icons.Create(opts.InputIcon, { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = holder })
+		leftPad = 30
+	end
+
+	local box = Util.New("TextBox", {
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(leftPad, multiLine and 8 or 0),
+		Size = multiLine and UDim2.new(1, -leftPad - 10, 0, 0) or UDim2.new(1, -leftPad - 10, 1, 0),
+		AutomaticSize = multiLine and Enum.AutomaticSize.Y or Enum.AutomaticSize.None,
+		Text = self.Value,
+		PlaceholderText = opts.Placeholder or "Type here...",
+		ClearTextOnFocus = opts.ClearOnFocus == true,
+		MultiLine = multiLine,
+		TextWrapped = multiLine,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = multiLine and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center,
+		ClipsDescendants = true,
+		FontFace = Util.Font(),
+		TextSize = 13,
+		ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" },
+		Parent = holder,
+	})
+	if multiLine then Util.Padding(holder, 0, 0, 8, 0) end
+	self.TextBox = box
+
+	local function sanitize(text)
+		if opts.Numeric then text = text:gsub("[^%d%.%-]", "") end
+		if opts.MaxLength and #text > opts.MaxLength then text = text:sub(1, opts.MaxLength) end
+		return text
+	end
+
+	table.insert(self.Connections, box:GetPropertyChangedSignal("Text"):Connect(function()
+		local clean = sanitize(box.Text)
+		if clean ~= box.Text then box.Text = clean return end
+		if opts.Live and not self.Locked then
+			self.Value = clean
+			Util.SafeCall(self.Callback, clean)
+		end
+	end))
+	table.insert(self.Connections, box.Focused:Connect(function()
+		if stroke then
+			Util.Tween(stroke, 0.15, { Transparency = 0.4 })
+			stroke.Color = require("Core/Theme").Get("Accent")
+		end
+	end))
+	table.insert(self.Connections, box.FocusLost:Connect(function(enter)
+		if stroke then
+			Util.Tween(stroke, 0.2, { Transparency = 0.92 })
+			stroke.Color = require("Core/Theme").Get("Stroke")
+		end
+		if self.Locked then box.Text = self.Value return end
+		if not opts.Live then
+			self.Value = box.Text
+			Util.SafeCall(self.Callback, self.Value, enter)
+		end
+	end))
+
+	function self:Set(value, silent)
+		self.Value = sanitize(tostring(value or ""))
+		box.Text = self.Value
+		if not silent and not opts.Live then Util.SafeCall(self.Callback, self.Value) end
+	end
+	function self:Get() return self.Value end
+	function self:SetPlaceholder(t) box.PlaceholderText = tostring(t) end
+	function self:SetCallback(fn) self.Callback = fn end
+	function self:OnLockChanged(locked)
+		box.TextEditable = not locked
+		if locked then box:ReleaseFocus() end
+	end
+
+	self:_flag(opts)
+	return self
+end
+end
+
+__VMODULES["Elements/Keybind"] = function(require)
+-- VertoxUI / Elements / Keybind
+-- opts: Title, Desc, Icon, Default ("Q" | Enum.KeyCode.Q), Flag, Callback(keyName) on press,
+--       ChangedCallback(keyName) on rebind, Mode ("Press" | "Toggle" | "Hold")
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Base = require("Elements/Base")
+
+local UIS = game:GetService("UserInputService")
+
+local MouseNames = {
+	[Enum.UserInputType.MouseButton1] = "MB1",
+	[Enum.UserInputType.MouseButton2] = "MB2",
+	[Enum.UserInputType.MouseButton3] = "MB3",
+}
+
+local function keyName(k)
+	if typeof(k) == "EnumItem" then return k.Name end
+	if type(k) == "string" and k ~= "" then return k end
+	return nil
+end
+
+return function(container, opts)
+	opts = opts or {}
+	local self = Base.new(container, {
+		Title = opts.Title or "Keybind",
+		Desc = opts.Desc,
+		Icon = opts.Icon,
+		RightWidth = 90,
+		RightHeight = 28,
+		Clickable = true,
+	}, "Keybind")
+	self.Value = keyName(opts.Default or opts.Value)
+	self.Callback = opts.Callback
+	self.ChangedCallback = opts.ChangedCallback
+	self.Mode = opts.Mode or "Press"
+	self.Listening = false
+	self.Active = false
+
+	local pill = Base.Pill(self.Right, {
+		Color = "Content", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.new(0, 0, 1, 0),
+	})
+	pill.AutomaticSize = Enum.AutomaticSize.X
+	local label = Util.Label({
+		Text = "", TextSize = 13, Weight = Enum.FontWeight.SemiBold, AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.new(0, 20, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, Parent = pill,
+	})
+	Util.Padding(pill, 0, 12, 0, 12)
+
+	local function render()
+		if self.Listening then
+			label.Text = "..."
+			label.TextColor3 = Theme.Get("Accent")
+		else
+			label.Text = self.Value or "None"
+			label.TextColor3 = self.Value and Theme.Get("Text") or Theme.Get("Placeholder")
+		end
+	end
+	render()
+	self:OnTheme(render)
+
+	function self:Set(value, silent)
+		self.Value = keyName(value)
+		render()
+		if not silent then Util.SafeCall(self.ChangedCallback, self.Value) end
+	end
+	function self:Get() return self.Value end
+	function self:SetCallback(fn) self.Callback = fn end
+
+	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
+		if self.Locked or self.Listening then return end
+		self.Listening = true
+		render()
+	end))
+
+	local function matches(input)
+		if not self.Value then return false end
+		if input.UserInputType == Enum.UserInputType.Keyboard then return input.KeyCode.Name == self.Value end
+		return MouseNames[input.UserInputType] == self.Value
+	end
+
+	table.insert(self.Connections, UIS.InputBegan:Connect(function(input, processed)
+		if self.Listening then
+			local name
+			if input.UserInputType == Enum.UserInputType.Keyboard then
+				if input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.Backspace then
+					name = nil
+				else
+					name = input.KeyCode.Name
+				end
+			elseif MouseNames[input.UserInputType] and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+				name = MouseNames[input.UserInputType]
+			else
+				return
+			end
+			self.Listening = false
+			self:Set(name)
+			return
+		end
+		if processed or self.Locked then return end
+		if matches(input) then
+			if self.Mode == "Toggle" then
+				self.Active = not self.Active
+				Util.SafeCall(self.Callback, self.Active)
+			elseif self.Mode == "Hold" then
+				self.Active = true
+				Util.SafeCall(self.Callback, true)
+			else
+				Util.SafeCall(self.Callback, self.Value)
+			end
+		end
+	end))
+	table.insert(self.Connections, UIS.InputEnded:Connect(function(input)
+		if self.Mode == "Hold" and self.Active and matches(input) then
+			self.Active = false
+			Util.SafeCall(self.Callback, false)
+		end
+	end))
+
+	self:_flag(opts)
+	return self
+end
+end
+
+__VMODULES["Elements/MusicPlayer"] = function(require)
+-- VertoxUI / Elements / MusicPlayer
+-- A media card driving a local Sound in SoundService.
+-- opts: Title, Tracks = { { Name, Id, Artist } }, Volume (0-100), Loop, AutoNext, AllowCustom, Flag, OnTrackChanged
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+local Base = require("Elements/Base")
+
+local RunService = game:GetService("RunService")
+
+local function normalizeId(id)
+	if type(id) == "number" then return "rbxassetid://" .. tostring(id) end
+	if type(id) ~= "string" then return nil end
+	id = id:gsub("%s", "")
+	if id:match("^%d+$") then return "rbxassetid://" .. id end
+	if id:match("^rbxassetid://%d+$") or id:match("^rbxasset://") then return id end
+	local digits = id:match("(%d+)")
+	if digits and #digits >= 5 then return "rbxassetid://" .. digits end
+	return nil
+end
+
+local function iconButton(parent, icon, size, colorKey, bgKey)
+	local btn = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = bgKey and 0 or 1, ThemeTag = bgKey and { BackgroundColor3 = bgKey } or nil, Parent = parent,
+	})
+	Util.Round(btn)
+	local ic = Icons.Create(icon, {
+		Size = math.floor(size * 0.46), Color = colorKey, AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5), Parent = btn,
+	})
+	local scale = Util.New("UIScale", { Parent = btn })
+	btn.MouseButton1Down:Connect(function() Util.Tween(scale, 0.1, { Scale = 0.9 }) end)
+	btn.MouseButton1Up:Connect(function() Util.Tween(scale, 0.18, { Scale = 1 }, Enum.EasingStyle.Back) end)
+	btn.MouseLeave:Connect(function() Util.Tween(scale, 0.18, { Scale = 1 }) end)
+	return btn, ic
+end
+
+local function swapIcon(btn, old, icon, size, colorKey)
+	if old then old:Destroy() end
+	return Icons.Create(icon, {
+		Size = math.floor(size * 0.46), Color = colorKey, AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5), Parent = btn,
+	})
+end
+
+return function(container, opts)
+	opts = opts or {}
+	local self = Base.new(container, {
+		Title = opts.Title or "Music Player",
+		Desc = opts.Desc,
+		PaddingY = 14,
+	}, "MusicPlayer")
+	self.Header.Visible = false
+	self.Tracks = {}
+	for _, t in ipairs(opts.Tracks or {}) do
+		local id = normalizeId(t.Id or t.SoundId)
+		if id then table.insert(self.Tracks, { Name = t.Name or t.Title or "Track", Artist = t.Artist or "Unknown", Id = id }) end
+	end
+	self.Index = 0
+	self.Volume = math.clamp(tonumber(opts.Volume) or 50, 0, 100)
+	self.Loop = opts.Loop == true
+	self.AutoNext = opts.AutoNext ~= false
+	self.Playing = false
+
+	-- Sound -----------------------------------------------------------------
+	local sound = Instance.new("Sound")
+	sound.Name = "VertoxAudio_" .. Util.RandomName()
+	sound.Volume = self.Volume / 100 * 2
+	sound.Looped = self.Loop
+	local okParent = pcall(function() sound.Parent = game:GetService("SoundService") end)
+	if not okParent then pcall(function() sound.Parent = workspace end) end
+	self.Sound = sound
+
+	-- Layout ----------------------------------------------------------------
+	local top = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 64), LayoutOrder = 1, Parent = self.Inner })
+	local cover = Util.New("Frame", { Size = UDim2.fromOffset(64, 64), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = top })
+	Util.Corner(14, cover)
+	Util.New("UIGradient", {
+		Rotation = 45,
+		Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(80, 80, 95)),
+		Parent = cover,
+	})
+	local coverIcon = Icons.Create(opts.Icon or "music", {
+		Size = 28, Color = "AccentText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = cover,
+	})
+	local coverScale = Util.New("UIScale", { Parent = coverIcon })
+
+	local info = Util.New("Frame", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(78, 0), Size = UDim2.new(1, -170, 1, 0), Parent = top,
+	})
+	Util.List(info, 2, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	Util.Label({
+		Text = string.upper(tostring(opts.Title or "Now Playing")), TextSize = 11, Weight = Enum.FontWeight.Bold,
+		Color = "Accent", Size = UDim2.new(1, 0, 0, 14), Parent = info,
+	})
+	local trackLabel = Util.Label({
+		Text = "No track loaded", TextSize = 17, Weight = Enum.FontWeight.Bold, Size = UDim2.new(1, 0, 0, 22),
+		TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = 2, Parent = info,
+	})
+	local artistLabel = Util.Label({
+		Text = "Pick a track or paste an audio ID", TextSize = 13, Color = "SubText", Size = UDim2.new(1, 0, 0, 16),
+		TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = 3, Parent = info,
+	})
+
+	local topRight = Util.New("Frame", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(84, 36), Parent = top,
+	})
+	Util.List(topRight, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center)
+	local loopBtn, loopIcon = iconButton(topRight, "repeat", 36, "SubText", "Content")
+	local listBtn = iconButton(topRight, "list-music", 36, "SubText", "Content")
+
+	-- Progress
+	local progressRow = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 18), LayoutOrder = 2, Parent = self.Inner })
+	local curLabel = Util.Label({ Text = "0:00", TextSize = 12, Color = "SubText", Size = UDim2.fromOffset(40, 18), Parent = progressRow })
+	local lenLabel = Util.Label({
+		Text = "0:00", TextSize = 12, Color = "SubText", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0),
+		Size = UDim2.fromOffset(40, 18), TextXAlignment = Enum.TextXAlignment.Right, Parent = progressRow,
+	})
+	local seekHit = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Position = UDim2.fromOffset(46, 0),
+		Size = UDim2.new(1, -92, 1, 0), Parent = progressRow,
+	})
+	local seekTrack = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.new(1, 0, 0, 5),
+		ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = seekHit,
+	})
+	Util.Round(seekTrack)
+	local seekFill = Util.New("Frame", { Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = seekTrack })
+	Util.Round(seekFill)
+	local seekKnob = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(12, 12),
+		ThemeTag = { BackgroundColor3 = "Knob" }, Parent = seekTrack,
+	})
+	Util.Round(seekKnob)
+
+	-- Controls
+	local controls = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 46), LayoutOrder = 3, Parent = self.Inner })
+	local center = Util.New("Frame", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(150, 46), Parent = controls,
+	})
+	Util.List(center, 12, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+	local prevBtn = iconButton(center, "skip-back", 36, "Text", "Content")
+	local playBtn, playIcon = iconButton(center, "play", 46, "AccentText", "Accent")
+	playBtn.LayoutOrder = 2
+	local nextBtn = iconButton(center, "skip-forward", 36, "Text", "Content")
+	nextBtn.LayoutOrder = 3
+
+	-- Volume (right side of controls)
+	local volWrap = Util.New("Frame", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(130, 30), Parent = controls,
+	})
+	local volIcon = Icons.Create("volume-2", { Size = 16, Color = "SubText", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Parent = volWrap })
+	local volHit = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Position = UDim2.fromOffset(24, 0),
+		Size = UDim2.new(1, -60, 1, 0), Parent = volWrap,
+	})
+	local volTrack = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.new(1, 0, 0, 5),
+		ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = volHit,
+	})
+	Util.Round(volTrack)
+	local volFill = Util.New("Frame", { Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = volTrack })
+	Util.Round(volFill)
+	local volLabel = Util.Label({
+		Text = "50", TextSize = 12, Color = "SubText", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(30, 16), TextXAlignment = Enum.TextXAlignment.Right, Parent = volWrap,
+	})
+
+	-- Custom ID row
+	local idRow = Util.New("Frame", {
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 4,
+		Visible = opts.AllowCustom ~= false, Parent = self.Inner,
+	})
+	local idPill = Base.Pill(idRow, { Color = "Content", Size = UDim2.new(1, -96, 1, 0) })
+	Icons.Create("music-2", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = idPill })
+	local idBox = Util.New("TextBox", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -42, 1, 0), Text = "",
+		PlaceholderText = "rbxassetid://... or numeric ID", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left, ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" }, Parent = idPill,
+	})
+	local loadBtn = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0),
+		Size = UDim2.new(0, 88, 1, 0), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = idRow,
+	})
+	Util.Corner(9, loadBtn)
+	local loadInner = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = loadBtn })
+	Util.List(loadInner, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+	Icons.Create("play", { Size = 13, Color = "AccentText", Parent = loadInner })
+	Util.Label({
+		Text = "Load", TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "AccentText",
+		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = loadInner,
+	})
+
+	-- Track list
+	local listFrame = Util.New("Frame", {
+		BackgroundTransparency = 0, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 5, Visible = opts.ShowList == true, ThemeTag = { BackgroundColor3 = "Content" }, Parent = self.Inner,
+	})
+	Util.Corner(12, listFrame)
+	Util.Padding(listFrame, 6)
+	Util.List(listFrame, 3)
+	local rows = {}
+
+	-- Rendering -------------------------------------------------------------
+	local function renderPlay()
+		playIcon = swapIcon(playBtn, playIcon, self.Playing and "pause" or "play", 46, "AccentText")
+		Util.Tween(coverScale, 0.3, { Scale = self.Playing and 1.12 or 1 }, Enum.EasingStyle.Back)
+	end
+	local function renderLoop()
+		loopIcon = swapIcon(loopBtn, loopIcon, "repeat", 36, self.Loop and "AccentText" or "SubText")
+		Util.Tween(loopBtn, 0.2, { BackgroundColor3 = self.Loop and Theme.Get("Accent") or Theme.Get("Content") })
+	end
+	local function renderVolume()
+		local a = self.Volume / 100
+		volFill.Size = UDim2.fromScale(a, 1)
+		volLabel.Text = tostring(math.floor(self.Volume + 0.5))
+		sound.Volume = a * 2
+		local name = self.Volume <= 0 and "volume-x" or (self.Volume < 50 and "volume-1" or "volume-2")
+		if name ~= self._volIconName then
+			self._volIconName = name
+			local old = volIcon
+			volIcon = Icons.Create(name, {
+				Size = 16, Color = "SubText", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Parent = volWrap,
+			})
+			old:Destroy()
+		end
+	end
+	local function renderRows()
+		for i, row in ipairs(rows) do
+			local active = i == self.Index
+			row.Frame.BackgroundTransparency = active and 0 or 1
+			row.Name.TextColor3 = active and Theme.Get("Accent") or Theme.Get("Text")
+			row.Num.Text = active and (self.Playing and "♪" or "❚❚") or tostring(i)
+		end
+	end
+	local function renderTrack()
+		local t = self.Tracks[self.Index]
+		if t then
+			trackLabel.Text = t.Name
+			artistLabel.Text = t.Artist .. "  ·  " .. t.Id:gsub("rbxassetid://", "#")
+		end
+		renderRows()
+	end
+
+	local function buildRows()
+		for _, r in ipairs(rows) do r.Frame:Destroy() end
+		rows = {}
+		for i, t in ipairs(self.Tracks) do
+			local row = Util.New("TextButton", {
+				Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34),
+				LayoutOrder = i, ThemeTag = { BackgroundColor3 = "Element" }, Parent = listFrame,
+			})
+			Util.Corner(8, row)
+			local num = Util.Label({
+				Text = tostring(i), TextSize = 13, Color = "SubText", Size = UDim2.fromOffset(30, 34),
+				TextXAlignment = Enum.TextXAlignment.Center, Parent = row,
+			})
+			local name = Util.Label({
+				Text = t.Name, TextSize = 14, Weight = Enum.FontWeight.SemiBold, Position = UDim2.fromOffset(34, 0),
+				Size = UDim2.new(0.6, -34, 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
+			})
+			Util.Label({
+				Text = t.Artist, TextSize = 12, Color = "SubText", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 0),
+				Size = UDim2.new(0.4, -10, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
+			})
+			row.MouseButton1Click:Connect(function()
+				if not self.Locked then self:PlayIndex(i) end
+			end)
+			rows[i] = { Frame = row, Name = name, Num = num }
+		end
+		renderRows()
+	end
+
+	-- API -------------------------------------------------------------------
+	function self:LoadId(id, name, artist, autoplay)
+		local clean = normalizeId(id)
+		if not clean then
+			if self.Library and self.Library.Notify then
+				self.Library:Notify({ Title = "Invalid audio ID", Content = tostring(id), Type = "Error", Duration = 3 })
+			end
+			return false
+		end
+		local found
+		for i, t in ipairs(self.Tracks) do if t.Id == clean then found = i end end
+		if not found then
+			table.insert(self.Tracks, { Name = name or ("Audio " .. clean:match("%d+")), Artist = artist or "Custom", Id = clean })
+			found = #self.Tracks
+			buildRows()
+		end
+		if autoplay ~= false then self:PlayIndex(found) end
+		return true
+	end
+
+	function self:PlayIndex(i)
+		local t = self.Tracks[i]
+		if not t then return end
+		self.Index = i
+		sound:Stop()
+		sound.SoundId = t.Id
+		sound.TimePosition = 0
+		sound:Play()
+		self.Playing = true
+		renderTrack()
+		renderPlay()
+		if opts.OnTrackChanged then Util.SafeCall(opts.OnTrackChanged, t, i) end
+	end
+
+	function self:Play()
+		if self.Index == 0 then
+			if #self.Tracks > 0 then self:PlayIndex(1) end
+			return
+		end
+		if sound.TimePosition > 0 and not sound.IsPlaying then sound:Resume() else sound:Play() end
+		self.Playing = true
+		renderPlay()
+		renderRows()
+	end
+	function self:Pause()
+		sound:Pause()
+		self.Playing = false
+		renderPlay()
+		renderRows()
+	end
+	function self:Stop()
+		sound:Stop()
+		self.Playing = false
+		renderPlay()
+		renderRows()
+	end
+	function self:TogglePlay()
+		if self.Playing then self:Pause() else self:Play() end
+	end
+	function self:Next()
+		if #self.Tracks == 0 then return end
+		self:PlayIndex(self.Index % #self.Tracks + 1)
+	end
+	function self:Prev()
+		if #self.Tracks == 0 then return end
+		if sound.TimePosition > 3 then sound.TimePosition = 0 return end
+		self:PlayIndex((self.Index - 2) % #self.Tracks + 1)
+	end
+	function self:SetVolume(v)
+		self.Volume = math.clamp(tonumber(v) or self.Volume, 0, 100)
+		renderVolume()
+	end
+	function self:SetLoop(b)
+		self.Loop = b and true or false
+		sound.Looped = self.Loop
+		renderLoop()
+	end
+	function self:Seek(seconds)
+		if sound.TimeLength > 0 then sound.TimePosition = math.clamp(seconds, 0, sound.TimeLength) end
+	end
+	function self:SetTracks(list)
+		self.Tracks = {}
+		for _, t in ipairs(list or {}) do
+			local id = normalizeId(t.Id or t.SoundId)
+			if id then table.insert(self.Tracks, { Name = t.Name or "Track", Artist = t.Artist or "Unknown", Id = id }) end
+		end
+		self.Index = 0
+		buildRows()
+	end
+	function self:AddTrack(t) return self:LoadId(t.Id, t.Name, t.Artist, false) end
+	-- config: persist volume + loop
+	function self:Get() return { Volume = self.Volume, Loop = self.Loop } end
+	function self:Set(v)
+		if type(v) ~= "table" then return end
+		if v.Volume then self:SetVolume(v.Volume) end
+		if v.Loop ~= nil then self:SetLoop(v.Loop) end
+	end
+	self.OnDestroy = function()
+		pcall(function() sound:Stop() sound:Destroy() end)
+	end
+
+	-- Wiring ----------------------------------------------------------------
+	local function guard(fn) return function() if not self.Locked then fn() end end end
+	table.insert(self.Connections, playBtn.MouseButton1Click:Connect(guard(function() self:TogglePlay() end)))
+	table.insert(self.Connections, nextBtn.MouseButton1Click:Connect(guard(function() self:Next() end)))
+	table.insert(self.Connections, prevBtn.MouseButton1Click:Connect(guard(function() self:Prev() end)))
+	table.insert(self.Connections, loopBtn.MouseButton1Click:Connect(guard(function() self:SetLoop(not self.Loop) end)))
+	table.insert(self.Connections, listBtn.MouseButton1Click:Connect(function()
+		listFrame.Visible = not listFrame.Visible
+	end))
+	table.insert(self.Connections, loadBtn.MouseButton1Click:Connect(guard(function()
+		if idBox.Text ~= "" then
+			if self:LoadId(idBox.Text) then idBox.Text = "" end
+		end
+	end)))
+	table.insert(self.Connections, idBox.FocusLost:Connect(function(enter)
+		if enter and idBox.Text ~= "" and not self.Locked then
+			if self:LoadId(idBox.Text) then idBox.Text = "" end
+		end
+	end))
+	for _, c in ipairs(Util.MakeSlider(volHit, function(a)
+		if not self.Locked then self:SetVolume(a * 100) end
+	end)) do table.insert(self.Connections, c) end
+	for _, c in ipairs(Util.MakeSlider(seekHit, function(a)
+		if not self.Locked and sound.TimeLength > 0 then self:Seek(a * sound.TimeLength) end
+	end)) do table.insert(self.Connections, c) end
+
+	table.insert(self.Connections, sound.Ended:Connect(function()
+		if self.Loop then return end
+		if self.AutoNext and #self.Tracks > 1 then
+			self:Next()
+		else
+			self.Playing = false
+			renderPlay()
+			renderRows()
+		end
+	end))
+
+	local acc = 0
+	table.insert(self.Connections, RunService.Heartbeat:Connect(function(dt)
+		acc = acc + dt
+		if acc < 0.2 then return end
+		acc = 0
+		local len = sound.TimeLength
+		local pos = sound.TimePosition
+		local a = len > 0 and math.clamp(pos / len, 0, 1) or 0
+		seekFill.Size = UDim2.fromScale(a, 1)
+		seekKnob.Position = UDim2.new(a, 0, 0.5, 0)
+		curLabel.Text = Util.FormatTime(pos)
+		lenLabel.Text = Util.FormatTime(len)
+	end))
+
+	self:OnTheme(function()
+		renderLoop()
+		renderRows()
+	end)
+
+	buildRows()
+	renderVolume()
+	renderLoop()
+	renderPlay()
+	if opts.Default and self.Tracks[opts.Default] then
+		self.Index = opts.Default
+		sound.SoundId = self.Tracks[opts.Default].Id
+		renderTrack()
+	end
+
+	self:_flag(opts)
+	return self
+end
+end
+
+__VMODULES["Elements/Paragraph"] = function(require)
+-- VertoxUI / Elements / Paragraph
+-- opts: Title, Desc, Icon, Image, ImageSize, Color ("Accent" | "Success" | "Danger" | ... theme key), Buttons = { {Title, Icon, Callback} }
+
+local Util = require("Core/Util")
+local Icons = require("Core/Icons")
+local Base = require("Elements/Base")
+
+return function(container, opts)
+	opts = opts or {}
+	local tinted = opts.Color ~= nil
+	local self = Base.new(container, {
+		Title = opts.Title or "Paragraph",
+		Desc = opts.Desc or opts.Content,
+		Icon = opts.Icon,
+		IconSize = 20,
+		IconColorKey = tinted and opts.Color or "Icon",
+	}, "Paragraph")
+
+	if tinted then
+		self.Frame.BackgroundTransparency = 0.85
+		require("Core/Theme").Bind(self.Frame, { BackgroundColor3 = opts.Color })
+		self.BackgroundKey = opts.Color
+		Util.Stroke(self.Frame, opts.Color, 0.6)
+	end
+
+	if opts.Image then
+		local size = opts.ImageSize or 44
+		local img = Util.New("ImageLabel", {
+			BackgroundTransparency = 1, Image = (Icons.Get(opts.Image) or {}).Image or "",
+			Size = UDim2.fromOffset(size, size), LayoutOrder = -1, ScaleType = Enum.ScaleType.Crop, Parent = self.Header,
+		})
+		Util.Corner(10, img)
+		self.Texts.Size = UDim2.new(1, -(size + 10 + (opts.Icon and 28 or 0)), 0, 0)
+	end
+
+	if type(opts.Buttons) == "table" and #opts.Buttons > 0 then
+		local row = self:AddBody()
+		Util.List(row, 8, Enum.FillDirection.Horizontal)
+		local n = #opts.Buttons
+		for i, b in ipairs(opts.Buttons) do
+			local btn = Util.New("TextButton", {
+				Text = "", AutoButtonColor = false, Size = UDim2.new(1 / n, -(8 * (n - 1)) / n, 0, 34),
+				LayoutOrder = i, ThemeTag = { BackgroundColor3 = b.Variant == "Primary" and "Accent" or "Content" }, Parent = row,
+			})
+			Util.Corner(10, btn)
+			local inner = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = btn })
+			Util.List(inner, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+			local textKey = b.Variant == "Primary" and "AccentText" or "Text"
+			if b.Icon then Icons.Create(b.Icon, { Size = 15, Color = textKey, Parent = inner }) end
+			Util.Label({
+				Text = tostring(b.Title or "Button"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = textKey,
+				AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = inner,
+			})
+			btn.MouseButton1Click:Connect(function()
+				if not self.Locked then Util.SafeCall(b.Callback) end
+			end)
+		end
+	end
+
+	function self:SetContent(text) self:SetDesc(text) end
+	return self
+end
+end
+
+__VMODULES["Elements/Section"] = function(require)
+-- VertoxUI / Elements / Section, Group, Divider, Space
+-- A Section is a collapsible container that accepts every element method.
+
+local Util = require("Core/Util")
+local Icons = require("Core/Icons")
+
+local Layout = {}
+
+function Layout.Section(container, opts)
+	opts = opts or {}
+	local Container = require("Elements/Container")
+	local boxed = opts.Box ~= false
+	local section = {
+		Type = "Section",
+		Title = opts.Title or "Section",
+		Window = container.Window,
+		Library = container.Library,
+		Parent = container,
+		Opened = opts.Opened ~= false,
+		Elements = {},
+	}
+
+	local frame = Util.New("Frame", {
+		Name = "Section",
+		BackgroundTransparency = boxed and 0 or 1,
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		ThemeTag = { BackgroundColor3 = "Section" },
+		Parent = container.Holder,
+	})
+	Util.Corner(16, frame)
+	if boxed then
+		Util.Stroke(frame, "Stroke", 0.95)
+		Util.Padding(frame, 12, 10, 10, 10)
+	end
+	Util.List(frame, 10)
+	section.Frame = frame
+
+	local header = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Parent = frame,
+	})
+	Util.Padding(header, 0, 6, 0, 6)
+	local x = 0
+	if opts.Icon then
+		Icons.Create(opts.Icon, { Size = 18, Color = "Accent", AnchorPoint = Vector2.new(0, 0), Position = UDim2.fromOffset(0, 1), Parent = header })
+		x = 26
+	end
+	local texts = Util.New("Frame", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 26), 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, Parent = header,
+	})
+	Util.List(texts, 2)
+	section.TitleLabel = Util.Label({
+		Text = tostring(section.Title), TextSize = opts.TextSize or 17, Weight = Enum.FontWeight.SemiBold,
+		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, Parent = texts,
+	})
+	if opts.Desc then
+		Util.Label({
+			Text = tostring(opts.Desc), TextSize = 13, Color = "SubText", Weight = Enum.FontWeight.Regular,
+			Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, LayoutOrder = 2, Parent = texts,
+		})
+	end
+	local chevron
+	if opts.Collapsible ~= false then
+		chevron = Icons.Create("chevron-down", {
+			Size = 16, Color = "SubText", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 2),
+			Parent = header,
+		})
+		chevron.Rotation = section.Opened and 180 or 0
+	end
+
+	local holder = Util.New("Frame", {
+		Name = "Holder", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2, Visible = section.Opened, Parent = frame,
+	})
+	Util.List(holder, 8)
+	section.Holder = holder
+
+	Container.Extend(section)
+
+	function section:Open()
+		self.Opened = true
+		holder.Visible = true
+		if chevron then Util.Tween(chevron, 0.25, { Rotation = 180 }) end
+	end
+	function section:Close()
+		self.Opened = false
+		holder.Visible = false
+		if chevron then Util.Tween(chevron, 0.25, { Rotation = 0 }) end
+	end
+	function section:SetTitle(t)
+		self.Title = t
+		self.TitleLabel.Text = tostring(t)
+	end
+	function section:SetVisible(v) frame.Visible = v and true or false end
+	function section:Destroy() frame:Destroy() end
+	-- search: forward registrations to the owning tab
+	function section:RegisterElement(el)
+		table.insert(self.Elements, el)
+		if container.RegisterElement then container:RegisterElement(el) end
+	end
+	function section:UnregisterElement(el)
+		if container.UnregisterElement then container:UnregisterElement(el) end
+	end
+
+	if chevron then
+		header.MouseButton1Click:Connect(function()
+			if section.Opened then section:Close() else section:Open() end
+		end)
+	end
+	return section
+end
+
+-- Horizontal row; elements inside share the width equally.
+function Layout.Group(container, opts)
+	opts = opts or {}
+	local Container = require("Elements/Container")
+	local gap = opts.Gap or 8
+	local group = {
+		Type = "Group", Window = container.Window, Library = container.Library, Parent = container,
+	}
+	local frame = Util.New("Frame", {
+		Name = "Group", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, Parent = container.Holder,
+	})
+	Util.List(frame, gap, Enum.FillDirection.Horizontal)
+	group.Frame = frame
+	group.Holder = frame
+
+	local function relayout()
+		local items = {}
+		for _, c in ipairs(frame:GetChildren()) do
+			if c:IsA("GuiObject") then table.insert(items, c) end
+		end
+		local n = #items
+		for _, c in ipairs(items) do
+			c.Size = UDim2.new(1 / n, -gap * (n - 1) / n, c.Size.Y.Scale, c.Size.Y.Offset)
+		end
+	end
+	frame.ChildAdded:Connect(function() task.defer(relayout) end)
+	frame.ChildRemoved:Connect(function() task.defer(relayout) end)
+
+	Container.Extend(group)
+	function group:RegisterElement(el) if container.RegisterElement then container:RegisterElement(el) end end
+	function group:UnregisterElement(el) if container.UnregisterElement then container:UnregisterElement(el) end end
+	function group:Destroy() frame:Destroy() end
+	return group
+end
+
+function Layout.Divider(container)
+	local d = Util.New("Frame", {
+		Name = "Divider", BorderSizePixel = 0, BackgroundTransparency = 0.92, Size = UDim2.new(1, 0, 0, 1),
+		ThemeTag = { BackgroundColor3 = "Stroke" }, Parent = container.Holder,
+	})
+	return { Frame = d, Destroy = function() d:Destroy() end }
+end
+
+function Layout.Space(container, opts)
+	local size = type(opts) == "table" and (opts.Size or 8) or tonumber(opts) or 8
+	local s = Util.New("Frame", {
+		Name = "Space", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, size), Parent = container.Holder,
+	})
+	return { Frame = s, Destroy = function() s:Destroy() end }
+end
+
+-- Plain heading label (non-collapsible title text between elements)
+function Layout.Label(container, opts)
+	opts = type(opts) == "table" and opts or { Title = tostring(opts) }
+	local l = Util.Label({
+		Text = tostring(opts.Title or ""), TextSize = opts.TextSize or 16, Weight = Enum.FontWeight.SemiBold,
+		Color = opts.Color or "Text", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		TextWrapped = true, Parent = container.Holder,
+	})
+	Util.Padding(l, 6, 4, 2, 4)
+	return {
+		Frame = l,
+		Set = function(_, t) l.Text = tostring(t) end,
+		Destroy = function() l:Destroy() end,
+	}
+end
+
+return Layout
+end
+
+__VMODULES["Elements/Slider"] = function(require)
+-- VertoxUI / Elements / Slider
+-- opts: Title, Desc, Icon, Min, Max, Default, Step, Suffix, Flag, Callback
+--       (WindUI-style opts.Value = { Min, Max, Default } also accepted)
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Base = require("Elements/Base")
+
+return function(container, opts)
+	opts = opts or {}
+	local v = type(opts.Value) == "table" and opts.Value or {}
+	local min = tonumber(opts.Min or v.Min) or 0
+	local max = tonumber(opts.Max or v.Max) or 100
+	local step = tonumber(opts.Step) or 1
+	local suffix = opts.Suffix or ""
+
+	local self = Base.new(container, {
+		Title = opts.Title or "Slider",
+		Desc = opts.Desc,
+		Icon = opts.Icon,
+		RightWidth = 64,
+		RightHeight = 26,
+	}, "Slider")
+	self.Min, self.Max, self.Step = min, max, step
+	self.Callback = opts.Callback
+
+	local function round(x)
+		local r = math.floor((x - min) / step + 0.5) * step + min
+		r = math.clamp(r, min, max)
+		local decimals = tostring(step):match("%.(%d+)")
+		if decimals then
+			local m = 10 ^ #decimals
+			r = math.floor(r * m + 0.5) / m
+		end
+		return r
+	end
+	self.Value = round(tonumber(opts.Default or v.Default) or min)
+
+	local box = Base.Pill(self.Right, { Color = "Content" })
+	local valueBox = Util.New("TextBox", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Text = "",
+		ClearTextOnFocus = false,
+		FontFace = Util.Font(Enum.FontWeight.SemiBold),
+		TextSize = 13,
+		ThemeTag = { TextColor3 = "Text" },
+		Parent = box,
+	})
+
+	local body = self:AddBody(18)
+	local hit = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1), Parent = body,
+	})
+	local track = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
+		Size = UDim2.new(1, 0, 0, 6), ThemeTag = { BackgroundColor3 = "Toggle" }, Parent = hit,
+	})
+	Util.Round(track)
+	local fill = Util.New("Frame", {
+		Size = UDim2.fromScale(0, 1), ThemeTag = { BackgroundColor3 = "Accent" }, Parent = track,
+	})
+	Util.Round(fill)
+	local knob = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 0, 0.5, 0),
+		Size = UDim2.fromOffset(16, 16), ThemeTag = { BackgroundColor3 = "Knob" }, ZIndex = 2, Parent = track,
+	})
+	Util.Round(knob)
+	local knobScale = Util.New("UIScale", { Parent = knob })
+
+	local function fmt(x)
+		return tostring(x) .. suffix
+	end
+
+	local function render(instant)
+		local alpha = (max == min) and 0 or (self.Value - min) / (max - min)
+		local t = instant and 0 or 0.12
+		Util.Tween(fill, t, { Size = UDim2.fromScale(alpha, 1) }, Enum.EasingStyle.Quad)
+		Util.Tween(knob, t, { Position = UDim2.new(alpha, 0, 0.5, 0) }, Enum.EasingStyle.Quad)
+		valueBox.Text = fmt(self.Value)
+	end
+	render(true)
+
+	function self:Set(value, silent)
+		value = round(tonumber(value) or self.Value)
+		local changed = value ~= self.Value
+		self.Value = value
+		render(false)
+		if changed and not silent then Util.SafeCall(self.Callback, value) end
+	end
+	function self:Get() return self.Value end
+	function self:SetMin(x) min = x self.Min = x self:Set(self.Value, true) end
+	function self:SetMax(x) max = x self.Max = x self:Set(self.Value, true) end
+	function self:SetCallback(fn) self.Callback = fn end
+
+	local dragConns = Util.MakeSlider(hit, function(alpha)
+		if self.Locked then return end
+		Util.Tween(knobScale, 0.12, { Scale = 1.2 })
+		self:Set(min + (max - min) * alpha)
+	end, function()
+		Util.Tween(knobScale, 0.15, { Scale = 1 })
+	end)
+	for _, c in ipairs(dragConns) do table.insert(self.Connections, c) end
+
+	table.insert(self.Connections, valueBox.FocusLost:Connect(function()
+		if self.Locked then valueBox.Text = fmt(self.Value) return end
+		local n = tonumber((valueBox.Text:gsub("[^%d%.%-]", "")))
+		if n then self:Set(n) end
+		valueBox.Text = fmt(self.Value)
+	end))
+
+	self:_flag(opts)
+	return self
+end
+end
+
+__VMODULES["Elements/Toggle"] = function(require)
+-- VertoxUI / Elements / Toggle (also Checkbox via opts.Type = "Checkbox")
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Base = require("Elements/Base")
+
+return function(container, opts)
+	opts = opts or {}
+	local isCheckbox = opts.Type == "Checkbox"
+	local self = Base.new(container, {
+		Title = opts.Title or (isCheckbox and "Checkbox" or "Toggle"),
+		Desc = opts.Desc,
+		Icon = opts.Icon,
+		RightWidth = isCheckbox and 26 or 46,
+		RightHeight = 26,
+		Clickable = true,
+	}, isCheckbox and "Checkbox" or "Toggle")
+	self.Type = "Toggle"
+	self.Value = opts.Default == true or opts.Value == true
+	self.Callback = opts.Callback
+
+	local track, knob, check
+	if isCheckbox then
+		track = Util.New("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
+			Size = UDim2.fromOffset(26, 26), Parent = self.Right,
+		})
+		Util.Corner(8, track)
+		Util.Stroke(track, "Stroke", 0.9)
+		check = Util.New("TextLabel", {
+			BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = "✓",
+			FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold),
+			TextSize = 16, Parent = track,
+		})
+		local s = Util.New("UIScale", { Parent = check })
+		check:SetAttribute("_scale", true)
+		self._checkScale = s
+	else
+		track = Util.New("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
+			Size = UDim2.fromOffset(46, 26), Parent = self.Right,
+		})
+		Util.Round(track)
+		knob = Util.New("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 4, 0.5, 0),
+			Size = UDim2.fromOffset(18, 18), Parent = track,
+		})
+		Util.Round(knob)
+		Theme.Bind(knob, { BackgroundColor3 = "Knob" })
+	end
+	self.Track = track
+
+	local function render(instant)
+		local t = instant and 0 or 0.22
+		local on = self.Value
+		if isCheckbox then
+			Util.Tween(track, t, { BackgroundColor3 = on and Theme.Get("Accent") or Theme.Get("Toggle") })
+			check.TextColor3 = Theme.Get("AccentText")
+			Util.Tween(check, t, { TextTransparency = on and 0 or 1 })
+			Util.Tween(self._checkScale, t, { Scale = on and 1 or 0.4 }, Enum.EasingStyle.Back)
+		else
+			Util.Tween(track, t, { BackgroundColor3 = on and Theme.Get("Accent") or Theme.Get("Toggle") })
+			Util.Tween(knob, t, { Position = on and UDim2.new(1, -22, 0.5, 0) or UDim2.new(0, 4, 0.5, 0) }, Enum.EasingStyle.Back)
+		end
+	end
+	render(true)
+	self:OnTheme(function() render(false) end)
+
+	function self:Set(value, silent)
+		value = value and true or false
+		self.Value = value
+		render(false)
+		if not silent then Util.SafeCall(self.Callback, value) end
+	end
+	function self:Get() return self.Value end
+	function self:Toggle() self:Set(not self.Value) end
+	function self:SetCallback(fn) self.Callback = fn end
+
+	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
+		if self.Locked then return end
+		self:Set(not self.Value)
+	end))
+
+	self:_flag(opts)
+	if self.Value and opts.FireOnStart ~= false then Util.SafeCall(self.Callback, true) end
+	return self
+end
+end
+
+__VMODULES["Window/Window"] = function(require)
+-- VertoxUI / Window
+-- Window shell: topbar (controls, title, version badge, drag), sidebar
+-- (search, collapsible categories, icon-badge tabs, profile card) and content pages.
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+local Config = require("Core/Config")
+local Container = require("Elements/Container")
+
+local UIS = Util.Services.UserInputService
+local Players = Util.Services.Players
+
+local Window = {}
+Window.__index = Window
+
+local TOPBAR_H = 50
+local SIDEBAR_W = 214
+
+-- Tab ----------------------------------------------------------------------
+local Tab = {}
+Tab.__index = function(t, k)
+	return Tab[k] or Container.Methods[k]
+end
+
+function Tab:RegisterElement(el)
+	table.insert(self.SearchIndex, el)
+end
+function Tab:UnregisterElement(el)
+	for i, e in ipairs(self.SearchIndex) do
+		if e == el then table.remove(self.SearchIndex, i) break end
+	end
+end
+function Tab:Select() self.Window:SelectTab(self) end
+function Tab:SetTitle(t)
+	self.Title = t
+	self.TitleLabel.Text = tostring(t)
+end
+function Tab:Matches(q)
+	if q == "" then return true end
+	if self.Title:lower():find(q, 1, true) then return true end
+	for _, el in ipairs(self.SearchIndex) do
+		if el.Title and tostring(el.Title):lower():find(q, 1, true) then return true end
+	end
+	return false
+end
+function Tab:Lock(msg)
+	self.Locked = true
+	self.Button.BackgroundTransparency = 1
+	self.TitleLabel.TextTransparency = 0.5
+	if msg then self.LockMessage = msg end
+end
+function Tab:Unlock()
+	self.Locked = false
+	self.TitleLabel.TextTransparency = 0
+end
+
+local function createTab(window, parentList, opts, category)
+	opts = opts or {}
+	window._tabOrder = window._tabOrder + 1
+	local tab = setmetatable({
+		Type = "Tab",
+		Title = tostring(opts.Title or "Tab"),
+		Icon = opts.Icon,
+		Window = window,
+		Library = window.Library,
+		Category = category,
+		SearchIndex = {},
+		Index = window._tabOrder,
+		Locked = opts.Locked == true,
+	}, Tab)
+
+	-- sidebar button
+	local btn = Util.New("TextButton", {
+		Name = tab.Title, Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 40), LayoutOrder = window._tabOrder,
+		ThemeTag = { BackgroundColor3 = "Element" }, Parent = parentList,
+	})
+	Util.Corner(12, btn)
+	local stroke = Util.Stroke(btn, "Stroke", 1)
+	local x = 12
+	if opts.Icon then
+		if opts.IconColor then
+			local badge = Util.New("Frame", {
+				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0), Size = UDim2.fromOffset(28, 28),
+				BackgroundColor3 = typeof(opts.IconColor) == "Color3" and opts.IconColor or Color3.new(1, 1, 1), Parent = btn,
+			})
+			if type(opts.IconColor) == "string" then Theme.Bind(badge, { BackgroundColor3 = opts.IconColor }) end
+			Util.Corner(8, badge)
+			Util.New("UIGradient", {
+				Rotation = 90,
+				Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200)),
+				Parent = badge,
+			})
+			tab.IconInstance = Icons.Create(opts.Icon, {
+				Size = 16, Color = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = badge,
+			})
+			x = 44
+		else
+			tab.IconInstance = Icons.Create(opts.Icon, {
+				Size = 18, Color = "SubText", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = btn,
+			})
+			tab.PlainIcon = true
+			x = 38
+		end
+	end
+	tab.TitleLabel = Util.Label({
+		Text = tab.Title, TextSize = 15, Color = "SubText", Weight = Enum.FontWeight.Medium,
+		Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 8), 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = btn,
+	})
+	tab.Button = btn
+	tab.Stroke = stroke
+
+	-- page
+	local page = Util.New("ScrollingFrame", {
+		Name = tab.Title, BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1),
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3,
+		ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false,
+		ThemeTag = { ScrollBarImageColor3 = "SubText" }, Parent = window.Pages,
+	})
+	Util.Padding(page, 14, 16, 16, 14)
+	Util.List(page, 8)
+	tab.Page = page
+	tab.Holder = page
+
+	local function renderSel(instant)
+		local sel = window.CurrentTab == tab
+		local t = instant and 0 or 0.2
+		Util.Tween(btn, t, { BackgroundTransparency = sel and 0 or 1 })
+		Util.Tween(stroke, t, { Transparency = sel and 0.94 or 1 })
+		tab.TitleLabel.TextColor3 = sel and Theme.Get("Text") or Theme.Get("SubText")
+		if tab.PlainIcon then Icons.SetColor(tab.IconInstance, sel and "Accent" or "SubText") end
+	end
+	tab._render = renderSel
+	renderSel(true)
+
+	btn.MouseEnter:Connect(function()
+		if window.CurrentTab ~= tab then Util.Tween(btn, 0.15, { BackgroundTransparency = 0.6 }) end
+	end)
+	btn.MouseLeave:Connect(function()
+		if window.CurrentTab ~= tab then Util.Tween(btn, 0.15, { BackgroundTransparency = 1 }) end
+	end)
+	btn.MouseButton1Click:Connect(function()
+		if tab.Locked then
+			window.Library:Notify({ Title = tab.Title, Content = tab.LockMessage or "This tab is locked.", Type = "Warning", Icon = "lock", Duration = 3 })
+			return
+		end
+		window:SelectTab(tab)
+	end)
+
+	table.insert(window.Tabs, tab)
+	if not window.CurrentTab and not tab.Locked then window:SelectTab(tab) end
+	return tab
+end
+
+-- Category -----------------------------------------------------------------
+local Category = {}
+Category.__index = Category
+
+function Category:Tab(opts)
+	local tab = createTab(self.Window, self.List, opts, self)
+	table.insert(self.Tabs, tab)
+	return tab
+end
+function Category:Open()
+	self.Opened = true
+	self.List.Visible = true
+	Util.Tween(self.Chevron, 0.2, { Rotation = 180 })
+end
+function Category:Close()
+	self.Opened = false
+	self.List.Visible = false
+	Util.Tween(self.Chevron, 0.2, { Rotation = 0 })
+end
+
+-- Window -------------------------------------------------------------------
+function Window.new(library, opts)
+	opts = opts or {}
+	local self = setmetatable({}, Window)
+	self.Library = library
+	self.Title = opts.Title or "Vertox Hub"
+	self.Tabs = {}
+	self.Categories = {}
+	self._tabOrder = 0
+	self.Connections = {}
+	self.Visible = true
+	self.Minimized = false
+	self.ToggleKey = opts.ToggleKey or Enum.KeyCode.RightShift
+
+	local camera = workspace.CurrentCamera
+	local vp = camera and camera.ViewportSize or Vector2.new(1280, 720)
+	local size = opts.Size or UDim2.fromOffset(700, 470)
+	local w = math.min(size.X.Offset, vp.X - 24)
+	local h = math.min(size.Y.Offset, vp.Y - 24)
+	self.Size = UDim2.fromOffset(w, h)
+
+	local main = Util.New("Frame", {
+		Name = "VertoxWindow",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = self.Size,
+		BackgroundTransparency = 1,
+		Parent = library.ScreenGui,
+	})
+	self.Main = main
+	local uiScale = Util.New("UIScale", { Scale = 0.94, Parent = main })
+	self.UIScale = uiScale
+
+	-- soft shadow (sibling below the background so it never tints the window)
+	Util.New("ImageLabel", {
+		Name = "Shadow", BackgroundTransparency = 1, Image = "rbxassetid://6014261993",
+		ImageColor3 = Color3.new(0, 0, 0), ImageTransparency = 0.5, ScaleType = Enum.ScaleType.Slice,
+		SliceCenter = Rect.new(49, 49, 450, 450), AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 70, 1, 70), ZIndex = 0, Parent = main,
+	})
+	local bg = Util.New("Frame", {
+		Name = "Background", Size = UDim2.fromScale(1, 1), ZIndex = 1,
+		ThemeTag = { BackgroundColor3 = "Background" }, Parent = main,
+	})
+	Util.Corner(18, bg)
+	Util.Stroke(bg, "Stroke", 0.9)
+
+	local clip = Util.New("Frame", {
+		Name = "Clip", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ClipsDescendants = true, ZIndex = 2, Parent = main,
+	})
+	Util.Corner(18, clip)
+	self.Clip = clip
+
+	-- Topbar -----------------------------------------------------------------
+	local topbar = Util.New("Frame", {
+		Name = "Topbar", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, TOPBAR_H), Parent = clip,
+	})
+	self.Topbar = topbar
+	local dots = Util.New("Frame", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 0), Size = UDim2.new(0, 60, 1, 0), Parent = topbar,
+	})
+	Util.List(dots, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	local function dot(color, glyph, order, fn)
+		local d = Util.New("TextButton", {
+			Text = "", AutoButtonColor = false, BackgroundColor3 = color, Size = UDim2.fromOffset(13, 13),
+			LayoutOrder = order, Parent = dots,
+		})
+		Util.Round(d)
+		local g = Util.New("TextLabel", {
+			BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Text = glyph, TextSize = 10,
+			FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold),
+			TextColor3 = Color3.fromRGB(80, 20, 20), TextTransparency = 1, Parent = d,
+		})
+		d.MouseEnter:Connect(function() for _, c in ipairs(dots:GetChildren()) do local l = c:FindFirstChildOfClass("TextLabel") if l then Util.Tween(l, 0.12, { TextTransparency = 0.2 }) end end end)
+		d.MouseLeave:Connect(function() for _, c in ipairs(dots:GetChildren()) do local l = c:FindFirstChildOfClass("TextLabel") if l then Util.Tween(l, 0.12, { TextTransparency = 1 }) end end end)
+		d.MouseButton1Click:Connect(fn)
+		return d, g
+	end
+	dot(Color3.fromRGB(255, 95, 87), "×", 1, function() self:Close() end)
+	dot(Color3.fromRGB(254, 188, 46), "−", 2, function() self:Minimize() end)
+	dot(Color3.fromRGB(40, 200, 64), "+", 3, function() self:Maximize() end)
+
+	local titleRow = Util.New("Frame", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(92, 0), Size = UDim2.new(1, -110, 1, 0), Parent = topbar,
+	})
+	Util.List(titleRow, 10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	if opts.Icon then
+		Icons.Create(opts.Icon, { Size = 20, Color = "Accent", LayoutOrder = 1, Parent = titleRow })
+	end
+	self.TitleLabel = Util.Label({
+		Text = tostring(self.Title), TextSize = 17, Weight = Enum.FontWeight.SemiBold,
+		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = titleRow,
+	})
+	if opts.Author then
+		Util.New("Frame", { Size = UDim2.fromOffset(2, 18), LayoutOrder = 3, ThemeTag = { BackgroundColor3 = "Text" }, Parent = titleRow })
+		self.AuthorLabel = Util.Label({
+			Text = tostring(opts.Author), TextSize = 16, Weight = Enum.FontWeight.Medium, Color = "SubText",
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 4, Parent = titleRow,
+		})
+	end
+	if opts.Version ~= false then
+		local badge = Util.New("Frame", {
+			Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 5,
+			ThemeTag = { BackgroundColor3 = "Element" }, Parent = titleRow,
+		})
+		Util.Round(badge)
+		Util.Stroke(badge, "Stroke", 0.92)
+		Util.Padding(badge, 0, 11, 0, 9)
+		Util.List(badge, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+		Icons.Create(opts.VersionIcon or "sparkles", { Size = 14, Color = "Accent", Parent = badge })
+		self.VersionLabel = Util.Label({
+			Text = tostring(opts.Version or "v1.0"), TextSize = 13, Weight = Enum.FontWeight.Bold,
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = badge,
+		})
+	end
+
+	for _, c in ipairs(Util.MakeDraggable(topbar, main)) do table.insert(self.Connections, c) end
+
+	-- Sidebar ------------------------------------------------------------------
+	local sidebar = Util.New("Frame", {
+		Name = "Sidebar", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, TOPBAR_H),
+		Size = UDim2.new(0, SIDEBAR_W, 1, -TOPBAR_H), Parent = clip,
+	})
+	self.Sidebar = sidebar
+
+	local search = Util.New("Frame", {
+		Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 0, 40),
+		ThemeTag = { BackgroundColor3 = "Element" }, Parent = sidebar,
+	})
+	Util.Corner(12, search)
+	Util.Stroke(search, "Stroke", 0.95)
+	Icons.Create("search", { Size = 18, Color = "SubText", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), Parent = search })
+	local searchBox = Util.New("TextBox", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -48, 1, 0), Text = "",
+		PlaceholderText = "Search", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "SubText" }, Parent = search,
+	})
+	self.SearchBox = searchBox
+
+	local profileEnabled = not (type(opts.Profile) == "table" and opts.Profile.Enabled == false) and opts.Profile ~= false
+	local bottomInset = profileEnabled and 76 or 8
+
+	local tabScroll = Util.New("ScrollingFrame", {
+		Name = "Tabs", BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(0, 50),
+		Size = UDim2.new(1, 0, 1, -(50 + bottomInset)), CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.Y,
+		Parent = sidebar,
+	})
+	Util.Padding(tabScroll, 2, 10, 8, 10)
+	Util.List(tabScroll, 4)
+	self.TabList = tabScroll
+
+	if profileEnabled then
+		self:_buildProfile(sidebar, type(opts.Profile) == "table" and opts.Profile or {})
+	end
+
+	-- Content ------------------------------------------------------------------
+	local content = Util.New("Frame", {
+		Name = "Content", Position = UDim2.fromOffset(SIDEBAR_W, TOPBAR_H),
+		Size = UDim2.new(1, -(SIDEBAR_W + 10), 1, -(TOPBAR_H + 10)), ClipsDescendants = true,
+		ThemeTag = { BackgroundColor3 = "Content" }, Parent = clip,
+	})
+	Util.Corner(14, content)
+	self.Content = content
+	local pages = Util.New("Frame", { Name = "Pages", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = content })
+	self.Pages = pages
+
+	-- Resize grip
+	if opts.Resizable ~= false then
+		local grip = Util.New("TextButton", {
+			Text = "", AutoButtonColor = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, 0, 1, 0), Size = UDim2.fromOffset(18, 18), ZIndex = 10, Parent = main,
+		})
+		local gl = Util.New("Frame", {
+			AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -5, 1, -5), Size = UDim2.fromOffset(8, 8),
+			BackgroundTransparency = 1, ZIndex = 10, Parent = grip,
+		})
+		local gs = Util.Stroke(gl, "SubText", 0.5, 2)
+		gs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		Util.New("UICorner", { CornerRadius = UDim.new(0, 3), Parent = gl })
+		for _, c in ipairs(Util.MakeResizable(grip, main, Vector2.new(520, 340))) do table.insert(self.Connections, c) end
+	end
+
+	-- Floating open button (shown when window is closed)
+	local opener = Util.New("TextButton", {
+		Name = "VertoxOpen", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(0, 40), AutomaticSize = Enum.AutomaticSize.X,
+		Visible = false, ThemeTag = { BackgroundColor3 = "Background" }, Parent = library.ScreenGui,
+	})
+	Util.Round(opener)
+	Util.Stroke(opener, "Accent", 0.4, 1.5)
+	Util.Padding(opener, 0, 16, 0, 12)
+	Util.List(opener, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+	Icons.Create(opts.Icon or "zap", { Size = 18, Color = "Accent", Parent = opener })
+	Util.Label({
+		Text = "Open " .. tostring(self.Title), TextSize = 14, Weight = Enum.FontWeight.SemiBold,
+		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = opener,
+	})
+	local openerMoved = false
+	for _, c in ipairs(Util.MakeDraggable(opener, opener, function() openerMoved = true end)) do table.insert(self.Connections, c) end
+	opener.MouseButton1Down:Connect(function() openerMoved = false end)
+	opener.MouseButton1Click:Connect(function()
+		if not openerMoved then self:Open() end
+	end)
+	self.Opener = opener
+
+	-- Search behaviour
+	table.insert(self.Connections, searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+		self:_filter(searchBox.Text:lower())
+	end))
+
+	-- Toggle key
+	table.insert(self.Connections, UIS.InputBegan:Connect(function(input, processed)
+		if processed then return end
+		if input.KeyCode == self.ToggleKey then self:Toggle() end
+	end))
+
+	-- Config manager
+	local cfg = type(opts.Config) == "table" and opts.Config or {}
+	self.ConfigManager = Config.new(library, cfg.Folder or opts.Folder or tostring(self.Title):gsub("[^%w%-%_ ]", ""))
+
+	-- open animation
+	Util.Tween(uiScale, 0.45, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+	return self
+end
+
+function Window:_buildProfile(sidebar, popts)
+	local lp = Players and Players.LocalPlayer
+	local card = Util.New("Frame", {
+		Name = "Profile", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -10),
+		Size = UDim2.new(1, -20, 0, 58), ThemeTag = { BackgroundColor3 = "Element" }, Parent = sidebar,
+	})
+	Util.Corner(14, card)
+	Util.Stroke(card, "Stroke", 0.95)
+
+	local avatar = Util.New("ImageLabel", {
+		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(38, 38),
+		Image = lp and ("rbxthumb://type=AvatarHeadShot&id=" .. tostring(lp.UserId) .. "&w=150&h=150") or "",
+		ThemeTag = { BackgroundColor3 = "Content" }, Parent = card,
+	})
+	Util.Round(avatar)
+	local statusDot = Util.New("Frame", {
+		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 1, 1, 1), Size = UDim2.fromOffset(11, 11),
+		ThemeTag = { BackgroundColor3 = popts.StatusColor or "Success" }, ZIndex = 2, Parent = avatar,
+	})
+	Util.Round(statusDot)
+	Util.New("UIStroke", { Thickness = 2, ThemeTag = { Color = "Element" }, Parent = statusDot })
+
+	local anonymous = popts.Anonymous == true
+	local display = anonymous and "Anonymous" or (lp and lp.DisplayName or "Player")
+	local username = anonymous and "@hidden" or ("@" .. (lp and lp.Name or "player"))
+
+	local texts = Util.New("Frame", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(58, 0), Size = UDim2.new(1, -66, 1, 0), Parent = card,
+	})
+	Util.List(texts, 1, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	self.ProfileName = Util.Label({
+		Text = display, TextSize = 15, Weight = Enum.FontWeight.SemiBold, Size = UDim2.new(1, 0, 0, 18),
+		TextTruncate = Enum.TextTruncate.AtEnd, Parent = texts,
+	})
+	local sub = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 2, Parent = texts })
+	Util.List(sub, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	Util.Label({
+		Text = username, TextSize = 12, Color = "SubText", AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.new(0, 0, 1, 0), Parent = sub,
+	})
+	self.ProfileStatus = Util.Label({
+		Text = tostring(popts.Status or "Online"), TextSize = 12, Weight = Enum.FontWeight.SemiBold,
+		Color = popts.StatusColor or "Success", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0),
+		LayoutOrder = 2, Parent = sub,
+	})
+	self.ProfileCard = card
+end
+
+function Window:SetStatus(text, colorKey)
+	if self.ProfileStatus then
+		self.ProfileStatus.Text = tostring(text)
+		if colorKey then Theme.Bind(self.ProfileStatus, { TextColor3 = colorKey }) end
+	end
+end
+
+function Window:_filter(q)
+	for _, tab in ipairs(self.Tabs) do
+		tab.Button.Visible = tab:Matches(q)
+	end
+	for _, cat in ipairs(self.Categories) do
+		local any = false
+		for _, tab in ipairs(cat.Tabs) do if tab.Button.Visible then any = true end end
+		cat.Frame.Visible = q == "" or any
+		if q ~= "" then
+			cat.List.Visible = true
+		else
+			cat.List.Visible = cat.Opened
+		end
+	end
+end
+
+function Window:Category(opts)
+	opts = opts or {}
+	self._tabOrder = self._tabOrder + 1
+	local cat = setmetatable({
+		Window = self, Title = opts.Title or "Category", Tabs = {}, Opened = opts.Opened ~= false,
+	}, Category)
+	local frame = Util.New("Frame", {
+		Name = "Category", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = self._tabOrder, Parent = self.TabList,
+	})
+	Util.List(frame, 4)
+	local header = Util.New("TextButton", {
+		Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 32), Parent = frame,
+	})
+	Util.Label({
+		Text = tostring(cat.Title), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "Placeholder",
+		Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -36, 1, 0), Parent = header,
+	})
+	cat.Chevron = Icons.Create("chevron-down", {
+		Size = 15, Color = "Placeholder", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Parent = header,
+	})
+	cat.Chevron.Rotation = cat.Opened and 180 or 0
+	local list = Util.New("Frame", {
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 2, Visible = cat.Opened, Parent = frame,
+	})
+	Util.List(list, 4)
+	cat.Frame, cat.List = frame, list
+	header.MouseButton1Click:Connect(function()
+		if cat.Opened then cat:Close() else cat:Open() end
+	end)
+	table.insert(self.Categories, cat)
+	return cat
+end
+Window.Section = Window.Category
+
+function Window:Tab(opts)
+	return createTab(self, self.TabList, opts, nil)
+end
+
+function Window:SelectTab(tab)
+	if type(tab) == "number" then tab = self.Tabs[tab] end
+	if not tab or tab == self.CurrentTab then return end
+	local prev = self.CurrentTab
+	self.CurrentTab = tab
+	if prev then
+		prev.Page.Visible = false
+		prev._render(false)
+	end
+	tab._render(false)
+	local page = tab.Page
+	page.Position = UDim2.fromOffset(0, 14)
+	page.Visible = true
+	Util.Tween(page, 0.35, { Position = UDim2.fromOffset(0, 0) })
+end
+
+function Window:Open()
+	self.Visible = true
+	self.Main.Visible = true
+	self.Opener.Visible = false
+	self.UIScale.Scale = (Util.IsMobile() and 0.82 or 1) * 0.94
+	Util.Tween(self.UIScale, 0.35, { Scale = Util.IsMobile() and 0.82 or 1 }, Enum.EasingStyle.Back)
+end
+
+function Window:Close()
+	self.Visible = false
+	Util.Tween(self.UIScale, 0.18, { Scale = 0.92 })
+	task.delay(0.16, function()
+		if not self.Visible then self.Main.Visible = false end
+	end)
+	self.Opener.Visible = true
+	self.Library:Notify({
+		Title = tostring(self.Title) .. " hidden",
+		Content = "Press " .. self.ToggleKey.Name .. " or use the Open button to restore.",
+		Icon = "eye-off", Duration = 4,
+	})
+end
+
+function Window:Toggle()
+	if self.Visible then self:Close() else self:Open() end
+end
+
+function Window:Minimize()
+	self.Minimized = not self.Minimized
+	if self.Minimized then
+		self._restoreSize = self.Main.Size
+		Util.Tween(self.Main, 0.3, { Size = UDim2.fromOffset(self.Main.AbsoluteSize.X / self.UIScale.Scale, TOPBAR_H) })
+	else
+		Util.Tween(self.Main, 0.3, { Size = self._restoreSize or self.Size })
+	end
+end
+
+function Window:Maximize()
+	local camera = workspace.CurrentCamera
+	local vp = camera and camera.ViewportSize or Vector2.new(1280, 720)
+	if self.Minimized then self:Minimize() return end
+	if self._maximized then
+		self._maximized = false
+		Util.Tween(self.Main, 0.3, { Size = self._preMax or self.Size, Position = self._prePos or UDim2.fromScale(0.5, 0.5) })
+	else
+		self._maximized = true
+		self._preMax, self._prePos = self.Main.Size, self.Main.Position
+		Util.Tween(self.Main, 0.3, {
+			Size = UDim2.fromOffset(math.min(vp.X - 40, 1100), math.min(vp.Y - 40, 720)),
+			Position = UDim2.fromScale(0.5, 0.5),
+		})
+	end
+end
+
+function Window:SetTitle(t)
+	self.Title = t
+	self.TitleLabel.Text = tostring(t)
+end
+function Window:SetVersion(v) if self.VersionLabel then self.VersionLabel.Text = tostring(v) end end
+function Window:SetToggleKey(key)
+	if typeof(key) == "EnumItem" then self.ToggleKey = key
+	elseif type(key) == "string" and Enum.KeyCode[key] then self.ToggleKey = Enum.KeyCode[key] end
+end
+function Window:SetTheme(name) return self.Library:SetTheme(name) end
+function Window:Notify(o) return self.Library:Notify(o) end
+
+function Window:Destroy()
+	Util.Disconnect(self.Connections)
+	for _, tab in ipairs(self.Tabs) do
+		for _, el in ipairs(tab.SearchIndex) do
+			if el.OnDestroy then pcall(el.OnDestroy, el) end
+			if el.Connections then Util.Disconnect(el.Connections) end
+		end
+	end
+	self.Opener:Destroy()
+	self.Main:Destroy()
+	for i, w in ipairs(self.Library.Windows) do
+		if w == self then table.remove(self.Library.Windows, i) break end
+	end
+end
+
+return Window
+end
+
+__VMODULES["init"] = function(require)
+-- VertoxUI — modern Roblox UI library
+-- Entry module: exposes CreateWindow, Notify, theming, icons and config.
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+local Config = require("Core/Config")
+local Notify = require("Core/Notify")
+local Window = require("Window/Window")
+
+local VertoxUI = {
+	Version = "1.0.0",
+	Flags = {},
+	Windows = {},
+	Theme = Theme,
+	Themes = Theme.Themes,
+	Icons = Icons,
+	Config = Config,
+	Util = Util,
+}
+
+local function ensureGui(self)
+	if self.ScreenGui and self.ScreenGui.Parent then return self.ScreenGui end
+	local parent = Util.GetGuiParent()
+	-- replace a previous instance of the library (re-execution)
+	pcall(function()
+		local old = parent:FindFirstChild("VertoxUI")
+		if old then old:Destroy() end
+	end)
+	local gui = Util.New("ScreenGui", {
+		Name = "VertoxUI",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 999,
+	})
+	Util.Protect(gui)
+	gui.Parent = parent
+	self.ScreenGui = gui
+	Notify.Init(gui)
+	return gui
+end
+
+function VertoxUI:CreateWindow(opts)
+	opts = opts or {}
+	ensureGui(self)
+	if opts.Theme then Theme.Set(opts.Theme, true) end
+	if opts.IconType then Icons.SetType(opts.IconType) end
+	if opts.Font then Util.FontFamily = opts.Font end
+	local win = Window.new(self, opts)
+	table.insert(self.Windows, win)
+	return win
+end
+
+function VertoxUI:Notify(opts)
+	ensureGui(self)
+	return Notify.Send(opts)
+end
+
+function VertoxUI:SetTheme(name)
+	return Theme.Set(name)
+end
+
+-- palette: { Accent = Color3 | "#hex", Background = ..., ... } — missing keys inherit from Dark
+function VertoxUI:AddTheme(name, palette)
+	return Theme.Add(name, palette)
+end
+
+function VertoxUI:GetThemes()
+	local list = {}
+	for _, n in ipairs(Theme.Order) do table.insert(list, n) end
+	return list
+end
+
+function VertoxUI:GetCurrentTheme()
+	return Theme.CurrentName
+end
+
+function VertoxUI:SetFont(fontFamily)
+	Util.FontFamily = fontFamily
+end
+
+function VertoxUI:Destroy()
+	for i = #self.Windows, 1, -1 do
+		pcall(function() self.Windows[i]:Destroy() end)
+	end
+	table.clear(self.Flags)
+	if self.ScreenGui then self.ScreenGui:Destroy() end
+	self.ScreenGui = nil
+end
+
+-- start fetching the remote icon pack early (non-blocking)
+Icons.Preload()
+
+return VertoxUI
+end
+
+return __vrequire("init")

@@ -1,0 +1,181 @@
+-- VertoxUI / Core / Theme
+-- Theme registry, live binding of instance properties and runtime switching.
+
+local TweenService = game:GetService("TweenService")
+
+local Theme = {}
+
+local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
+
+-- Every theme key used by the library. Custom themes inherit missing keys from "Dark".
+Theme.Keys = {
+	"Accent", "AccentText", "Background", "Topbar", "Sidebar", "Content", "Element", "ElementHover",
+	"Section", "Stroke", "Text", "SubText", "Placeholder", "Toggle", "Knob", "Icon",
+	"Success", "Warning", "Danger", "Highlight", "Overlay", "Shadow", "Notification",
+}
+
+Theme.Themes = {
+	Dark = {
+		Accent = rgb(62, 214, 232), AccentText = rgb(10, 18, 22),
+		Background = rgb(17, 17, 19), Topbar = rgb(17, 17, 19), Sidebar = rgb(17, 17, 19),
+		Content = rgb(26, 26, 29), Element = rgb(38, 38, 42), ElementHover = rgb(46, 46, 51),
+		Section = rgb(31, 31, 35), Stroke = rgb(255, 255, 255), Text = rgb(240, 240, 245),
+		SubText = rgb(150, 150, 160), Placeholder = rgb(110, 110, 120), Toggle = rgb(62, 62, 68),
+		Knob = rgb(255, 255, 255), Icon = rgb(220, 220, 228),
+		Success = rgb(52, 211, 120), Warning = rgb(250, 190, 60), Danger = rgb(244, 72, 60),
+		Highlight = rgb(160, 240, 40), Overlay = rgb(10, 10, 12), Shadow = rgb(0, 0, 0),
+		Notification = rgb(24, 24, 27),
+	},
+	Midnight = {
+		Accent = rgb(59, 99, 255), AccentText = rgb(255, 255, 255),
+		Background = rgb(10, 13, 26), Topbar = rgb(10, 13, 26), Sidebar = rgb(10, 13, 26),
+		Content = rgb(16, 21, 40), Element = rgb(25, 31, 56), ElementHover = rgb(32, 40, 70),
+		Section = rgb(20, 26, 48), Text = rgb(232, 236, 255), SubText = rgb(138, 148, 190),
+		Placeholder = rgb(98, 108, 150), Toggle = rgb(44, 52, 86), Icon = rgb(200, 210, 255),
+		Overlay = rgb(6, 8, 18), Notification = rgb(15, 19, 36),
+	},
+	["Vanta Red"] = {
+		Accent = rgb(232, 36, 56), AccentText = rgb(255, 255, 255),
+		Background = rgb(9, 8, 9), Topbar = rgb(9, 8, 9), Sidebar = rgb(9, 8, 9),
+		Content = rgb(18, 15, 16), Element = rgb(29, 23, 25), ElementHover = rgb(38, 29, 31),
+		Section = rgb(23, 19, 20), Text = rgb(245, 235, 236), SubText = rgb(160, 136, 140),
+		Placeholder = rgb(120, 98, 102), Toggle = rgb(52, 40, 43), Icon = rgb(240, 210, 214),
+		Overlay = rgb(6, 4, 5), Notification = rgb(17, 13, 14),
+	},
+	Emerald = {
+		Accent = rgb(16, 200, 130), AccentText = rgb(4, 24, 16),
+		Background = rgb(9, 20, 16), Topbar = rgb(9, 20, 16), Sidebar = rgb(9, 20, 16),
+		Content = rgb(14, 30, 24), Element = rgb(21, 42, 34), ElementHover = rgb(27, 52, 42),
+		Section = rgb(17, 36, 29), Text = rgb(226, 250, 240), SubText = rgb(128, 176, 156),
+		Placeholder = rgb(92, 136, 118), Toggle = rgb(36, 64, 54), Icon = rgb(190, 240, 220),
+		Overlay = rgb(5, 12, 9), Notification = rgb(13, 27, 22),
+	},
+	Violet = {
+		Accent = rgb(140, 92, 255), AccentText = rgb(255, 255, 255),
+		Background = rgb(16, 12, 26), Topbar = rgb(16, 12, 26), Sidebar = rgb(16, 12, 26),
+		Content = rgb(24, 18, 40), Element = rgb(35, 27, 58), ElementHover = rgb(44, 34, 72),
+		Section = rgb(29, 22, 48), Text = rgb(240, 234, 255), SubText = rgb(160, 146, 200),
+		Placeholder = rgb(116, 104, 156), Toggle = rgb(56, 44, 88), Icon = rgb(220, 206, 255),
+		Overlay = rgb(9, 7, 16), Notification = rgb(22, 17, 36),
+	},
+	Light = {
+		Accent = rgb(37, 99, 235), AccentText = rgb(255, 255, 255),
+		Background = rgb(236, 237, 241), Topbar = rgb(236, 237, 241), Sidebar = rgb(236, 237, 241),
+		Content = rgb(248, 248, 250), Element = rgb(255, 255, 255), ElementHover = rgb(242, 243, 247),
+		Section = rgb(241, 242, 246), Stroke = rgb(0, 0, 0), Text = rgb(24, 24, 30),
+		SubText = rgb(100, 100, 115), Placeholder = rgb(150, 150, 160), Toggle = rgb(208, 210, 218),
+		Icon = rgb(50, 50, 60), Overlay = rgb(230, 231, 236), Notification = rgb(255, 255, 255),
+	},
+}
+
+Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Light" }
+Theme.CurrentName = "Dark"
+Theme.Current = Theme.Themes.Dark
+Theme.StrokeTransparency = { Dark = 0.93, Light = 0.9 }
+
+local bindings = setmetatable({}, { __mode = "k" })
+local listeners = {}
+
+local function resolve(name)
+	local base = Theme.Themes.Dark
+	local t = Theme.Themes[name]
+	if not t then return nil end
+	if t == base then return t end
+	return setmetatable({}, {
+		__index = function(_, k)
+			local v = rawget(t, k)
+			if v == nil then v = base[k] end
+			return v
+		end,
+	})
+end
+
+function Theme.Get(key)
+	local v = Theme.Current[key]
+	if v == nil then v = Theme.Themes.Dark[key] end
+	return v or Color3.new(1, 0, 1)
+end
+
+-- Bind: map of Property -> ThemeKey (or function(theme) -> value)
+function Theme.Bind(inst, map)
+	local existing = bindings[inst]
+	if existing then
+		for k, v in pairs(map) do existing[k] = v end
+	else
+		bindings[inst] = map
+		existing = map
+	end
+	for prop, key in pairs(map) do
+		local value = type(key) == "function" and key(Theme.Current) or Theme.Get(key)
+		pcall(function() inst[prop] = value end)
+	end
+	return inst
+end
+
+function Theme.Unbind(inst)
+	bindings[inst] = nil
+end
+
+function Theme.OnChanged(fn)
+	table.insert(listeners, fn)
+	return {
+		Disconnect = function()
+			for i, f in ipairs(listeners) do
+				if f == fn then table.remove(listeners, i) break end
+			end
+		end,
+	}
+end
+
+function Theme.Add(name, palette)
+	assert(type(name) == "string", "Theme name must be a string")
+	local t = {}
+	for k, v in pairs(palette or {}) do
+		if typeof(v) == "Color3" then
+			t[k] = v
+		elseif type(v) == "string" and v:sub(1, 1) == "#" then
+			local hex = v:sub(2)
+			if #hex == 6 then
+				t[k] = Color3.fromRGB(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16))
+			end
+		end
+	end
+	local isNew = Theme.Themes[name] == nil
+	Theme.Themes[name] = t
+	if isNew then table.insert(Theme.Order, name) end
+	if Theme.CurrentName == name then Theme.Set(name, true) end
+	return t
+end
+
+function Theme.Set(name, instant)
+	local resolved = resolve(name)
+	if not resolved then
+		warn("[VertoxUI] Unknown theme: " .. tostring(name))
+		return false
+	end
+	Theme.CurrentName = name
+	Theme.Current = resolved
+	local info = TweenInfo.new(instant and 0 or 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	for inst, map in pairs(bindings) do
+		if typeof(inst) == "Instance" and inst.Parent ~= nil then
+			local goal = {}
+			for prop, key in pairs(map) do
+				goal[prop] = type(key) == "function" and key(resolved) or Theme.Get(key)
+			end
+			local ok = pcall(function() TweenService:Create(inst, info, goal):Play() end)
+			if not ok then
+				for prop, value in pairs(goal) do pcall(function() inst[prop] = value end) end
+			end
+		end
+	end
+	for _, fn in ipairs(listeners) do
+		task.spawn(pcall, fn, resolved, name)
+	end
+	return true
+end
+
+function Theme.GetStrokeTransparency()
+	return Theme.CurrentName == "Light" and 0.9 or 0.93
+end
+
+return Theme
