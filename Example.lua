@@ -52,8 +52,7 @@ local Window = VertoxUI:CreateWindow({
 	KeySystem = {
 		Title = "Veltrox Hub",
 		Subtitle = "Key required to continue",
-		Note = "Press Get Key, finish the steps and paste your key below.
-Demo key: VELTROX-DEMO",
+		Note = "Press Get Key, finish the steps and paste your key below.\nDemo key: VELTROX-DEMO",
 		KeyURL = "https://raw.githubusercontent.com/haktocan/VertoxUI/main/keys.txt",
 		Key = { "VELTROX-DEMO" }, -- offline fallback
 		Link = "https://github.com/haktocan/VertoxUI#-key-system",

@@ -54,6 +54,10 @@ for (const m of modules) {
 }
 if (!names.has("init")) { console.error("  ✗ missing src/init.lua"); ok = false; }
 
+// the showcase script ships too: check it with the same parser
+const examplePath = path.join(__dirname, "Example.lua");
+if (fs.existsSync(examplePath) && !check("Example.lua", fs.readFileSync(examplePath, "utf8"))) ok = false;
+
 if (process.argv.includes("--check")) {
   console.log(ok ? `✓ ${modules.length} modules OK` : "✗ check failed");
   process.exit(ok ? 0 : 1);
