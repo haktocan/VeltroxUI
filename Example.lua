@@ -9,7 +9,7 @@ local function loadVertox()
 	if isfile and readfile and isfile("VertoxUI/main.lua") then
 		return loadstring(readfile("VertoxUI/main.lua"))()
 	end
-	return loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan5345/Vertox-Library/main/dist/main.lua"))()
+	return loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan5345/Vertox-Library/vertoxui-v1/dist/main.lua"))()
 end
 
 local VertoxUI = loadVertox()
