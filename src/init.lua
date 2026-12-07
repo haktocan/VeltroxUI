@@ -19,14 +19,26 @@ local VertoxUI = {
 	Util = Util,
 }
 
+-- Re-execution: shut the previous copy down completely (its key listeners included),
+-- otherwise the old copy keeps reacting to input and can tear down the new GUI.
+local genv = (type(getgenv) == "function" and getgenv()) or _G
+local previous = rawget(genv, "__VertoxUI_Instance")
+if type(previous) == "table" and type(previous.Destroy) == "function" then
+	pcall(previous.Destroy, previous)
+end
+rawset(genv, "__VertoxUI_Instance", VertoxUI)
+
 local function ensureGui(self)
+	if self.Destroyed then return nil end
 	if self.ScreenGui and self.ScreenGui.Parent then return self.ScreenGui end
 	local parent = Util.GetGuiParent()
-	-- replace a previous instance of the library (re-execution)
-	pcall(function()
-		local old = parent:FindFirstChild("VertoxUI")
-		if old then old:Destroy() end
-	end)
+	-- leftover GUI from an older build that had no shutdown hook
+	if not self.ScreenGui then
+		pcall(function()
+			local old = parent:FindFirstChild("VertoxUI")
+			if old then old:Destroy() end
+		end)
+	end
 	local gui = Util.New("ScreenGui", {
 		Name = "VertoxUI",
 		ResetOnSpawn = false,
@@ -43,6 +55,7 @@ end
 
 function VertoxUI:CreateWindow(opts)
 	opts = opts or {}
+	if self.Destroyed then error("[VertoxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
 	if opts.Theme then Theme.Set(opts.Theme, true) end
 	if opts.IconType then Icons.SetType(opts.IconType) end
@@ -53,7 +66,7 @@ function VertoxUI:CreateWindow(opts)
 end
 
 function VertoxUI:Notify(opts)
-	ensureGui(self)
+	if not ensureGui(self) then return nil end
 	return Notify.Send(opts)
 end
 
@@ -81,6 +94,7 @@ function VertoxUI:SetFont(fontFamily)
 end
 
 function VertoxUI:Destroy()
+	self.Destroyed = true
 	for i = #self.Windows, 1, -1 do
 		pcall(function() self.Windows[i]:Destroy() end)
 	end

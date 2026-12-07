@@ -302,6 +302,13 @@ Icons.Glyphs = {
 	["circle-alert"] = "!", ["alert-circle"] = "!", ["circle-check"] = "✓", ["circle-x"] = "✕", ["badge-check"] = "✓",
 }
 
+-- Common names that the icon packs spell differently.
+Icons.Aliases = {
+	home = "house", gear = "settings", cog = "settings", close = "x", ["check-circle"] = "circle-check",
+	["alert-triangle"] = "triangle-alert", ["alert-circle"] = "circle-alert", ["x-circle"] = "circle-x",
+	["bar-chart"] = "chart-bar", ["refresh"] = "refresh-cw", ["trash"] = "trash-2", ["gamepad"] = "gamepad-2",
+}
+
 local remote = nil
 local remoteTried = false
 local remoteLoading = false
@@ -398,6 +405,7 @@ function Icons.Get(icon)
 	local custom = Icons.Custom[iconType .. ":" .. name] or Icons.Custom[name]
 	if custom then return normalize(custom) end
 	local res = fromRemote(name, iconType)
+	if not res and Icons.Aliases[name] then res = fromRemote(Icons.Aliases[name], iconType) end
 	if not res and iconType ~= Icons.DefaultType then
 		res = fromRemote(name, Icons.DefaultType)
 	end
@@ -2406,7 +2414,7 @@ return function(container, opts)
 			self:Set(name)
 			return
 		end
-		if processed or self.Locked then return end
+		if self.Locked or UIS:GetFocusedTextBox() then return end
 		if matches(input) then
 			if self.Mode == "Toggle" then
 				self.Active = not self.Active
@@ -2833,8 +2841,23 @@ return function(container, opts)
 	for _, c in ipairs(Util.MakeSlider(volHit, function(a)
 		if not self.Locked then self:SetVolume(a * 100) end
 	end)) do table.insert(self.Connections, c) end
+	-- Seeking: while dragging only the bar moves; the sound is repositioned once on release.
+	-- (Setting TimePosition on every mouse move makes the audio stutter.)
+	local seeking, seekAlpha = false, 0
+	local function showSeek(a, len)
+		seekFill.Size = UDim2.fromScale(a, 1)
+		seekKnob.Position = UDim2.new(a, 0, 0.5, 0)
+		curLabel.Text = Util.FormatTime(a * len)
+	end
 	for _, c in ipairs(Util.MakeSlider(seekHit, function(a)
-		if not self.Locked and sound.TimeLength > 0 then self:Seek(a * sound.TimeLength) end
+		if self.Locked or sound.TimeLength <= 0 then return end
+		seeking, seekAlpha = true, a
+		showSeek(a, sound.TimeLength)
+	end, function()
+		if seeking then
+			seeking = false
+			self:Seek(seekAlpha * sound.TimeLength)
+		end
 	end)) do table.insert(self.Connections, c) end
 
 	table.insert(self.Connections, sound.Ended:Connect(function()
@@ -2851,15 +2874,13 @@ return function(container, opts)
 	local acc = 0
 	table.insert(self.Connections, RunService.Heartbeat:Connect(function(dt)
 		acc = acc + dt
-		if acc < 0.2 then return end
+		if acc < 0.1 then return end
 		acc = 0
 		local len = sound.TimeLength
-		local pos = sound.TimePosition
-		local a = len > 0 and math.clamp(pos / len, 0, 1) or 0
-		seekFill.Size = UDim2.fromScale(a, 1)
-		seekKnob.Position = UDim2.new(a, 0, 0.5, 0)
-		curLabel.Text = Util.FormatTime(pos)
 		lenLabel.Text = Util.FormatTime(len)
+		if seeking then return end
+		local pos = sound.TimePosition
+		showSeek(len > 0 and math.clamp(pos / len, 0, 1) or 0, len)
 	end))
 
 	self:OnTheme(function()
@@ -3390,7 +3411,7 @@ function Tab:Matches(q)
 end
 function Tab:Lock(msg)
 	self.Locked = true
-	self.Button.BackgroundTransparency = 1
+	self.TabButton.BackgroundTransparency = 1
 	self.TitleLabel.TextTransparency = 0.5
 	if msg then self.LockMessage = msg end
 end
@@ -3452,7 +3473,7 @@ local function createTab(window, parentList, opts, category)
 		Text = tab.Title, TextSize = 15, Color = "SubText", Weight = Enum.FontWeight.Medium,
 		Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 8), 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = btn,
 	})
-	tab.Button = btn
+	tab.TabButton = btn
 	tab.Stroke = stroke
 
 	-- page
@@ -3617,7 +3638,7 @@ function Window.new(library, opts)
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 4, Parent = titleRow,
 		})
 	end
-	if opts.Version ~= false then
+	if opts.Version then
 		local badge = Util.New("Frame", {
 			Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 5,
 			ThemeTag = { BackgroundColor3 = "Element" }, Parent = titleRow,
@@ -3730,9 +3751,12 @@ function Window.new(library, opts)
 	end))
 
 	-- Toggle key
-	table.insert(self.Connections, UIS.InputBegan:Connect(function(input, processed)
-		if processed then return end
-		if input.KeyCode == self.ToggleKey then self:Toggle() end
+	-- gameProcessed is ignored on purpose: Roblox marks Shift keys as processed (shift lock),
+	-- so only a focused TextBox blocks the toggle key.
+	table.insert(self.Connections, UIS.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Keyboard or input.KeyCode ~= self.ToggleKey then return end
+		if UIS:GetFocusedTextBox() then return end
+		self:Toggle()
 	end))
 
 	-- Config manager
@@ -3801,11 +3825,11 @@ end
 
 function Window:_filter(q)
 	for _, tab in ipairs(self.Tabs) do
-		tab.Button.Visible = tab:Matches(q)
+		tab.TabButton.Visible = tab:Matches(q)
 	end
 	for _, cat in ipairs(self.Categories) do
 		local any = false
-		for _, tab in ipairs(cat.Tabs) do if tab.Button.Visible then any = true end end
+		for _, tab in ipairs(cat.Tabs) do if tab.TabButton.Visible then any = true end end
 		cat.Frame.Visible = q == "" or any
 		if q ~= "" then
 			cat.List.Visible = true
@@ -3942,6 +3966,7 @@ function Window:Destroy()
 		for _, el in ipairs(tab.SearchIndex) do
 			if el.OnDestroy then pcall(el.OnDestroy, el) end
 			if el.Connections then Util.Disconnect(el.Connections) end
+			if el.ThemeConns then for _, c in ipairs(el.ThemeConns) do c.Disconnect() end end
 		end
 	end
 	self.Opener:Destroy()
@@ -3976,14 +4001,26 @@ local VertoxUI = {
 	Util = Util,
 }
 
+-- Re-execution: shut the previous copy down completely (its key listeners included),
+-- otherwise the old copy keeps reacting to input and can tear down the new GUI.
+local genv = (type(getgenv) == "function" and getgenv()) or _G
+local previous = rawget(genv, "__VertoxUI_Instance")
+if type(previous) == "table" and type(previous.Destroy) == "function" then
+	pcall(previous.Destroy, previous)
+end
+rawset(genv, "__VertoxUI_Instance", VertoxUI)
+
 local function ensureGui(self)
+	if self.Destroyed then return nil end
 	if self.ScreenGui and self.ScreenGui.Parent then return self.ScreenGui end
 	local parent = Util.GetGuiParent()
-	-- replace a previous instance of the library (re-execution)
-	pcall(function()
-		local old = parent:FindFirstChild("VertoxUI")
-		if old then old:Destroy() end
-	end)
+	-- leftover GUI from an older build that had no shutdown hook
+	if not self.ScreenGui then
+		pcall(function()
+			local old = parent:FindFirstChild("VertoxUI")
+			if old then old:Destroy() end
+		end)
+	end
 	local gui = Util.New("ScreenGui", {
 		Name = "VertoxUI",
 		ResetOnSpawn = false,
@@ -4000,6 +4037,7 @@ end
 
 function VertoxUI:CreateWindow(opts)
 	opts = opts or {}
+	if self.Destroyed then error("[VertoxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
 	if opts.Theme then Theme.Set(opts.Theme, true) end
 	if opts.IconType then Icons.SetType(opts.IconType) end
@@ -4010,7 +4048,7 @@ function VertoxUI:CreateWindow(opts)
 end
 
 function VertoxUI:Notify(opts)
-	ensureGui(self)
+	if not ensureGui(self) then return nil end
 	return Notify.Send(opts)
 end
 
@@ -4038,6 +4076,7 @@ function VertoxUI:SetFont(fontFamily)
 end
 
 function VertoxUI:Destroy()
+	self.Destroyed = true
 	for i = #self.Windows, 1, -1 do
 		pcall(function() self.Windows[i]:Destroy() end)
 	end

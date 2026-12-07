@@ -97,7 +97,7 @@ return function(container, opts)
 			self:Set(name)
 			return
 		end
-		if processed or self.Locked then return end
+		if self.Locked or UIS:GetFocusedTextBox() then return end
 		if matches(input) then
 			if self.Mode == "Toggle" then
 				self.Active = not self.Active

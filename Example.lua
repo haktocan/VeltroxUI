@@ -31,7 +31,6 @@ local Window = VertoxUI:CreateWindow({
 	Title = "Vertox Hub",
 	Author = "VertoxUI",
 	Icon = "lucide:zap",
-	Version = "v1.0",
 	Theme = "Dark",
 	Size = UDim2.fromOffset(720, 480),
 	ToggleKey = Enum.KeyCode.RightShift,
@@ -48,7 +47,7 @@ Home:Banner({
 	Title = "Welcome back, " .. LocalPlayer.DisplayName .. "!",
 	Desc = "VertoxUI is loaded. Explore the tabs on the left or search anything.",
 	Icon = "sparkles",
-	Tag = "VERTOX v1.0",
+	Tag = "VERTOX HUB",
 	Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150",
 })
 

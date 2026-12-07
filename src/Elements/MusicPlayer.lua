@@ -399,8 +399,23 @@ return function(container, opts)
 	for _, c in ipairs(Util.MakeSlider(volHit, function(a)
 		if not self.Locked then self:SetVolume(a * 100) end
 	end)) do table.insert(self.Connections, c) end
+	-- Seeking: while dragging only the bar moves; the sound is repositioned once on release.
+	-- (Setting TimePosition on every mouse move makes the audio stutter.)
+	local seeking, seekAlpha = false, 0
+	local function showSeek(a, len)
+		seekFill.Size = UDim2.fromScale(a, 1)
+		seekKnob.Position = UDim2.new(a, 0, 0.5, 0)
+		curLabel.Text = Util.FormatTime(a * len)
+	end
 	for _, c in ipairs(Util.MakeSlider(seekHit, function(a)
-		if not self.Locked and sound.TimeLength > 0 then self:Seek(a * sound.TimeLength) end
+		if self.Locked or sound.TimeLength <= 0 then return end
+		seeking, seekAlpha = true, a
+		showSeek(a, sound.TimeLength)
+	end, function()
+		if seeking then
+			seeking = false
+			self:Seek(seekAlpha * sound.TimeLength)
+		end
 	end)) do table.insert(self.Connections, c) end
 
 	table.insert(self.Connections, sound.Ended:Connect(function()
@@ -417,15 +432,13 @@ return function(container, opts)
 	local acc = 0
 	table.insert(self.Connections, RunService.Heartbeat:Connect(function(dt)
 		acc = acc + dt
-		if acc < 0.2 then return end
+		if acc < 0.1 then return end
 		acc = 0
 		local len = sound.TimeLength
-		local pos = sound.TimePosition
-		local a = len > 0 and math.clamp(pos / len, 0, 1) or 0
-		seekFill.Size = UDim2.fromScale(a, 1)
-		seekKnob.Position = UDim2.new(a, 0, 0.5, 0)
-		curLabel.Text = Util.FormatTime(pos)
 		lenLabel.Text = Util.FormatTime(len)
+		if seeking then return end
+		local pos = sound.TimePosition
+		showSeek(len > 0 and math.clamp(pos / len, 0, 1) or 0, len)
 	end))
 
 	self:OnTheme(function()

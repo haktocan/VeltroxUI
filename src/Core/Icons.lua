@@ -37,6 +37,13 @@ Icons.Glyphs = {
 	["circle-alert"] = "!", ["alert-circle"] = "!", ["circle-check"] = "✓", ["circle-x"] = "✕", ["badge-check"] = "✓",
 }
 
+-- Common names that the icon packs spell differently.
+Icons.Aliases = {
+	home = "house", gear = "settings", cog = "settings", close = "x", ["check-circle"] = "circle-check",
+	["alert-triangle"] = "triangle-alert", ["alert-circle"] = "circle-alert", ["x-circle"] = "circle-x",
+	["bar-chart"] = "chart-bar", ["refresh"] = "refresh-cw", ["trash"] = "trash-2", ["gamepad"] = "gamepad-2",
+}
+
 local remote = nil
 local remoteTried = false
 local remoteLoading = false
@@ -133,6 +140,7 @@ function Icons.Get(icon)
 	local custom = Icons.Custom[iconType .. ":" .. name] or Icons.Custom[name]
 	if custom then return normalize(custom) end
 	local res = fromRemote(name, iconType)
+	if not res and Icons.Aliases[name] then res = fromRemote(Icons.Aliases[name], iconType) end
 	if not res and iconType ~= Icons.DefaultType then
 		res = fromRemote(name, Icons.DefaultType)
 	end

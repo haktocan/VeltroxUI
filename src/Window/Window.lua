@@ -46,7 +46,7 @@ function Tab:Matches(q)
 end
 function Tab:Lock(msg)
 	self.Locked = true
-	self.Button.BackgroundTransparency = 1
+	self.TabButton.BackgroundTransparency = 1
 	self.TitleLabel.TextTransparency = 0.5
 	if msg then self.LockMessage = msg end
 end
@@ -108,7 +108,7 @@ local function createTab(window, parentList, opts, category)
 		Text = tab.Title, TextSize = 15, Color = "SubText", Weight = Enum.FontWeight.Medium,
 		Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 8), 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = btn,
 	})
-	tab.Button = btn
+	tab.TabButton = btn
 	tab.Stroke = stroke
 
 	-- page
@@ -273,7 +273,7 @@ function Window.new(library, opts)
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 4, Parent = titleRow,
 		})
 	end
-	if opts.Version ~= false then
+	if opts.Version then
 		local badge = Util.New("Frame", {
 			Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X, LayoutOrder = 5,
 			ThemeTag = { BackgroundColor3 = "Element" }, Parent = titleRow,
@@ -386,9 +386,12 @@ function Window.new(library, opts)
 	end))
 
 	-- Toggle key
-	table.insert(self.Connections, UIS.InputBegan:Connect(function(input, processed)
-		if processed then return end
-		if input.KeyCode == self.ToggleKey then self:Toggle() end
+	-- gameProcessed is ignored on purpose: Roblox marks Shift keys as processed (shift lock),
+	-- so only a focused TextBox blocks the toggle key.
+	table.insert(self.Connections, UIS.InputBegan:Connect(function(input)
+		if input.UserInputType ~= Enum.UserInputType.Keyboard or input.KeyCode ~= self.ToggleKey then return end
+		if UIS:GetFocusedTextBox() then return end
+		self:Toggle()
 	end))
 
 	-- Config manager
@@ -457,11 +460,11 @@ end
 
 function Window:_filter(q)
 	for _, tab in ipairs(self.Tabs) do
-		tab.Button.Visible = tab:Matches(q)
+		tab.TabButton.Visible = tab:Matches(q)
 	end
 	for _, cat in ipairs(self.Categories) do
 		local any = false
-		for _, tab in ipairs(cat.Tabs) do if tab.Button.Visible then any = true end end
+		for _, tab in ipairs(cat.Tabs) do if tab.TabButton.Visible then any = true end end
 		cat.Frame.Visible = q == "" or any
 		if q ~= "" then
 			cat.List.Visible = true
@@ -598,6 +601,7 @@ function Window:Destroy()
 		for _, el in ipairs(tab.SearchIndex) do
 			if el.OnDestroy then pcall(el.OnDestroy, el) end
 			if el.Connections then Util.Disconnect(el.Connections) end
+			if el.ThemeConns then for _, c in ipairs(el.ThemeConns) do c.Disconnect() end end
 		end
 	end
 	self.Opener:Destroy()
