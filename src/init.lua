@@ -7,9 +7,10 @@ local Icons = require("Core/Icons")
 local Config = require("Core/Config")
 local Notify = require("Core/Notify")
 local Window = require("Window/Window")
+local KeySystem = require("Core/KeySystem")
 
 local VertoxUI = {
-	Version = "1.1.0",
+	Version = "1.2.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -19,6 +20,7 @@ local VertoxUI = {
 	Util = Util,
 	Assets = require("Core/Assets"),
 	NotifyConfig = Notify, -- .Max, .Width, .DefaultSound
+	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
 }
 
 -- Re-execution: shut the previous copy down completely (its key listeners included),
@@ -62,9 +64,34 @@ function VertoxUI:CreateWindow(opts)
 	if opts.Theme then Theme.Set(opts.Theme, true) end
 	if opts.IconType then Icons.SetType(opts.IconType) end
 	if opts.Font then Util.FontFamily = opts.Font end
+	if opts.KeySystem then
+		local ks = type(opts.KeySystem) == "table" and opts.KeySystem or {}
+		ks.Title = ks.Title or opts.Title
+		ks.Logo = ks.Logo or opts.Logo
+		ks.Icon = ks.Icon or (not opts.Logo and opts.Icon) or nil
+		ks.Folder = ks.Folder or (type(opts.Config) == "table" and opts.Config.Folder) or "VertoxUI"
+		if not self:KeySystem(ks) then
+			-- closed without a valid key: shut down and stop the calling script here
+			self:Destroy()
+			coroutine.yield()
+			return nil
+		end
+	end
 	local win = Window.new(self, opts)
 	table.insert(self.Windows, win)
 	return win
+end
+
+-- Blocking key prompt; returns valid:boolean, key:string?
+-- (CreateWindow runs this for you when opts.KeySystem is set)
+function VertoxUI:KeySystem(opts)
+	local gui = ensureGui(self)
+	if not gui then return false end
+	return KeySystem.Prompt(gui, opts or {})
+end
+
+function VertoxUI:ClearSavedKey(folder)
+	KeySystem.ClearSaved({ Folder = folder })
 end
 
 function VertoxUI:Notify(opts)

@@ -52,6 +52,20 @@ local Window = VertoxUI:CreateWindow({
 	Intro = { Title = "Veltrox Hub", Subtitle = "Loading your scripts...", Duration = 2 },
 	Profile = { Status = "Premium", StatusColor = "Accent" },
 	Config = { Folder = "VeltroxHub" },
+
+	-- Key system: the window is only built after a valid key.
+	-- Keys are read from keys.txt in the repo, so they can be changed without updating the script.
+	-- For Work.ink use Provider = "workink"; for your own server use API = { URL = ".../check?key={key}&hwid={hwid}" }.
+	KeySystem = {
+		Title = "Veltrox Hub",
+		Subtitle = "Key required to continue",
+		Note = "Press Get Key, finish the steps and paste your key below.
+Demo key: VELTROX-DEMO",
+		KeyURL = "https://raw.githubusercontent.com/haktocan/VertoxUI/main/keys.txt",
+		Key = { "VELTROX-DEMO" }, -- offline fallback
+		Link = "https://github.com/haktocan/VertoxUI#-key-system",
+		SaveKey = true,
+	},
 })
 
 ----------------------------------------------------------------------
