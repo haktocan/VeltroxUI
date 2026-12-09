@@ -14,7 +14,7 @@ local LocalPlayer = Players.LocalPlayer
 local ASSETS = "https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/"
 local LOGO = ASSETS .. "veltrox-logo.png"
 local EMBLEM = ASSETS .. "veltrox-emblem.png"
-local DISCORD = "discord.gg/veltrox" -- your Discord invite
+local DISCORD = "https://discord.gg/5rGn2s3af" -- your Discord invite
 
 -- A custom palette on top of the built-in themes
 VeltroxUI:AddTheme("Veltrox", {
