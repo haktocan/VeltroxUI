@@ -1,4 +1,4 @@
--- VertoxUI / Elements / Slider
+-- VeltroxUI / Elements / Slider
 -- opts: Title, Desc, Icon, Min, Max, Default, Step, Suffix, Flag, Callback
 --       (WindUI-style opts.Value = { Min, Max, Default } also accepted)
 

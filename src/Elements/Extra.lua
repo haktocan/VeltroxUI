@@ -1,4 +1,4 @@
--- VertoxUI / Elements / Extra
+-- VeltroxUI / Elements / Extra
 -- Code block, Image, Progress bar and Discord invite card.
 
 local Util = require("Core/Util")

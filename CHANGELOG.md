@@ -1,12 +1,36 @@
 # Changelog
 
+## 1.4.0
+
+### Changed
+- **Renamed VertoxUI → VeltroxUI.** The repo is now `haktocan/VeltroxUI`; old links redirect.
+  Running the new version also shuts down an old VertoxUI copy that is still open.
+  The asset cache moved to `VeltroxUI/assets`.
+
+### Added
+- **Settings page in one line:** `Window:SettingsTab()` adds theme, accent color, font, UI scale,
+  window transparency, animations, toggle key, watermark, sounds, notification position, background
+  and configs. Each player's choices are saved to `<Config.Folder>/interface.json` and restored on the
+  next run. A Reset button restores the script's defaults.
+- **Sounds:** 10 original built-in sounds (`assets/sounds`, made by `tools/make_sounds.py`) plus Roblox's own `Tick`. Each
+  notification type has its own sound. `SetNotifySound`, `SetSoundVolume`, `SetUISounds`, `PlaySound`,
+  per-notification `Sound` / `SoundVolume`, per-button and per-toggle `Sound`, and a `Sounds` option
+  in `CreateWindow`.
+- **Fonts:** `VeltroxUI:SetFont(name)` switches live (text already on screen changes too).
+  13 font presets, see `VeltroxUI:GetFonts()`. `Font` option in `CreateWindow`.
+- **Window transparency:** `Window:SetTransparency(value)` and the `Transparency` option.
+- **Animation speed:** `VeltroxUI:SetAnimationSpeed(speed)`, 0 turns animations off.
+
+### Fixed
+- `Window:Watermark():Destroy()` now clears the window's watermark reference.
+
 ## 1.3.0
 
 ### Added
 - **GIF support everywhere.** GIFs are decoded in Luau and play in window backgrounds, banners, images,
   icons and notifications. Discord GIF links work. Decoding is spread over frames, so the game never
   freezes. Uses `EditableImage` when the executor has it, and PNG frames cached on disk otherwise.
-  Quality is set in `VertoxUI.Assets.GifSettings`.
+  Quality is set in `VeltroxUI.Assets.GifSettings`.
 - **New loading screen** after the key: blurred backdrop, spinning ring, logo, step text, progress bar
   and percentage. Options: `Intro = { Title, Steps, Duration, Blur, Image }`.
 - **New elements:** `Code` (Luau highlighting + copy button), `Image`, `Progress`, `Discord` invite card.
@@ -15,8 +39,8 @@
 - **Responsive scaling:** the window fits any screen and re-fits on rotation and resize.
   `Scale` option and `Window:SetScale(multiplier)`.
 - `Window:SetBackgroundTransparency(value)` changes the background without reloading it.
-- `VertoxUI:OnThemeChanged(fn)`.
-- `VertoxUI.Gif` (GIF decoder and PNG encoder) and `VertoxUI.Assets.HttpGet`.
+- `VeltroxUI:OnThemeChanged(fn)`.
+- `VeltroxUI.Gif` (GIF decoder and PNG encoder) and `VeltroxUI.Assets.HttpGet`.
 - Anonymous profile card (`Profile = { Anonymous = true }`) for screenshots and videos.
 
 ### Fixed

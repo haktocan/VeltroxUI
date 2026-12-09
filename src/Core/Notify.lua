@@ -1,13 +1,16 @@
--- VertoxUI / Core / Notify
+-- VeltroxUI / Core / Notify
 -- Stacked toast notifications.
 -- opts: Title, Content, Type ("Info" | "Success" | "Warning" | "Error"), Icon, Image (avatar/logo, any asset source),
 --       Duration (seconds, 0 = stays until closed), Buttons = { { Title, Icon, Variant = "Primary", Callback } },
---       Callback (click on the card), OnClose, Sound (asset id), Color (theme key overriding the type color)
+--       Callback (click on the card), OnClose, Color (theme key overriding the type color),
+--       Sound (preset name, asset id, link or file; false = silent; default comes from Sounds.Notify),
+--       SoundVolume (0 - 1, multiplies the notification volume)
 
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Assets = require("Core/Assets")
+local Sounds = require("Core/Sounds")
 
 local RunService = game:GetService("RunService")
 
@@ -16,7 +19,7 @@ local Notify = {}
 Notify.Position = "BottomRight" -- BottomRight | TopRight | BottomLeft | TopLeft
 Notify.Max = 5
 Notify.Width = 330
-Notify.DefaultSound = nil
+Notify.DefaultSound = nil -- legacy: one sound for every type (use Sounds.Notify instead)
 
 local holder
 local active = {}
@@ -252,20 +255,9 @@ function Notify.Send(opts)
 		task.spawn(oldest.Close, oldest)
 	end
 
-	local soundId = opts.Sound or Notify.DefaultSound
-	if soundId then
-		task.spawn(function()
-			local id = Assets.Resolve(soundId, "audio")
-			if not id then return end
-			local s = Instance.new("Sound")
-			s.SoundId = id
-			s.Volume = 0.5
-			s.Parent = game:GetService("SoundService")
-			s:Play()
-			s.Ended:Connect(function() s:Destroy() end)
-			task.delay(10, function() if s.Parent then s:Destroy() end end)
-		end)
-	end
+	local sound = opts.Sound
+	if sound == nil then sound = Notify.DefaultSound end
+	Sounds.PlayNotify(TypeStyle[opts.Type or "Info"] and (opts.Type or "Info") or "Info", sound, opts.SoundVolume)
 
 	task.defer(function()
 		local h = card.AbsoluteSize.Y

@@ -1,4 +1,4 @@
--- VertoxUI / Core / Theme
+-- VeltroxUI / Core / Theme
 -- Theme registry, live binding of instance properties and runtime switching.
 
 local TweenService = game:GetService("TweenService")
@@ -158,7 +158,7 @@ end
 function Theme.Set(name, instant)
 	local resolved = resolve(name)
 	if not resolved then
-		warn("[VertoxUI] Unknown theme: " .. tostring(name))
+		warn("[VeltroxUI] Unknown theme: " .. tostring(name))
 		return false
 	end
 	Theme.CurrentName = name

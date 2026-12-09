@@ -1,6 +1,7 @@
--- VertoxUI / Elements / Toggle (also Checkbox via opts.Type = "Checkbox")
+-- VeltroxUI / Elements / Toggle (also Checkbox via opts.Type = "Checkbox")
 
 local Util = require("Core/Util")
+local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
 
@@ -78,6 +79,7 @@ return function(container, opts)
 
 	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
 		if self.Locked then return end
+		if opts.Sound ~= nil then Sounds.Play(opts.Sound, opts.SoundVolume) else Sounds.PlayUI("Toggle") end
 		self:Set(not self.Value)
 	end))
 

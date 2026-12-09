@@ -1,4 +1,4 @@
--- VertoxUI / Core / Gif
+-- VeltroxUI / Core / Gif
 -- Pure Luau GIF decoder (GIF87a/89a: global/local palettes, transparency, interlace, disposal 0-3)
 -- plus a minimal PNG writer, used to play animated GIFs where Roblox cannot.
 -- Frames are composited straight at the output size (nearest neighbour) to keep it cheap,

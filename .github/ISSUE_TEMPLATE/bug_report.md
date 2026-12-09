@@ -14,9 +14,9 @@ A short description of the bug.
 ```
 
 **Console output**
-Paste any `[VertoxUI]` warnings or errors from the developer console (F9).
+Paste any `[VeltroxUI]` warnings or errors from the developer console (F9).
 
 **Setup**
 - Executor:
 - Device: PC / phone / tablet
-- VertoxUI version (`VertoxUI.Version`):
+- VeltroxUI version (`VeltroxUI.Version`):

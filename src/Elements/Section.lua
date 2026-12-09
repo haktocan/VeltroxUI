@@ -1,4 +1,4 @@
--- VertoxUI / Elements / Section, Group, Divider, Space
+-- VeltroxUI / Elements / Section, Group, Divider, Space
 -- A Section is a collapsible container that accepts every element method.
 
 local Util = require("Core/Util")

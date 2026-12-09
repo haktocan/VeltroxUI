@@ -1,4 +1,4 @@
--- VertoxUI key system: a blocking key prompt shown before the window is built.
+-- VeltroxUI key system: a blocking key prompt shown before the window is built.
 -- opts:
 --   Title, Subtitle, Note, Logo (any asset source), Icon
 --   Key        = "KEY" | { "KEY1", "KEY2" }          static keys
@@ -40,7 +40,7 @@ local function fsCall(name, ...)
 end
 
 local function keyPath(opts)
-	return tostring(opts.Folder or "VertoxUI") .. "/key.txt"
+	return tostring(opts.Folder or "VeltroxUI") .. "/key.txt"
 end
 
 function KeySystem.LoadSaved(opts)
@@ -53,7 +53,7 @@ function KeySystem.LoadSaved(opts)
 end
 
 function KeySystem.Save(opts, key)
-	local folder = tostring(opts.Folder or "VertoxUI")
+	local folder = tostring(opts.Folder or "VeltroxUI")
 	if not fsCall("isfolder", folder) then fsCall("makefolder", folder) end
 	fsCall("writefile", keyPath(opts), key)
 end
@@ -254,7 +254,7 @@ function KeySystem.Prompt(gui, opts)
 	local finished = false
 
 	local overlay = Util.New("Frame", {
-		Name = "VertoxKeySystem", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+		Name = "VeltroxKeySystem", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
 		ThemeTag = { BackgroundColor3 = "Overlay" }, ZIndex = 300, Parent = gui,
 	})
 	local card = Util.New("CanvasGroup", {

@@ -1,4 +1,4 @@
-// VertoxUI bundler: packs src/**/*.lua into a single dist/main.lua
+// VeltroxUI bundler: packs src/**/*.lua into a single dist/main.lua
 // Usage: node build.js            (build + syntax check)
 //        node build.js --check     (syntax check only)
 const fs = require("fs");
@@ -65,7 +65,7 @@ if (process.argv.includes("--check")) {
 
 // --- bundle ------------------------------------------------------------------
 const header = `--[[
-  VertoxUI v${pkg.version} — modern Roblox UI library
+  VeltroxUI v${pkg.version} — modern Roblox UI library
   Bundled ${new Date().toISOString().slice(0, 10)} from ${modules.length} modules. Do not edit; edit src/ and run \`node build.js\`.
 ]]
 local __VMODULES, __VCACHE, __VLOADING = {}, {}, {}
@@ -73,8 +73,8 @@ local function __vrequire(name)
 	local cached = __VCACHE[name]
 	if cached ~= nil then return cached end
 	local loader = __VMODULES[name]
-	if not loader then error("[VertoxUI] module not found: " .. tostring(name), 2) end
-	if __VLOADING[name] then error("[VertoxUI] circular require: " .. tostring(name), 2) end
+	if not loader then error("[VeltroxUI] module not found: " .. tostring(name), 2) end
+	if __VLOADING[name] then error("[VeltroxUI] circular require: " .. tostring(name), 2) end
 	__VLOADING[name] = true
 	local result = loader(__vrequire)
 	__VLOADING[name] = nil

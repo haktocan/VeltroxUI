@@ -1,4 +1,4 @@
--- VertoxUI / Core / Util
+-- VeltroxUI / Core / Util
 -- Instance factory, tweens, drag/resize helpers and safe service access.
 
 local Theme = require("Core/Theme")
@@ -32,6 +32,51 @@ Util.FontFamily = "rbxasset://fonts/families/BuilderSans.json"
 
 function Util.Font(weight)
 	return Font.new(Util.FontFamily, weight or Enum.FontWeight.Medium, Enum.FontStyle.Normal)
+end
+
+-- Fonts that ship with every Roblox client
+Util.FontPresets = {
+	"Builder Sans", "Montserrat", "Nunito", "Roboto", "Ubuntu", "Source Sans Pro", "Titillium Web",
+	"Josefin Sans", "Oswald", "Fredoka One", "Michroma", "Jura", "Press Start 2P",
+}
+local fontFiles = {}
+for _, name in ipairs(Util.FontPresets) do
+	local file = name:gsub("%s", "")
+	fontFiles[file:lower()] = file
+end
+
+-- ResolveFont("Montserrat" | "rbxasset://fonts/families/X.json" | Font | Enum.Font) -> family path | nil
+function Util.ResolveFont(font)
+	if typeof(font) == "Font" then return font.Family end
+	if typeof(font) == "EnumItem" then
+		local ok, f = pcall(Font.fromEnum, font)
+		return ok and f.Family or nil
+	end
+	if type(font) ~= "string" or font == "" then return nil end
+	if font:find("^rbxasset") then return font end
+	local compact = font:gsub("[%s%-_]", "")
+	return "rbxasset://fonts/families/" .. (fontFiles[compact:lower()] or compact) .. ".json"
+end
+
+-- SetFont(font, roots): switch the UI font; text already on screen under roots changes too
+-- (text in other fonts, like code blocks, keeps its own font)
+function Util.SetFont(font, roots)
+	local family = Util.ResolveFont(font)
+	if not family then return false end
+	local old = Util.FontFamily
+	Util.FontFamily = family
+	if family == old then return true end
+	for _, root in ipairs(roots or {}) do
+		if typeof(root) == "Instance" then
+			for _, d in ipairs(root:GetDescendants()) do
+				if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+					local f = d.FontFace
+					if f.Family == old then d.FontFace = Font.new(family, f.Weight, f.Style) end
+				end
+			end
+		end
+	end
+	return true
 end
 
 -- Instance builder ---------------------------------------------------------
@@ -130,10 +175,15 @@ function Util.Label(props)
 end
 
 -- Tweens -------------------------------------------------------------------
+-- AnimationSpeed: 1 = normal, 2 = twice as fast, 0.5 = slower, 0 = no animations
+Util.AnimationSpeed = 1
+
 function Util.Tween(inst, time, props, style, direction)
 	if not inst then return nil end
+	local speed = tonumber(Util.AnimationSpeed) or 1
+	time = speed <= 0 and 0 or (time or 0.2) / speed
 	local ok, tw = pcall(function()
-		return TweenService:Create(inst, TweenInfo.new(time or 0.2, style or Enum.EasingStyle.Quint, direction or Enum.EasingDirection.Out), props)
+		return TweenService:Create(inst, TweenInfo.new(time, style or Enum.EasingStyle.Quint, direction or Enum.EasingDirection.Out), props)
 	end)
 	if ok and tw then
 		tw:Play()
@@ -152,7 +202,7 @@ function Util.SafeCall(fn, ...)
 	local n = select("#", ...)
 	task.spawn(function()
 		local ok, err = pcall(fn, unpack(args, 1, n))
-		if not ok then warn("[VertoxUI] callback error: " .. tostring(err)) end
+		if not ok then warn("[VeltroxUI] callback error: " .. tostring(err)) end
 	end)
 end
 

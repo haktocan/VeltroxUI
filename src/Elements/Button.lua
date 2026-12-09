@@ -1,7 +1,8 @@
--- VertoxUI / Elements / Button
+-- VeltroxUI / Elements / Button
 -- Variants: "Default", "Highlight" (accent outline), "Primary", "Success", "Danger", "Warning", "Lime"
 
 local Util = require("Core/Util")
+local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
@@ -84,6 +85,8 @@ return function(container, opts)
 	end))
 	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
 		if self.Locked then return end
+		-- Sound = "Chime" / asset id / link plays on click; otherwise the UI click sound (if switched on)
+		if opts.Sound ~= nil then Sounds.Play(opts.Sound, opts.SoundVolume) else Sounds.PlayUI("Click") end
 		Util.SafeCall(self.Callback)
 	end))
 

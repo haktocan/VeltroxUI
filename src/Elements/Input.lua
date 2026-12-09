@@ -1,4 +1,4 @@
--- VertoxUI / Elements / Input
+-- VeltroxUI / Elements / Input
 -- opts: Title, Desc, Icon, Placeholder, Default, Numeric, MultiLine, Live, ClearOnFocus, MaxLength, Flag, Callback
 
 local Util = require("Core/Util")

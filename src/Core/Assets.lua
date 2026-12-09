@@ -1,4 +1,4 @@
--- VertoxUI / Core / Assets
+-- VeltroxUI / Core / Assets
 -- Turns any media source into something Roblox can display or play:
 --   12345 / "12345" / "rbxassetid://12345"        -> rbxassetid://12345
 --   "rbxasset://", "rbxthumb://"                   -> unchanged
@@ -13,7 +13,7 @@ local Gif = require("Core/Gif")
 
 local Assets = {}
 
-Assets.Folder = "VertoxUI/assets"
+Assets.Folder = "VeltroxUI/assets"
 
 -- GIF playback quality. Lower these for weaker devices.
 local mobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
@@ -93,7 +93,7 @@ local function ensureFolder()
 	pcall(function()
 		local mk, isf = fn("makefolder"), fn("isfolder")
 		if mk then
-			if not (isf and isf("VertoxUI")) then mk("VertoxUI") end
+			if not (isf and isf("VeltroxUI")) then mk("VeltroxUI") end
 			if not (isf and isf(Assets.Folder)) then mk(Assets.Folder) end
 		end
 	end)
@@ -497,7 +497,7 @@ function Assets.Apply(inst, src, prop, onDone)
 			if id and tokens[inst] == token then inst[prop] = id end
 			ok = id ~= nil
 		end
-		if not ok then warn("[VertoxUI] image '" .. tostring(src):sub(1, 90) .. "': " .. tostring(err)) end
+		if not ok then warn("[VeltroxUI] image '" .. tostring(src):sub(1, 90) .. "': " .. tostring(err)) end
 		if onDone and tokens[inst] == token then onDone(ok, err) end
 	end)
 end

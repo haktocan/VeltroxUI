@@ -1,8 +1,9 @@
--- VertoxUI / Elements / Dropdown
+-- VeltroxUI / Elements / Dropdown
 -- opts: Title, Desc, Icon, Values, Default (value or table), Multi, AllowNone, Search, Flag, Callback
 -- Values may be strings or { Title = "...", Icon = "..." } tables.
 
 local Util = require("Core/Util")
+local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
@@ -174,7 +175,10 @@ return function(container, opts)
 				TextTruncate = Enum.TextTruncate.AtEnd, Parent = frame,
 			})
 			local check = Icons.Create("check", { Size = 14, Color = "Accent", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Parent = frame })
-			frame.MouseButton1Click:Connect(function() choose(name) end)
+			frame.MouseButton1Click:Connect(function()
+				Sounds.PlayUI("Click")
+				choose(name)
+			end)
 			frame.MouseEnter:Connect(function()
 				if not isSelected(name) then Util.Tween(frame, 0.12, { BackgroundTransparency = 0.5 }) end
 			end)

@@ -1,4 +1,4 @@
--- VertoxUI / Elements / Keybind
+-- VeltroxUI / Elements / Keybind
 -- opts: Title, Desc, Icon, Default ("Q" | Enum.KeyCode.Q), Flag, Callback(keyName) on press,
 --       ChangedCallback(keyName) on rebind, Mode ("Press" | "Toggle" | "Hold")
 

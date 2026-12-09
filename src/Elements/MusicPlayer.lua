@@ -1,4 +1,4 @@
--- VertoxUI / Elements / MusicPlayer
+-- VeltroxUI / Elements / MusicPlayer
 -- A media card driving a local Sound in SoundService.
 -- opts: Title, Tracks = { { Name, Id, Artist } }, Volume (0-100), Loop, AutoNext, AllowCustom, Flag, OnTrackChanged
 
@@ -93,7 +93,7 @@ return function(container, opts)
 
 	-- Sound -----------------------------------------------------------------
 	local sound = Instance.new("Sound")
-	sound.Name = "VertoxAudio_" .. Util.RandomName()
+	sound.Name = "VeltroxAudio_" .. Util.RandomName()
 	sound.Volume = self.Volume / 100 * 2
 	sound.Looped = self.Loop
 	local okParent = pcall(function() sound.Parent = game:GetService("SoundService") end)

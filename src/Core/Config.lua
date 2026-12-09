@@ -1,4 +1,4 @@
--- VertoxUI / Core / Config
+-- VeltroxUI / Core / Config
 -- Profile-based JSON settings. Uses executor file APIs when present
 -- (writefile/readfile/isfile/makefolder/listfiles/delfile), otherwise an in-memory store.
 
@@ -32,7 +32,7 @@ function FS.Write(path, contents)
 	if FS.Available() then
 		local ok, err = pcall(writefile, path, contents)
 		if ok then return true end
-		warn("[VertoxUI] writefile failed, using memory: " .. tostring(err))
+		warn("[VeltroxUI] writefile failed, using memory: " .. tostring(err))
 	end
 	memoryStore[path] = contents
 	return true
@@ -136,11 +136,11 @@ local function decode(kind, value)
 end
 
 -- Manager ---------------------------------------------------------------------
--- library: VertoxUI library (for Flags); folder: root folder name
+-- library: VeltroxUI library (for Flags); folder: root folder name
 function Config.new(library, folder)
 	local self = setmetatable({}, Config)
 	self.Library = library
-	self.Folder = folder or "VertoxUI"
+	self.Folder = folder or "VeltroxUI"
 	self.ConfigFolder = self.Folder .. "/configs"
 	self.Persistent = FS.Available()
 	FS.MakeFolder(self.Folder)
@@ -155,7 +155,7 @@ function Config:_path(name)
 end
 
 function Config:Serialize()
-	local data = { __vertox = 1, flags = {} }
+	local data = { __veltrox = 1, flags = {} }
 	for flag, element in pairs(self.Library.Flags) do
 		if element.Get and element.Save ~= false then
 			local ok, value = pcall(function() return element:Get() end)

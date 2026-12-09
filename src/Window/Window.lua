@@ -1,8 +1,9 @@
--- VertoxUI / Window
+-- VeltroxUI / Window
 -- Window shell: topbar (controls, title, version badge, drag), sidebar
 -- (search, collapsible categories, icon-badge tabs, profile card) and content pages.
 
 local Util = require("Core/Util")
+local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Config = require("Core/Config")
@@ -147,6 +148,7 @@ local function createTab(window, parentList, opts, category)
 			window.Library:Notify({ Title = tab.Title, Content = tab.LockMessage or "This tab is locked.", Type = "Warning", Icon = "lock", Duration = 3 })
 			return
 		end
+		if window.CurrentTab ~= tab then Sounds.PlayUI("Tab") end
 		window:SelectTab(tab)
 	end)
 
@@ -180,7 +182,7 @@ function Window.new(library, opts)
 	opts = opts or {}
 	local self = setmetatable({}, Window)
 	self.Library = library
-	self.Title = opts.Title or "Vertox Hub"
+	self.Title = opts.Title or "Veltrox Hub"
 	self.Icon = opts.Icon
 	self.Tabs = {}
 	self.Categories = {}
@@ -195,7 +197,7 @@ function Window.new(library, opts)
 	self.ScaleMultiplier = tonumber(opts.Scale) or 1
 
 	local main = Util.New("Frame", {
-		Name = "VertoxWindow",
+		Name = "VeltroxWindow",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = self.Size,
@@ -367,7 +369,7 @@ function Window.new(library, opts)
 
 	-- Floating open button (shown when window is closed)
 	local opener = Util.New("TextButton", {
-		Name = "VertoxOpen", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0),
+		Name = "VeltroxOpen", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(0, 40), AutomaticSize = Enum.AutomaticSize.X,
 		Visible = false, ThemeTag = { BackgroundColor3 = "Background" }, Parent = library.ScreenGui,
 	})
@@ -427,6 +429,8 @@ function Window.new(library, opts)
 	local themeConn = Theme.OnChanged(applyThemeBackground)
 	table.insert(self.Connections, { Disconnect = themeConn.Disconnect })
 
+	if opts.Transparency then self:SetTransparency(opts.Transparency) end
+
 	-- intro splash, then open animation
 	if opts.Intro then
 		self:_intro(type(opts.Intro) == "table" and opts.Intro or {}, opts)
@@ -463,7 +467,8 @@ function Window:SetBackground(src, transparency, fromTheme)
 				Assets.Stop(img) -- stop GIF playback, free its frames
 			end
 		end)
-		Util.Tween(self.Content, 0.3, { BackgroundTransparency = 0 })
+		self._backgroundActive = false
+		Util.Tween(self.Content, 0.3, { BackgroundTransparency = self:_contentAlpha() })
 		return
 	end
 	img.Visible = true
@@ -480,7 +485,23 @@ function Window:SetBackground(src, transparency, fromTheme)
 			end
 		end)
 	end
-	Util.Tween(self.Content, 0.3, { BackgroundTransparency = self._contentTransparency or 0.18 })
+	self._backgroundActive = true
+	Util.Tween(self.Content, 0.3, { BackgroundTransparency = self:_contentAlpha() })
+end
+
+-- content panel transparency: lets a background image show through, combined with the window transparency
+function Window:_contentAlpha()
+	local base = self._backgroundActive and (self._contentTransparency or 0.18) or 0
+	local v = self.Transparency or 0
+	return 1 - (1 - base) * (1 - v)
+end
+
+-- SetTransparency(0 - 0.9): 0 = solid window, higher = the game shows through the window panels
+function Window:SetTransparency(v)
+	v = math.clamp(tonumber(v) or 0, 0, 0.9)
+	self.Transparency = v
+	Util.Tween(self.BackgroundFrame, 0.2, { BackgroundTransparency = v })
+	Util.Tween(self.Content, 0.2, { BackgroundTransparency = self:_contentAlpha() })
 end
 
 -- Change only the background image transparency (no reload)
@@ -499,14 +520,14 @@ function Window:_intro(intro, opts)
 	self._introRunning = true
 	local alive = true
 	local root = Util.New("Frame", {
-		Name = "VertoxIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+		Name = "VeltroxIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
 		ThemeTag = { BackgroundColor3 = "Overlay" }, ZIndex = 200, Parent = gui,
 	})
 	local blur = nil
 	if intro.Blur ~= false then
 		pcall(function()
 			blur = Instance.new("BlurEffect")
-			blur.Name = "VertoxIntroBlur"
+			blur.Name = "VeltroxIntroBlur"
 			blur.Size = 0
 			blur.Parent = workspace.CurrentCamera
 		end)
@@ -849,6 +870,12 @@ function Window:Tab(opts)
 	return createTab(self, self.TabList, opts, nil)
 end
 
+-- A ready-made settings page (theme, font, scale, sounds, notifications, background, configs).
+-- What the player changes is saved and restored on the next run. See Window/Settings.lua.
+function Window:SettingsTab(opts)
+	return require("Window/Settings")(self, opts)
+end
+
 function Window:SelectTab(tab)
 	if type(tab) == "number" then tab = self.Tabs[tab] end
 	if not tab or tab == self.CurrentTab then return end
@@ -950,7 +977,7 @@ function Window:Watermark(opts)
 	pcall(function() inset = Util.Services.GuiService:GetGuiInset().Y end)
 	local right = opts.Position == "TopRight"
 	local bar = Util.New("Frame", {
-		Name = "VertoxWatermark", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 32),
+		Name = "VeltroxWatermark", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 32),
 		AnchorPoint = Vector2.new(right and 1 or 0, 0),
 		Position = right and UDim2.new(1, -12, 0, inset + 8) or UDim2.fromOffset(12, inset + 8),
 		BackgroundTransparency = 0.06, ThemeTag = { BackgroundColor3 = "Background" }, ZIndex = 150, Parent = gui,
@@ -994,11 +1021,13 @@ function Window:Watermark(opts)
 	local drags = Util.MakeDraggable(bar, bar)
 	function wm:SetText(t) text = tostring(t) end
 	function wm:SetVisible(v) bar.Visible = v and true or false end
+	local owner = self
 	function wm:Destroy()
 		conn:Disconnect()
 		themeConn.Disconnect()
 		Util.Disconnect(drags)
 		bar:Destroy()
+		if owner._watermark == wm then owner._watermark = nil end
 	end
 	self._watermark = wm
 	table.insert(self.Connections, { Disconnect = function() if bar.Parent then wm:Destroy() end end })

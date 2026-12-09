@@ -1,4 +1,4 @@
--- VertoxUI — modern Roblox UI library
+-- VeltroxUI — modern Roblox UI library
 -- Entry module: exposes CreateWindow, Notify, theming, icons and config.
 
 local Util = require("Core/Util")
@@ -8,9 +8,10 @@ local Config = require("Core/Config")
 local Notify = require("Core/Notify")
 local Window = require("Window/Window")
 local KeySystem = require("Core/KeySystem")
+local Sounds = require("Core/Sounds")
 
-local VertoxUI = {
-	Version = "1.3.0",
+local VeltroxUI = {
+	Version = "1.4.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -20,18 +21,22 @@ local VertoxUI = {
 	Util = Util,
 	Assets = require("Core/Assets"),
 	Gif = require("Core/Gif"), -- .Decode(data, opts, onFrame), .EncodePNG(...)
-	NotifyConfig = Notify, -- .Max, .Width, .DefaultSound
+	NotifyConfig = Notify, -- .Max, .Width, .Position
+	Sounds = Sounds, -- .Volume, .Notify, .UI, .Presets, .Play(src)
 	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
 }
 
 -- Re-execution: shut the previous copy down completely (its key listeners included),
 -- otherwise the old copy keeps reacting to input and can tear down the new GUI.
+-- "__VertoxUI_Instance" is the key used before the rename; checking it shuts old copies down too.
 local genv = (type(getgenv) == "function" and getgenv()) or _G
-local previous = rawget(genv, "__VertoxUI_Instance")
-if type(previous) == "table" and type(previous.Destroy) == "function" then
-	pcall(previous.Destroy, previous)
+for _, key in ipairs({ "__VeltroxUI_Instance", "__VertoxUI_Instance" }) do
+	local previous = rawget(genv, key)
+	if type(previous) == "table" and type(previous.Destroy) == "function" and not previous.Destroyed then
+		pcall(previous.Destroy, previous)
+	end
+	rawset(genv, key, VeltroxUI)
 end
-rawset(genv, "__VertoxUI_Instance", VertoxUI)
 
 local function ensureGui(self)
 	if self.Destroyed then return nil end
@@ -40,12 +45,14 @@ local function ensureGui(self)
 	-- leftover GUI from an older build that had no shutdown hook
 	if not self.ScreenGui then
 		pcall(function()
-			local old = parent:FindFirstChild("VertoxUI")
-			if old then old:Destroy() end
+			for _, name in ipairs({ "VeltroxUI", "VertoxUI" }) do
+				local old = parent:FindFirstChild(name)
+				if old and old:IsA("ScreenGui") then old:Destroy() end
+			end
 		end)
 	end
 	local gui = Util.New("ScreenGui", {
-		Name = "VertoxUI",
+		Name = "VeltroxUI",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -55,22 +62,27 @@ local function ensureGui(self)
 	gui.Parent = parent
 	self.ScreenGui = gui
 	Notify.Init(gui)
+	Sounds.Preload()
 	return gui
 end
 
-function VertoxUI:CreateWindow(opts)
+function VeltroxUI:CreateWindow(opts)
 	opts = opts or {}
-	if self.Destroyed then error("[VertoxUI] this instance was destroyed; load the library again", 2) end
+	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
 	if opts.Theme then Theme.Set(opts.Theme, true) end
 	if opts.IconType then Icons.SetType(opts.IconType) end
-	if opts.Font then Util.FontFamily = opts.Font end
+	if opts.Font then Util.FontFamily = Util.ResolveFont(opts.Font) or Util.FontFamily end
+	if opts.AnimationSpeed ~= nil then self:SetAnimationSpeed(opts.AnimationSpeed) end
+	if opts.Sounds ~= nil then
+		if type(opts.Sounds) == "table" then Sounds.Configure(opts.Sounds) else Sounds.Enabled = opts.Sounds and true or false end
+	end
 	if opts.KeySystem then
 		local ks = type(opts.KeySystem) == "table" and opts.KeySystem or {}
 		ks.Title = ks.Title or opts.Title
 		ks.Logo = ks.Logo or opts.Logo
 		ks.Icon = ks.Icon or (not opts.Logo and opts.Icon) or nil
-		ks.Folder = ks.Folder or (type(opts.Config) == "table" and opts.Config.Folder) or "VertoxUI"
+		ks.Folder = ks.Folder or (type(opts.Config) == "table" and opts.Config.Folder) or "VeltroxUI"
 		if not self:KeySystem(ks) then
 			-- closed without a valid key: shut down and stop the calling script here
 			self:Destroy()
@@ -85,17 +97,17 @@ end
 
 -- Blocking key prompt; returns valid:boolean, key:string?
 -- (CreateWindow runs this for you when opts.KeySystem is set)
-function VertoxUI:KeySystem(opts)
+function VeltroxUI:KeySystem(opts)
 	local gui = ensureGui(self)
 	if not gui then return false end
 	return KeySystem.Prompt(gui, opts or {})
 end
 
-function VertoxUI:ClearSavedKey(folder)
+function VeltroxUI:ClearSavedKey(folder)
 	KeySystem.ClearSaved({ Folder = folder })
 end
 
-function VertoxUI:Notify(opts)
+function VeltroxUI:Notify(opts)
 	if not ensureGui(self) then return nil end
 	for _, w in ipairs(self.Windows) do
 		if w._introRunning then
@@ -121,40 +133,88 @@ function VertoxUI:Notify(opts)
 end
 
 -- "BottomRight" | "TopRight" | "BottomLeft" | "TopLeft"
-function VertoxUI:SetNotifyPosition(position)
+function VeltroxUI:SetNotifyPosition(position)
 	Notify.SetPosition(position)
 end
 
-function VertoxUI:SetTheme(name)
+function VeltroxUI:SetTheme(name)
 	return Theme.Set(name)
 end
 
 -- fn(name, palette) runs after every theme change; returns a connection with :Disconnect()
-function VertoxUI:OnThemeChanged(fn)
+function VeltroxUI:OnThemeChanged(fn)
 	assert(type(fn) == "function", "OnThemeChanged expects a function")
 	return Theme.OnChanged(function(palette, name) fn(name, palette) end)
 end
 
 -- palette: { Accent = Color3 | "#hex", Background = ..., ... } — missing keys inherit from Dark
-function VertoxUI:AddTheme(name, palette)
+function VeltroxUI:AddTheme(name, palette)
 	return Theme.Add(name, palette)
 end
 
-function VertoxUI:GetThemes()
+function VeltroxUI:GetThemes()
 	local list = {}
 	for _, n in ipairs(Theme.Order) do table.insert(list, n) end
 	return list
 end
 
-function VertoxUI:GetCurrentTheme()
+function VeltroxUI:GetCurrentTheme()
 	return Theme.CurrentName
 end
 
-function VertoxUI:SetFont(fontFamily)
-	Util.FontFamily = fontFamily
+-- SetFont("Montserrat" | "rbxasset://fonts/families/X.json" | Enum.Font): text on screen changes too
+function VeltroxUI:SetFont(font)
+	return Util.SetFont(font, { self.ScreenGui })
 end
 
-function VertoxUI:Destroy()
+function VeltroxUI:GetFonts()
+	return table.clone(Util.FontPresets)
+end
+
+-- 1 = normal, 2 = faster, 0.5 = slower, 0 = no animations
+function VeltroxUI:SetAnimationSpeed(speed)
+	Util.AnimationSpeed = math.clamp(tonumber(speed) or 1, 0, 4)
+end
+
+-- Sounds ---------------------------------------------------------------------
+-- SetNotifySound(false | true)             -> notification sounds off / on
+-- SetNotifySound("Chime")                  -> one sound for every type
+-- SetNotifySound("Error", "Ding")          -> sound for one type ("Info" | "Success" | "Warning" | "Error")
+-- A sound is a preset name (VeltroxUI.Sounds.Presets), an asset id, a link or a workspace file.
+function VeltroxUI:SetNotifySound(a, b)
+	local cfg = Sounds.Notify
+	if type(a) == "boolean" and b == nil then
+		cfg.Enabled = a
+	elseif b ~= nil then
+		cfg[tostring(a)] = b
+		cfg.Enabled = true
+	else
+		for _, k in ipairs({ "Default", "Info", "Success", "Warning", "Error" }) do cfg[k] = a end
+		cfg.Enabled = a ~= nil and a ~= false
+	end
+	Sounds.Preload()
+end
+
+-- master volume: 0 - 1 (or 0 - 100)
+function VeltroxUI:SetSoundVolume(v)
+	Sounds.SetVolume(v)
+end
+
+-- SetUISounds(true | false) or SetUISounds({ Click = "Pop", Toggle = "Bubble", Tab = "Click", Volume = 0.6 })
+function VeltroxUI:SetUISounds(v)
+	if type(v) == "table" then
+		Sounds.Configure({ UI = v })
+	else
+		Sounds.UI.Enabled = v and true or false
+		Sounds.Preload()
+	end
+end
+
+function VeltroxUI:PlaySound(src, volume)
+	Sounds.Play(src, volume)
+end
+
+function VeltroxUI:Destroy()
 	self.Destroyed = true
 	for i = #self.Windows, 1, -1 do
 		pcall(function() self.Windows[i]:Destroy() end)
@@ -168,4 +228,4 @@ end
 -- start fetching the remote icon pack early (non-blocking)
 Icons.Preload()
 
-return VertoxUI
+return VeltroxUI

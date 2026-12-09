@@ -1,4 +1,4 @@
--- VertoxUI / Core / Icons
+-- VeltroxUI / Core / Icons
 -- Resolves icon names ("home", "lucide:settings", "solar:music", ...), asset ids
 -- (12345, "rbxassetid://12345") and URLs into image data. Unknown icons never
 -- render as a broken image: they fall back to a themed glyph.

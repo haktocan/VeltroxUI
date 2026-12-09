@@ -1,6 +1,6 @@
-"""Convert an animated GIF into a VertoxUI spritesheet.
+"""Convert an animated GIF into a VeltroxUI spritesheet.
 
-Roblox cannot play GIFs, so VertoxUI animates a spritesheet instead.
+Roblox cannot play GIFs, so VeltroxUI animates a spritesheet instead.
 
     pip install pillow
     python tools/gif2sheet.py my_banner.gif            -> my_banner_sheet.png

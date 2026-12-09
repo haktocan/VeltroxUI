@@ -1,4 +1,4 @@
--- VertoxUI / Elements / ColorPicker
+-- VeltroxUI / Elements / ColorPicker
 -- opts: Title, Desc, Icon, Default (Color3 or "#hex"), Flag, Callback(Color3)
 
 local Util = require("Core/Util")

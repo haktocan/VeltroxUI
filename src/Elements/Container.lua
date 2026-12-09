@@ -1,4 +1,4 @@
--- VertoxUI / Elements / Container
+-- VeltroxUI / Elements / Container
 -- Mixin that gives tabs, sections and groups every element constructor.
 -- A container must provide: Holder (Frame), Window, Library.
 

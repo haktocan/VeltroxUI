@@ -1,4 +1,4 @@
--- VertoxUI / Elements / Base
+-- VeltroxUI / Elements / Base
 -- Shared element card: title/description/icon, right-side slot, optional body,
 -- hover feedback and the Lock/Unlock overlay.
 
@@ -256,7 +256,7 @@ local shared = nil
 local function tooltipFor(gui)
 	if shared and shared.Frame.Parent == gui then return shared end
 	local frame = Util.New("Frame", {
-		Name = "VertoxTooltip", AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(),
+		Name = "VeltroxTooltip", AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(),
 		BackgroundTransparency = 0.04, Visible = false, ZIndex = 500,
 		ThemeTag = { BackgroundColor3 = "Notification" }, Parent = gui,
 	})

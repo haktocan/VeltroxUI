@@ -1,14 +1,14 @@
 --[[
-  VertoxUI v1.3.0 — modern Roblox UI library
-  Bundled 2026-12-07 from 24 modules. Do not edit; edit src/ and run `node build.js`.
+  VeltroxUI v1.4.0 — modern Roblox UI library
+  Bundled 2026-12-09 from 26 modules. Do not edit; edit src/ and run `node build.js`.
 ]]
 local __VMODULES, __VCACHE, __VLOADING = {}, {}, {}
 local function __vrequire(name)
 	local cached = __VCACHE[name]
 	if cached ~= nil then return cached end
 	local loader = __VMODULES[name]
-	if not loader then error("[VertoxUI] module not found: " .. tostring(name), 2) end
-	if __VLOADING[name] then error("[VertoxUI] circular require: " .. tostring(name), 2) end
+	if not loader then error("[VeltroxUI] module not found: " .. tostring(name), 2) end
+	if __VLOADING[name] then error("[VeltroxUI] circular require: " .. tostring(name), 2) end
 	__VLOADING[name] = true
 	local result = loader(__vrequire)
 	__VLOADING[name] = nil
@@ -18,7 +18,7 @@ local function __vrequire(name)
 end
 
 __VMODULES["Core/Assets"] = function(require)
--- VertoxUI / Core / Assets
+-- VeltroxUI / Core / Assets
 -- Turns any media source into something Roblox can display or play:
 --   12345 / "12345" / "rbxassetid://12345"        -> rbxassetid://12345
 --   "rbxasset://", "rbxthumb://"                   -> unchanged
@@ -33,7 +33,7 @@ local Gif = require("Core/Gif")
 
 local Assets = {}
 
-Assets.Folder = "VertoxUI/assets"
+Assets.Folder = "VeltroxUI/assets"
 
 -- GIF playback quality. Lower these for weaker devices.
 local mobile = UIS.TouchEnabled and not UIS.KeyboardEnabled
@@ -113,7 +113,7 @@ local function ensureFolder()
 	pcall(function()
 		local mk, isf = fn("makefolder"), fn("isfolder")
 		if mk then
-			if not (isf and isf("VertoxUI")) then mk("VertoxUI") end
+			if not (isf and isf("VeltroxUI")) then mk("VeltroxUI") end
 			if not (isf and isf(Assets.Folder)) then mk(Assets.Folder) end
 		end
 	end)
@@ -517,7 +517,7 @@ function Assets.Apply(inst, src, prop, onDone)
 			if id and tokens[inst] == token then inst[prop] = id end
 			ok = id ~= nil
 		end
-		if not ok then warn("[VertoxUI] image '" .. tostring(src):sub(1, 90) .. "': " .. tostring(err)) end
+		if not ok then warn("[VeltroxUI] image '" .. tostring(src):sub(1, 90) .. "': " .. tostring(err)) end
 		if onDone and tokens[inst] == token then onDone(ok, err) end
 	end)
 end
@@ -609,7 +609,7 @@ return Assets
 end
 
 __VMODULES["Core/Config"] = function(require)
--- VertoxUI / Core / Config
+-- VeltroxUI / Core / Config
 -- Profile-based JSON settings. Uses executor file APIs when present
 -- (writefile/readfile/isfile/makefolder/listfiles/delfile), otherwise an in-memory store.
 
@@ -643,7 +643,7 @@ function FS.Write(path, contents)
 	if FS.Available() then
 		local ok, err = pcall(writefile, path, contents)
 		if ok then return true end
-		warn("[VertoxUI] writefile failed, using memory: " .. tostring(err))
+		warn("[VeltroxUI] writefile failed, using memory: " .. tostring(err))
 	end
 	memoryStore[path] = contents
 	return true
@@ -747,11 +747,11 @@ local function decode(kind, value)
 end
 
 -- Manager ---------------------------------------------------------------------
--- library: VertoxUI library (for Flags); folder: root folder name
+-- library: VeltroxUI library (for Flags); folder: root folder name
 function Config.new(library, folder)
 	local self = setmetatable({}, Config)
 	self.Library = library
-	self.Folder = folder or "VertoxUI"
+	self.Folder = folder or "VeltroxUI"
 	self.ConfigFolder = self.Folder .. "/configs"
 	self.Persistent = FS.Available()
 	FS.MakeFolder(self.Folder)
@@ -766,7 +766,7 @@ function Config:_path(name)
 end
 
 function Config:Serialize()
-	local data = { __vertox = 1, flags = {} }
+	local data = { __veltrox = 1, flags = {} }
 	for flag, element in pairs(self.Library.Flags) do
 		if element.Get and element.Save ~= false then
 			local ok, value = pcall(function() return element:Get() end)
@@ -854,7 +854,7 @@ return Config
 end
 
 __VMODULES["Core/Gif"] = function(require)
--- VertoxUI / Core / Gif
+-- VeltroxUI / Core / Gif
 -- Pure Luau GIF decoder (GIF87a/89a: global/local palettes, transparency, interlace, disposal 0-3)
 -- plus a minimal PNG writer, used to play animated GIFs where Roblox cannot.
 -- Frames are composited straight at the output size (nearest neighbour) to keep it cheap,
@@ -1311,7 +1311,7 @@ return Gif
 end
 
 __VMODULES["Core/Icons"] = function(require)
--- VertoxUI / Core / Icons
+-- VeltroxUI / Core / Icons
 -- Resolves icon names ("home", "lucide:settings", "solar:music", ...), asset ids
 -- (12345, "rbxassetid://12345") and URLs into image data. Unknown icons never
 -- render as a broken image: they fall back to a themed glyph.
@@ -1555,7 +1555,7 @@ return Icons
 end
 
 __VMODULES["Core/KeySystem"] = function(require)
--- VertoxUI key system: a blocking key prompt shown before the window is built.
+-- VeltroxUI key system: a blocking key prompt shown before the window is built.
 -- opts:
 --   Title, Subtitle, Note, Logo (any asset source), Icon
 --   Key        = "KEY" | { "KEY1", "KEY2" }          static keys
@@ -1597,7 +1597,7 @@ local function fsCall(name, ...)
 end
 
 local function keyPath(opts)
-	return tostring(opts.Folder or "VertoxUI") .. "/key.txt"
+	return tostring(opts.Folder or "VeltroxUI") .. "/key.txt"
 end
 
 function KeySystem.LoadSaved(opts)
@@ -1610,7 +1610,7 @@ function KeySystem.LoadSaved(opts)
 end
 
 function KeySystem.Save(opts, key)
-	local folder = tostring(opts.Folder or "VertoxUI")
+	local folder = tostring(opts.Folder or "VeltroxUI")
 	if not fsCall("isfolder", folder) then fsCall("makefolder", folder) end
 	fsCall("writefile", keyPath(opts), key)
 end
@@ -1811,7 +1811,7 @@ function KeySystem.Prompt(gui, opts)
 	local finished = false
 
 	local overlay = Util.New("Frame", {
-		Name = "VertoxKeySystem", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+		Name = "VeltroxKeySystem", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
 		ThemeTag = { BackgroundColor3 = "Overlay" }, ZIndex = 300, Parent = gui,
 	})
 	local card = Util.New("CanvasGroup", {
@@ -2026,16 +2026,19 @@ return KeySystem
 end
 
 __VMODULES["Core/Notify"] = function(require)
--- VertoxUI / Core / Notify
+-- VeltroxUI / Core / Notify
 -- Stacked toast notifications.
 -- opts: Title, Content, Type ("Info" | "Success" | "Warning" | "Error"), Icon, Image (avatar/logo, any asset source),
 --       Duration (seconds, 0 = stays until closed), Buttons = { { Title, Icon, Variant = "Primary", Callback } },
---       Callback (click on the card), OnClose, Sound (asset id), Color (theme key overriding the type color)
+--       Callback (click on the card), OnClose, Color (theme key overriding the type color),
+--       Sound (preset name, asset id, link or file; false = silent; default comes from Sounds.Notify),
+--       SoundVolume (0 - 1, multiplies the notification volume)
 
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Assets = require("Core/Assets")
+local Sounds = require("Core/Sounds")
 
 local RunService = game:GetService("RunService")
 
@@ -2044,7 +2047,7 @@ local Notify = {}
 Notify.Position = "BottomRight" -- BottomRight | TopRight | BottomLeft | TopLeft
 Notify.Max = 5
 Notify.Width = 330
-Notify.DefaultSound = nil
+Notify.DefaultSound = nil -- legacy: one sound for every type (use Sounds.Notify instead)
 
 local holder
 local active = {}
@@ -2280,20 +2283,9 @@ function Notify.Send(opts)
 		task.spawn(oldest.Close, oldest)
 	end
 
-	local soundId = opts.Sound or Notify.DefaultSound
-	if soundId then
-		task.spawn(function()
-			local id = Assets.Resolve(soundId, "audio")
-			if not id then return end
-			local s = Instance.new("Sound")
-			s.SoundId = id
-			s.Volume = 0.5
-			s.Parent = game:GetService("SoundService")
-			s:Play()
-			s.Ended:Connect(function() s:Destroy() end)
-			task.delay(10, function() if s.Parent then s:Destroy() end end)
-		end)
-	end
+	local sound = opts.Sound
+	if sound == nil then sound = Notify.DefaultSound end
+	Sounds.PlayNotify(TypeStyle[opts.Type or "Info"] and (opts.Type or "Info") or "Info", sound, opts.SoundVolume)
 
 	task.defer(function()
 		local h = card.AbsoluteSize.Y
@@ -2321,8 +2313,176 @@ end
 return Notify
 end
 
+__VMODULES["Core/Sounds"] = function(require)
+-- VeltroxUI / Core / Sounds
+-- Notification and UI sounds. A sound can be a preset name ("Chime"), a Roblox asset ID,
+-- a web / Discord link or a workspace file. false or "None" means silent.
+--
+-- The presets are original sounds made with tools/make_sounds.py and hosted in the repo.
+-- They need writefile + getcustomasset; without those they fall back to "Tick", which ships
+-- with the Roblox client and works everywhere.
+
+local Assets = require("Core/Assets")
+
+local Sounds = {}
+
+Sounds.BaseURL = "https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/sounds/"
+Sounds.Presets = { "Pop", "Chime", "Ding", "Bubble", "Soft", "Success", "Warning", "Error", "Click", "Toggle", "Tick", "None" }
+
+Sounds.Enabled = true -- master switch
+Sounds.Volume = 0.5   -- master volume, 0 - 1
+
+-- per notification type; Default is used for types that are not listed
+Sounds.Notify = {
+	Enabled = true,
+	Volume = 1,
+	Default = "Pop",
+	Info = "Pop",
+	Success = "Success",
+	Warning = "Warning",
+	Error = "Error",
+}
+
+-- button / toggle / tab sounds (off by default)
+Sounds.UI = {
+	Enabled = false,
+	Volume = 0.6,
+	Click = "Click",
+	Toggle = "Toggle",
+	Tab = "Click",
+}
+
+local BUILTIN = { tick = "rbxasset://sounds/volume_slider.ogg" }
+local presetLookup = {}
+for _, name in ipairs(Sounds.Presets) do presetLookup[name:lower()] = name end
+
+local resolved = {}   -- source -> content id, or os.clock() of the last failure
+local lastPlayed = {} -- content id -> os.clock()
+
+function Sounds.IsPreset(src)
+	return type(src) == "string" and presetLookup[src:lower()] ~= nil
+end
+
+local function isSilent(src)
+	return src == nil or src == false or src == "" or (type(src) == "string" and src:lower() == "none")
+end
+
+-- Resolve(src) -> content id | nil (may yield while a link downloads)
+function Sounds.Resolve(src)
+	if isSilent(src) then return nil end
+	local key = tostring(src)
+	local hit = resolved[key]
+	if type(hit) == "string" then return hit end
+	if type(hit) == "number" and os.clock() - hit < 30 then return nil end -- failed recently
+	local id
+	if Sounds.IsPreset(src) then
+		local lower = src:lower()
+		id = BUILTIN[lower]
+		if not id then
+			id = Assets.Resolve(Sounds.BaseURL .. lower .. ".ogg", "audio")
+			if not id then id = BUILTIN.tick end -- no file functions: use the client's own sound
+		end
+	else
+		id = Assets.Resolve(src, "audio")
+	end
+	resolved[key] = id or os.clock()
+	return id
+end
+
+local function parent()
+	local ok, ss = pcall(function() return game:GetService("SoundService") end)
+	return ok and ss or workspace
+end
+
+-- Play(src, volume?) plays once; volume is multiplied by the master volume
+function Sounds.Play(src, volume)
+	if not Sounds.Enabled or isSilent(src) then return end
+	task.spawn(function()
+		local id = Sounds.Resolve(src)
+		if not id then return end
+		-- the same sound fired many times in one moment plays once
+		local now = os.clock()
+		if lastPlayed[id] and now - lastPlayed[id] < 0.06 then return end
+		lastPlayed[id] = now
+		local s = Instance.new("Sound")
+		s.Name = "VeltroxSound"
+		s.SoundId = id
+		s.Volume = math.clamp((tonumber(volume) or 1) * Sounds.Volume, 0, 10)
+		local ok = pcall(function() s.Parent = parent() end)
+		if not ok then s:Destroy() return end
+		s.Ended:Connect(function() s:Destroy() end)
+		s:Play()
+		task.delay(6, function() if s.Parent then s:Destroy() end end)
+	end)
+end
+
+-- sound for a notification of this type ("Info" | "Success" | "Warning" | "Error");
+-- override: the notification's own Sound option (false = silent)
+function Sounds.PlayNotify(kind, override, volume)
+	local cfg = Sounds.Notify
+	if override == false then return end
+	if override == nil and not cfg.Enabled then return end
+	local src = override
+	if src == nil then
+		src = cfg[kind or "Info"]
+		if src == nil then src = cfg.Default end
+	end
+	Sounds.Play(src, (tonumber(volume) or 1) * (tonumber(cfg.Volume) or 1))
+end
+
+-- kind: "Click" | "Toggle" | "Tab"
+function Sounds.PlayUI(kind)
+	local cfg = Sounds.UI
+	if not cfg.Enabled then return end
+	Sounds.Play(cfg[kind] or cfg.Click, tonumber(cfg.Volume) or 1)
+end
+
+-- downloads the sounds that are switched on, so the first one plays without a delay
+function Sounds.Preload()
+	if not Sounds.Enabled then return end
+	local list = {}
+	if Sounds.Notify.Enabled then
+		for _, k in ipairs({ "Default", "Info", "Success", "Warning", "Error" }) do table.insert(list, Sounds.Notify[k]) end
+	end
+	if Sounds.UI.Enabled then
+		for _, k in ipairs({ "Click", "Toggle", "Tab" }) do table.insert(list, Sounds.UI[k]) end
+	end
+	task.spawn(function()
+		for _, src in ipairs(list) do
+			if not isSilent(src) then pcall(Sounds.Resolve, src) end
+		end
+	end)
+end
+
+-- Configure({ Enabled, Volume, Notify = {...} | false, UI = {...} | true | false })
+function Sounds.Configure(opts)
+	if type(opts) ~= "table" then return end
+	if opts.Enabled ~= nil then Sounds.Enabled = opts.Enabled and true or false end
+	if opts.Volume ~= nil then Sounds.SetVolume(opts.Volume) end
+	for _, section in ipairs({ "Notify", "UI" }) do
+		local v = opts[section]
+		if type(v) == "boolean" then
+			Sounds[section].Enabled = v
+		elseif type(v) == "table" then
+			for k, val in pairs(v) do Sounds[section][k] = val end
+			if v.Enabled == nil and section == "UI" then Sounds.UI.Enabled = true end
+		end
+	end
+	Sounds.Preload()
+end
+
+-- accepts 0-1 or 0-100
+function Sounds.SetVolume(v)
+	v = tonumber(v) or Sounds.Volume
+	if v > 1 then v = v / 100 end
+	Sounds.Volume = math.clamp(v, 0, 1)
+end
+
+return Sounds
+end
+
 __VMODULES["Core/Theme"] = function(require)
--- VertoxUI / Core / Theme
+-- VeltroxUI / Core / Theme
 -- Theme registry, live binding of instance properties and runtime switching.
 
 local TweenService = game:GetService("TweenService")
@@ -2482,7 +2642,7 @@ end
 function Theme.Set(name, instant)
 	local resolved = resolve(name)
 	if not resolved then
-		warn("[VertoxUI] Unknown theme: " .. tostring(name))
+		warn("[VeltroxUI] Unknown theme: " .. tostring(name))
 		return false
 	end
 	Theme.CurrentName = name
@@ -2514,7 +2674,7 @@ return Theme
 end
 
 __VMODULES["Core/Util"] = function(require)
--- VertoxUI / Core / Util
+-- VeltroxUI / Core / Util
 -- Instance factory, tweens, drag/resize helpers and safe service access.
 
 local Theme = require("Core/Theme")
@@ -2548,6 +2708,51 @@ Util.FontFamily = "rbxasset://fonts/families/BuilderSans.json"
 
 function Util.Font(weight)
 	return Font.new(Util.FontFamily, weight or Enum.FontWeight.Medium, Enum.FontStyle.Normal)
+end
+
+-- Fonts that ship with every Roblox client
+Util.FontPresets = {
+	"Builder Sans", "Montserrat", "Nunito", "Roboto", "Ubuntu", "Source Sans Pro", "Titillium Web",
+	"Josefin Sans", "Oswald", "Fredoka One", "Michroma", "Jura", "Press Start 2P",
+}
+local fontFiles = {}
+for _, name in ipairs(Util.FontPresets) do
+	local file = name:gsub("%s", "")
+	fontFiles[file:lower()] = file
+end
+
+-- ResolveFont("Montserrat" | "rbxasset://fonts/families/X.json" | Font | Enum.Font) -> family path | nil
+function Util.ResolveFont(font)
+	if typeof(font) == "Font" then return font.Family end
+	if typeof(font) == "EnumItem" then
+		local ok, f = pcall(Font.fromEnum, font)
+		return ok and f.Family or nil
+	end
+	if type(font) ~= "string" or font == "" then return nil end
+	if font:find("^rbxasset") then return font end
+	local compact = font:gsub("[%s%-_]", "")
+	return "rbxasset://fonts/families/" .. (fontFiles[compact:lower()] or compact) .. ".json"
+end
+
+-- SetFont(font, roots): switch the UI font; text already on screen under roots changes too
+-- (text in other fonts, like code blocks, keeps its own font)
+function Util.SetFont(font, roots)
+	local family = Util.ResolveFont(font)
+	if not family then return false end
+	local old = Util.FontFamily
+	Util.FontFamily = family
+	if family == old then return true end
+	for _, root in ipairs(roots or {}) do
+		if typeof(root) == "Instance" then
+			for _, d in ipairs(root:GetDescendants()) do
+				if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+					local f = d.FontFace
+					if f.Family == old then d.FontFace = Font.new(family, f.Weight, f.Style) end
+				end
+			end
+		end
+	end
+	return true
 end
 
 -- Instance builder ---------------------------------------------------------
@@ -2646,10 +2851,15 @@ function Util.Label(props)
 end
 
 -- Tweens -------------------------------------------------------------------
+-- AnimationSpeed: 1 = normal, 2 = twice as fast, 0.5 = slower, 0 = no animations
+Util.AnimationSpeed = 1
+
 function Util.Tween(inst, time, props, style, direction)
 	if not inst then return nil end
+	local speed = tonumber(Util.AnimationSpeed) or 1
+	time = speed <= 0 and 0 or (time or 0.2) / speed
 	local ok, tw = pcall(function()
-		return TweenService:Create(inst, TweenInfo.new(time or 0.2, style or Enum.EasingStyle.Quint, direction or Enum.EasingDirection.Out), props)
+		return TweenService:Create(inst, TweenInfo.new(time, style or Enum.EasingStyle.Quint, direction or Enum.EasingDirection.Out), props)
 	end)
 	if ok and tw then
 		tw:Play()
@@ -2668,7 +2878,7 @@ function Util.SafeCall(fn, ...)
 	local n = select("#", ...)
 	task.spawn(function()
 		local ok, err = pcall(fn, unpack(args, 1, n))
-		if not ok then warn("[VertoxUI] callback error: " .. tostring(err)) end
+		if not ok then warn("[VeltroxUI] callback error: " .. tostring(err)) end
 	end)
 end
 
@@ -2863,7 +3073,7 @@ return Util
 end
 
 __VMODULES["Elements/Banner"] = function(require)
--- VertoxUI / Elements / Banner & StatGrid
+-- VeltroxUI / Elements / Banner & StatGrid
 
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
@@ -2977,7 +3187,7 @@ function M.Banner(container, opts)
 		Util.List(chip, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
 		if opts.Icon then Icons.Create(opts.Icon, { Size = 14, Color = textColor, ZIndex = 3, Parent = chip }) end
 		Util.Label({
-			Text = tostring(opts.Tag or "VertoxUI"), TextSize = 12, Weight = Enum.FontWeight.Bold, Color = textColor,
+			Text = tostring(opts.Tag or "VeltroxUI"), TextSize = 12, Weight = Enum.FontWeight.Bold, Color = textColor,
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 3, Parent = chip,
 		})
 	end
@@ -3098,7 +3308,7 @@ return M
 end
 
 __VMODULES["Elements/Base"] = function(require)
--- VertoxUI / Elements / Base
+-- VeltroxUI / Elements / Base
 -- Shared element card: title/description/icon, right-side slot, optional body,
 -- hover feedback and the Lock/Unlock overlay.
 
@@ -3356,7 +3566,7 @@ local shared = nil
 local function tooltipFor(gui)
 	if shared and shared.Frame.Parent == gui then return shared end
 	local frame = Util.New("Frame", {
-		Name = "VertoxTooltip", AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(),
+		Name = "VeltroxTooltip", AutomaticSize = Enum.AutomaticSize.XY, Size = UDim2.new(),
 		BackgroundTransparency = 0.04, Visible = false, ZIndex = 500,
 		ThemeTag = { BackgroundColor3 = "Notification" }, Parent = gui,
 	})
@@ -3464,10 +3674,11 @@ return Base
 end
 
 __VMODULES["Elements/Button"] = function(require)
--- VertoxUI / Elements / Button
+-- VeltroxUI / Elements / Button
 -- Variants: "Default", "Highlight" (accent outline), "Primary", "Success", "Danger", "Warning", "Lime"
 
 local Util = require("Core/Util")
+local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
@@ -3550,6 +3761,8 @@ return function(container, opts)
 	end))
 	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
 		if self.Locked then return end
+		-- Sound = "Chime" / asset id / link plays on click; otherwise the UI click sound (if switched on)
+		if opts.Sound ~= nil then Sounds.Play(opts.Sound, opts.SoundVolume) else Sounds.PlayUI("Click") end
 		Util.SafeCall(self.Callback)
 	end))
 
@@ -3563,7 +3776,7 @@ end
 end
 
 __VMODULES["Elements/ColorPicker"] = function(require)
--- VertoxUI / Elements / ColorPicker
+-- VeltroxUI / Elements / ColorPicker
 -- opts: Title, Desc, Icon, Default (Color3 or "#hex"), Flag, Callback(Color3)
 
 local Util = require("Core/Util")
@@ -3722,7 +3935,7 @@ end
 end
 
 __VMODULES["Elements/Container"] = function(require)
--- VertoxUI / Elements / Container
+-- VeltroxUI / Elements / Container
 -- Mixin that gives tabs, sections and groups every element constructor.
 -- A container must provide: Holder (Frame), Window, Library.
 
@@ -3793,11 +4006,12 @@ return Container
 end
 
 __VMODULES["Elements/Dropdown"] = function(require)
--- VertoxUI / Elements / Dropdown
+-- VeltroxUI / Elements / Dropdown
 -- opts: Title, Desc, Icon, Values, Default (value or table), Multi, AllowNone, Search, Flag, Callback
 -- Values may be strings or { Title = "...", Icon = "..." } tables.
 
 local Util = require("Core/Util")
+local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
@@ -3969,7 +4183,10 @@ return function(container, opts)
 				TextTruncate = Enum.TextTruncate.AtEnd, Parent = frame,
 			})
 			local check = Icons.Create("check", { Size = 14, Color = "Accent", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Parent = frame })
-			frame.MouseButton1Click:Connect(function() choose(name) end)
+			frame.MouseButton1Click:Connect(function()
+				Sounds.PlayUI("Click")
+				choose(name)
+			end)
 			frame.MouseEnter:Connect(function()
 				if not isSelected(name) then Util.Tween(frame, 0.12, { BackgroundTransparency = 0.5 }) end
 			end)
@@ -4059,7 +4276,7 @@ end
 end
 
 __VMODULES["Elements/Extra"] = function(require)
--- VertoxUI / Elements / Extra
+-- VeltroxUI / Elements / Extra
 -- Code block, Image, Progress bar and Discord invite card.
 
 local Util = require("Core/Util")
@@ -4414,7 +4631,7 @@ return Extra
 end
 
 __VMODULES["Elements/Input"] = function(require)
--- VertoxUI / Elements / Input
+-- VeltroxUI / Elements / Input
 -- opts: Title, Desc, Icon, Placeholder, Default, Numeric, MultiLine, Live, ClearOnFocus, MaxLength, Flag, Callback
 
 local Util = require("Core/Util")
@@ -4522,7 +4739,7 @@ end
 end
 
 __VMODULES["Elements/Keybind"] = function(require)
--- VertoxUI / Elements / Keybind
+-- VeltroxUI / Elements / Keybind
 -- opts: Title, Desc, Icon, Default ("Q" | Enum.KeyCode.Q), Flag, Callback(keyName) on press,
 --       ChangedCallback(keyName) on rebind, Mode ("Press" | "Toggle" | "Hold")
 
@@ -4647,7 +4864,7 @@ end
 end
 
 __VMODULES["Elements/MusicPlayer"] = function(require)
--- VertoxUI / Elements / MusicPlayer
+-- VeltroxUI / Elements / MusicPlayer
 -- A media card driving a local Sound in SoundService.
 -- opts: Title, Tracks = { { Name, Id, Artist } }, Volume (0-100), Loop, AutoNext, AllowCustom, Flag, OnTrackChanged
 
@@ -4742,7 +4959,7 @@ return function(container, opts)
 
 	-- Sound -----------------------------------------------------------------
 	local sound = Instance.new("Sound")
-	sound.Name = "VertoxAudio_" .. Util.RandomName()
+	sound.Name = "VeltroxAudio_" .. Util.RandomName()
 	sound.Volume = self.Volume / 100 * 2
 	sound.Looped = self.Loop
 	local okParent = pcall(function() sound.Parent = game:GetService("SoundService") end)
@@ -5164,7 +5381,7 @@ end
 end
 
 __VMODULES["Elements/Paragraph"] = function(require)
--- VertoxUI / Elements / Paragraph
+-- VeltroxUI / Elements / Paragraph
 -- opts: Title, Desc, Icon, Image, ImageSize, Color ("Accent" | "Success" | "Danger" | ... theme key), Buttons = { {Title, Icon, Callback} }
 
 local Util = require("Core/Util")
@@ -5229,7 +5446,7 @@ end
 end
 
 __VMODULES["Elements/Section"] = function(require)
--- VertoxUI / Elements / Section, Group, Divider, Space
+-- VeltroxUI / Elements / Section, Group, Divider, Space
 -- A Section is a collapsible container that accepts every element method.
 
 local Util = require("Core/Util")
@@ -5415,7 +5632,7 @@ return Layout
 end
 
 __VMODULES["Elements/Slider"] = function(require)
--- VertoxUI / Elements / Slider
+-- VeltroxUI / Elements / Slider
 -- opts: Title, Desc, Icon, Min, Max, Default, Step, Suffix, Flag, Callback
 --       (WindUI-style opts.Value = { Min, Max, Default } also accepted)
 
@@ -5533,9 +5750,10 @@ end
 end
 
 __VMODULES["Elements/Toggle"] = function(require)
--- VertoxUI / Elements / Toggle (also Checkbox via opts.Type = "Checkbox")
+-- VeltroxUI / Elements / Toggle (also Checkbox via opts.Type = "Checkbox")
 
 local Util = require("Core/Util")
+local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
 
@@ -5613,6 +5831,7 @@ return function(container, opts)
 
 	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
 		if self.Locked then return end
+		if opts.Sound ~= nil then Sounds.Play(opts.Sound, opts.SoundVolume) else Sounds.PlayUI("Toggle") end
 		self:Set(not self.Value)
 	end))
 
@@ -5622,12 +5841,449 @@ return function(container, opts)
 end
 end
 
+__VMODULES["Window/Settings"] = function(require)
+-- VeltroxUI / Window / Settings
+-- Window:SettingsTab(opts) builds a complete settings page for the people using your hub.
+-- Their choices are saved to <Config.Folder>/interface.json and restored on the next run.
+--
+-- opts: Title ("Settings"), Icon ("settings"), IconColor, Category (put the tab in a category),
+--       Save (true), Watermark (options for Window:Watermark),
+--       and section switches (all true by default):
+--       Appearance, Interface, Sounds, Notifications, Background, Configs
+
+local HttpService = game:GetService("HttpService")
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Sounds = require("Core/Sounds")
+local Notify = require("Core/Notify")
+local Config = require("Core/Config")
+
+local ANIMATIONS = { "Off", "Slow", "Normal", "Fast" }
+local ANIMATION_SPEED = { Off = 0, Slow = 0.6, Normal = 1, Fast = 1.6 }
+local POSITIONS = { "Bottom Right", "Top Right", "Bottom Left", "Top Left" }
+local NOTIFY_KEYS = { "Default", "Info", "Success", "Warning", "Error" }
+
+local function animationName(speed)
+	local best, diff = "Normal", math.huge
+	for _, name in ipairs(ANIMATIONS) do
+		local d = math.abs(ANIMATION_SPEED[name] - (tonumber(speed) or 1))
+		if d < diff then best, diff = name, d end
+	end
+	return best
+end
+
+local function spaced(position)
+	return (tostring(position):gsub("(%l)(%u)", "%1 %2"))
+end
+
+local function fontName(family)
+	for _, name in ipairs(Util.FontPresets) do
+		if Util.ResolveFont(name) == family then return name end
+	end
+	return nil
+end
+
+return function(window, opts)
+	opts = opts or {}
+	local lib = window.Library
+	local FS = Config.FS
+	local path = window.ConfigManager.Folder .. "/interface.json"
+	local saveEnabled = opts.Save ~= false
+
+	-- the developer's setup, used by "Reset"
+	local defaults = {
+		theme = Theme.CurrentName,
+		font = Util.FontFamily,
+		scale = window.ScaleMultiplier or 1,
+		transparency = window.Transparency or 0,
+		animation = animationName(Util.AnimationSpeed),
+		toggleKey = window.ToggleKey and window.ToggleKey.Name or "RightShift",
+		watermark = window._watermark ~= nil,
+		sounds = Sounds.Enabled,
+		volume = math.floor(Sounds.Volume * 100 + 0.5),
+		notifySound = "Default",
+		uiSounds = Sounds.UI.Enabled,
+		notifyPosition = Notify.Position,
+		background = type(window._userBackground) == "string" and window._userBackground or "",
+		backgroundTransparency = window._backgroundTransparency or 0.35,
+	}
+	local notifyDefaults = {}
+	for _, k in ipairs(NOTIFY_KEYS) do notifyDefaults[k] = Sounds.Notify[k] end
+	notifyDefaults.Enabled = Sounds.Notify.Enabled
+
+	-- saved choices ------------------------------------------------------------
+	local prefs = {}
+	if saveEnabled then
+		local raw = FS.Read(path)
+		if type(raw) == "string" and raw ~= "" then
+			local ok, data = pcall(HttpService.JSONDecode, HttpService, raw)
+			if ok and type(data) == "table" then prefs = data end
+		end
+	end
+
+	local applying = false
+	local saveQueued = false
+	local function save()
+		if not saveEnabled or applying or saveQueued then return end
+		saveQueued = true
+		task.delay(0.5, function()
+			saveQueued = false
+			local ok, json = pcall(HttpService.JSONEncode, HttpService, prefs)
+			if ok then FS.Write(path, json) end
+		end)
+	end
+	local function set(key, value)
+		if applying then return end
+		prefs[key] = value
+		save()
+	end
+
+	-- appliers -----------------------------------------------------------------
+	local function applyAccent(hex, base)
+		local color = Util.FromHex(hex)
+		if not color then return end
+		if base and base ~= "Custom" and Theme.Themes[base] then Theme.Set(base, true) end
+		local palette = {}
+		for k, v in pairs(Theme.Current) do palette[k] = v end
+		palette.Accent = color
+		lib:AddTheme("Custom", palette)
+		lib:SetTheme("Custom")
+	end
+
+	local function applyNotifySound(name)
+		if name == nil or name == "Default" then
+			for k, v in pairs(notifyDefaults) do Sounds.Notify[k] = v end
+		else
+			for _, k in ipairs(NOTIFY_KEYS) do Sounds.Notify[k] = name end
+			Sounds.Notify.Enabled = name ~= "None"
+		end
+	end
+
+	local function setWatermark(on)
+		if on and not window._watermark then
+			window:Watermark(opts.Watermark or {})
+		elseif not on and window._watermark then
+			window._watermark:Destroy()
+		end
+	end
+
+	-- p holds only the values to apply
+	local function applyValues(p)
+		if p.theme ~= nil then
+			if p.theme == "Custom" and p.accent then
+				applyAccent(p.accent, p.baseTheme)
+			elseif Theme.Themes[p.theme] then
+				lib:SetTheme(p.theme)
+			end
+		end
+		if p.font ~= nil then lib:SetFont(p.font) end
+		if p.scale ~= nil then window:SetScale(p.scale) end
+		if p.transparency ~= nil then window:SetTransparency(p.transparency) end
+		if p.animation ~= nil then lib:SetAnimationSpeed(ANIMATION_SPEED[p.animation] or 1) end
+		if p.toggleKey ~= nil then window:SetToggleKey(p.toggleKey) end
+		if p.watermark ~= nil then setWatermark(p.watermark) end
+		if p.sounds ~= nil then Sounds.Enabled = p.sounds and true or false end
+		if p.volume ~= nil then Sounds.SetVolume((tonumber(p.volume) or 50) / 100) end
+		if p.notifySound ~= nil then applyNotifySound(p.notifySound) end
+		if p.uiSounds ~= nil then Sounds.UI.Enabled = p.uiSounds and true or false end
+		if p.notifyPosition ~= nil then lib:SetNotifyPosition(p.notifyPosition) end
+		if p.background ~= nil then
+			if p.background == "" then
+				if window._userBackground then window:SetBackground(nil) end
+			elseif p.background ~= window._backgroundSource then
+				window:SetBackground(p.background, p.backgroundTransparency or window._backgroundTransparency)
+			end
+		end
+		if p.backgroundTransparency ~= nil then window:SetBackgroundTransparency(p.backgroundTransparency) end
+		Sounds.Preload()
+	end
+	local function apply(p)
+		applying = true
+		local ok, err = pcall(applyValues, p)
+		applying = false
+		if not ok then warn("[VeltroxUI] settings: " .. tostring(err)) end
+	end
+
+	apply(prefs)
+
+	-- page ---------------------------------------------------------------------
+	local tabOpts = { Title = opts.Title or "Settings", Icon = opts.Icon or "settings", IconColor = opts.IconColor }
+	local tab = opts.Category and opts.Category:Tab(tabOpts) or window:Tab(tabOpts)
+	local function on(key) return opts[key] ~= false end
+	local ui = {}
+
+	if on("Appearance") then
+		local sec = tab:Section({ Title = "Appearance", Icon = "palette" })
+		ui.theme = sec:Dropdown({
+			Title = "Theme", Values = lib:GetThemes(), Default = Theme.CurrentName,
+			Callback = function(name)
+				if not name then return end
+				lib:SetTheme(name)
+				if name ~= "Custom" then set("baseTheme", name) end
+				set("theme", name)
+			end,
+		})
+		local themeConn = lib:OnThemeChanged(function(name)
+			if not ui.theme then return end
+			ui.theme:Refresh(lib:GetThemes(), true)
+			ui.theme:Set(name, true)
+		end)
+		table.insert(window.Connections, themeConn)
+
+		-- the picker fires while dragging; rebuild the theme at most every 0.12 s
+		local latest, scheduled = nil, false
+		ui.accent = sec:Colorpicker({
+			Title = "Accent color", Desc = "Builds a 'Custom' theme from the current one",
+			Default = Util.ToHex(Theme.Get("Accent")),
+			Callback = function(color)
+				latest = Util.ToHex(color)
+				if scheduled then return end
+				scheduled = true
+				task.delay(0.12, function()
+					scheduled = false
+					if Theme.CurrentName ~= "Custom" then prefs.baseTheme = Theme.CurrentName end
+					applyAccent(latest, prefs.baseTheme)
+					set("accent", latest)
+					set("theme", "Custom")
+				end)
+			end,
+		})
+		ui.font = sec:Dropdown({
+			Title = "Font", Values = lib:GetFonts(), Default = fontName(Util.FontFamily) or "Builder Sans",
+			Callback = function(name)
+				if not name then return end
+				lib:SetFont(name)
+				set("font", name)
+			end,
+		})
+	end
+
+	if on("Interface") then
+		local sec = tab:Section({ Title = "Interface", Icon = "monitor" })
+		ui.scale = sec:Slider({
+			Title = "UI scale", Desc = "Make the window smaller or bigger", Min = 0.6, Max = 1.4, Step = 0.05,
+			Default = window.ScaleMultiplier or 1,
+			Callback = function(v) window:SetScale(v) set("scale", v) end,
+		})
+		ui.transparency = sec:Slider({
+			Title = "Window transparency", Desc = "See the game through the window", Min = 0, Max = 0.8, Step = 0.05,
+			Default = window.Transparency or 0,
+			Callback = function(v) window:SetTransparency(v) set("transparency", v) end,
+		})
+		ui.animation = sec:Dropdown({
+			Title = "Animations", Values = ANIMATIONS, Default = animationName(Util.AnimationSpeed),
+			Callback = function(name)
+				if not name then return end
+				lib:SetAnimationSpeed(ANIMATION_SPEED[name] or 1)
+				set("animation", name)
+			end,
+		})
+		ui.toggleKey = sec:Keybind({
+			Title = "Toggle UI key", Default = window.ToggleKey and window.ToggleKey.Name or "RightShift",
+			ChangedCallback = function(key)
+				if not key then return end
+				window:SetToggleKey(key)
+				set("toggleKey", key)
+			end,
+		})
+		ui.watermark = sec:Toggle({
+			Title = "Watermark", Desc = "FPS, ping and time bar (drag it anywhere)", Default = window._watermark ~= nil,
+			FireOnStart = false,
+			Callback = function(v) setWatermark(v) set("watermark", v) end,
+		})
+	end
+
+	if on("Sounds") then
+		local sec = tab:Section({ Title = "Sounds", Icon = "volume-2" })
+		ui.sounds = sec:Toggle({
+			Title = "Sounds", Desc = "Turn every sound on or off", Default = Sounds.Enabled, FireOnStart = false,
+			Callback = function(v)
+				Sounds.Enabled = v
+				if v then Sounds.Preload() end
+				set("sounds", v)
+			end,
+		})
+		ui.volume = sec:Slider({
+			Title = "Volume", Min = 0, Max = 100, Step = 1, Suffix = "%", Default = math.floor(Sounds.Volume * 100 + 0.5),
+			Callback = function(v) Sounds.SetVolume(v / 100) set("volume", v) end,
+		})
+		local values = { "Default" }
+		for _, name in ipairs(Sounds.Presets) do
+			if name ~= "Click" and name ~= "Toggle" then table.insert(values, name) end
+		end
+		ui.notifySound = sec:Dropdown({
+			Title = "Notification sound", Desc = "Default uses a different sound for each type",
+			Values = values, Default = prefs.notifySound or "Default",
+			Callback = function(name)
+				if not name then return end
+				applyNotifySound(name)
+				Sounds.Preload()
+				local preview = name == "Default" and notifyDefaults.Info or name
+				Sounds.Play(preview, Sounds.Notify.Volume)
+				set("notifySound", name)
+			end,
+		})
+		ui.uiSounds = sec:Toggle({
+			Title = "Click sounds", Desc = "Buttons, toggles, dropdowns and tabs", Default = Sounds.UI.Enabled,
+			FireOnStart = false,
+			Callback = function(v) lib:SetUISounds(v) set("uiSounds", v) end,
+		})
+	end
+
+	if on("Notifications") then
+		local sec = tab:Section({ Title = "Notifications", Icon = "bell" })
+		ui.notifyPosition = sec:Dropdown({
+			Title = "Position", Values = POSITIONS, Default = spaced(Notify.Position),
+			Callback = function(v)
+				if not v then return end
+				local position = v:gsub("%s", "")
+				lib:SetNotifyPosition(position)
+				set("notifyPosition", position)
+			end,
+		})
+		local row = sec:Group()
+		for _, kind in ipairs({ "Info", "Success", "Warning", "Error" }) do
+			row:Button({
+				Title = kind, Center = true,
+				Callback = function()
+					lib:Notify({ Title = kind, Content = "This is a " .. kind:lower() .. " notification.", Type = kind, Duration = 3 })
+				end,
+			})
+		end
+	end
+
+	if on("Background") then
+		local sec = tab:Section({ Title = "Window background", Icon = "image", Opened = false })
+		local source = type(window._userBackground) == "string" and window._userBackground or ""
+		local transparency = window._backgroundTransparency or 0.35
+		ui.background = sec:Input({
+			Title = "Image or GIF", Desc = "Asset ID, image / GIF link (Discord too) or workspace file",
+			Placeholder = "https://...", Default = source,
+			Callback = function(text) source = text end,
+		})
+		ui.backgroundTransparency = sec:Slider({
+			Title = "Image transparency", Min = 0, Max = 1, Step = 0.05, Default = transparency,
+			Callback = function(v)
+				transparency = v
+				window:SetBackgroundTransparency(v)
+				set("backgroundTransparency", v)
+			end,
+		})
+		local row = sec:Group()
+		row:Button({
+			Title = "Apply", Icon = "check", Variant = "Primary",
+			Callback = function()
+				if source == "" then return end
+				window:SetBackground(source, transparency)
+				set("background", source)
+			end,
+		})
+		row:Button({
+			Title = "Remove", Icon = "x", Center = true,
+			Callback = function()
+				window:SetBackground(nil)
+				set("background", "")
+			end,
+		})
+	end
+
+	if on("Configs") then
+		local CM = window.ConfigManager
+		local sec = tab:Section({ Title = "Configs", Icon = "save", Opened = false })
+		sec:Paragraph({
+			Title = CM.Persistent and "Saved to disk" or "Memory only",
+			Desc = CM.Persistent and ("Configs are stored in <b>" .. CM.ConfigFolder .. "</b>.")
+				or "This executor has no file functions; configs last until you leave.",
+			Icon = CM.Persistent and "folder" or "triangle-alert",
+			Color = CM.Persistent and "Success" or "Warning",
+		})
+		local name = "default"
+		sec:Input({ Title = "Config name", Placeholder = "default", Default = name, Callback = function(t)
+			if t ~= "" then name = t end
+		end })
+		local list = sec:Dropdown({ Title = "Saved configs", Values = CM:List(), Callback = function(v)
+			if v then name = v end
+		end })
+		local function refresh() list:Refresh(CM:List(), true) end
+		local row = sec:Group()
+		row:Button({ Title = "Save", Icon = "save", Variant = "Primary", Callback = function()
+			local ok, res = CM:Save(name)
+			refresh()
+			lib:Notify({ Title = ok and "Config saved" or "Save failed", Content = tostring(res), Type = ok and "Success" or "Error", Duration = 3 })
+		end })
+		row:Button({ Title = "Load", Icon = "download", Center = true, Callback = function()
+			local ok, res = CM:Load(name)
+			lib:Notify({
+				Title = ok and "Config loaded" or "Load failed",
+				Content = ok and (tostring(res) .. " values applied") or tostring(res),
+				Type = ok and "Success" or "Error", Duration = 3,
+			})
+		end })
+		row:Button({ Title = "Delete", Icon = "trash-2", Variant = "Danger", Callback = function()
+			CM:Delete(name)
+			refresh()
+			lib:Notify({ Title = "Config deleted", Content = name, Type = "Warning", Duration = 3 })
+		end })
+		sec:Toggle({
+			Title = "Auto load", Desc = "Load the selected config when the script runs", Default = CM:GetAutoLoad() ~= nil,
+			FireOnStart = false,
+			Callback = function(v) CM:SetAutoLoad(v and name or nil) end,
+		})
+	end
+
+	-- reset --------------------------------------------------------------------
+	local function syncControls()
+		local function quiet(el, value) if el and value ~= nil then pcall(el.Set, el, value, true) end end
+		quiet(ui.theme, Theme.CurrentName)
+		quiet(ui.accent, Theme.Get("Accent"))
+		quiet(ui.font, fontName(Util.FontFamily) or "Builder Sans")
+		quiet(ui.scale, window.ScaleMultiplier or 1)
+		quiet(ui.transparency, window.Transparency or 0)
+		quiet(ui.animation, animationName(Util.AnimationSpeed))
+		quiet(ui.toggleKey, window.ToggleKey and window.ToggleKey.Name)
+		quiet(ui.watermark, window._watermark ~= nil)
+		quiet(ui.sounds, Sounds.Enabled)
+		quiet(ui.volume, math.floor(Sounds.Volume * 100 + 0.5))
+		quiet(ui.notifySound, "Default")
+		quiet(ui.uiSounds, Sounds.UI.Enabled)
+		quiet(ui.notifyPosition, spaced(Notify.Position))
+		quiet(ui.background, defaults.background)
+		quiet(ui.backgroundTransparency, defaults.backgroundTransparency)
+	end
+
+	tab:Button({
+		Title = "Reset settings", Desc = "Back to the defaults of this script", Icon = "rotate-ccw", Variant = "Danger",
+		Callback = function()
+			window:Dialog({
+				Title = "Reset settings?",
+				Content = "Theme, font, sounds and the other choices on this page go back to their defaults.",
+				Icon = "rotate-ccw",
+				Buttons = {
+					{ Title = "Cancel" },
+					{ Title = "Reset", Variant = "Danger", Callback = function()
+						prefs = {}
+						apply(defaults)
+						syncControls()
+						if saveEnabled then FS.Delete(path) end
+						lib:Notify({ Title = "Settings reset", Content = "Defaults restored.", Type = "Success", Duration = 3 })
+					end },
+				},
+			})
+		end,
+	})
+
+	return tab
+end
+end
+
 __VMODULES["Window/Window"] = function(require)
--- VertoxUI / Window
+-- VeltroxUI / Window
 -- Window shell: topbar (controls, title, version badge, drag), sidebar
 -- (search, collapsible categories, icon-badge tabs, profile card) and content pages.
 
 local Util = require("Core/Util")
+local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Config = require("Core/Config")
@@ -5772,6 +6428,7 @@ local function createTab(window, parentList, opts, category)
 			window.Library:Notify({ Title = tab.Title, Content = tab.LockMessage or "This tab is locked.", Type = "Warning", Icon = "lock", Duration = 3 })
 			return
 		end
+		if window.CurrentTab ~= tab then Sounds.PlayUI("Tab") end
 		window:SelectTab(tab)
 	end)
 
@@ -5805,7 +6462,7 @@ function Window.new(library, opts)
 	opts = opts or {}
 	local self = setmetatable({}, Window)
 	self.Library = library
-	self.Title = opts.Title or "Vertox Hub"
+	self.Title = opts.Title or "Veltrox Hub"
 	self.Icon = opts.Icon
 	self.Tabs = {}
 	self.Categories = {}
@@ -5820,7 +6477,7 @@ function Window.new(library, opts)
 	self.ScaleMultiplier = tonumber(opts.Scale) or 1
 
 	local main = Util.New("Frame", {
-		Name = "VertoxWindow",
+		Name = "VeltroxWindow",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = self.Size,
@@ -5992,7 +6649,7 @@ function Window.new(library, opts)
 
 	-- Floating open button (shown when window is closed)
 	local opener = Util.New("TextButton", {
-		Name = "VertoxOpen", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0),
+		Name = "VeltroxOpen", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(0, 40), AutomaticSize = Enum.AutomaticSize.X,
 		Visible = false, ThemeTag = { BackgroundColor3 = "Background" }, Parent = library.ScreenGui,
 	})
@@ -6052,6 +6709,8 @@ function Window.new(library, opts)
 	local themeConn = Theme.OnChanged(applyThemeBackground)
 	table.insert(self.Connections, { Disconnect = themeConn.Disconnect })
 
+	if opts.Transparency then self:SetTransparency(opts.Transparency) end
+
 	-- intro splash, then open animation
 	if opts.Intro then
 		self:_intro(type(opts.Intro) == "table" and opts.Intro or {}, opts)
@@ -6088,7 +6747,8 @@ function Window:SetBackground(src, transparency, fromTheme)
 				Assets.Stop(img) -- stop GIF playback, free its frames
 			end
 		end)
-		Util.Tween(self.Content, 0.3, { BackgroundTransparency = 0 })
+		self._backgroundActive = false
+		Util.Tween(self.Content, 0.3, { BackgroundTransparency = self:_contentAlpha() })
 		return
 	end
 	img.Visible = true
@@ -6105,7 +6765,23 @@ function Window:SetBackground(src, transparency, fromTheme)
 			end
 		end)
 	end
-	Util.Tween(self.Content, 0.3, { BackgroundTransparency = self._contentTransparency or 0.18 })
+	self._backgroundActive = true
+	Util.Tween(self.Content, 0.3, { BackgroundTransparency = self:_contentAlpha() })
+end
+
+-- content panel transparency: lets a background image show through, combined with the window transparency
+function Window:_contentAlpha()
+	local base = self._backgroundActive and (self._contentTransparency or 0.18) or 0
+	local v = self.Transparency or 0
+	return 1 - (1 - base) * (1 - v)
+end
+
+-- SetTransparency(0 - 0.9): 0 = solid window, higher = the game shows through the window panels
+function Window:SetTransparency(v)
+	v = math.clamp(tonumber(v) or 0, 0, 0.9)
+	self.Transparency = v
+	Util.Tween(self.BackgroundFrame, 0.2, { BackgroundTransparency = v })
+	Util.Tween(self.Content, 0.2, { BackgroundTransparency = self:_contentAlpha() })
 end
 
 -- Change only the background image transparency (no reload)
@@ -6124,14 +6800,14 @@ function Window:_intro(intro, opts)
 	self._introRunning = true
 	local alive = true
 	local root = Util.New("Frame", {
-		Name = "VertoxIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+		Name = "VeltroxIntro", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
 		ThemeTag = { BackgroundColor3 = "Overlay" }, ZIndex = 200, Parent = gui,
 	})
 	local blur = nil
 	if intro.Blur ~= false then
 		pcall(function()
 			blur = Instance.new("BlurEffect")
-			blur.Name = "VertoxIntroBlur"
+			blur.Name = "VeltroxIntroBlur"
 			blur.Size = 0
 			blur.Parent = workspace.CurrentCamera
 		end)
@@ -6474,6 +7150,12 @@ function Window:Tab(opts)
 	return createTab(self, self.TabList, opts, nil)
 end
 
+-- A ready-made settings page (theme, font, scale, sounds, notifications, background, configs).
+-- What the player changes is saved and restored on the next run. See Window/Settings.lua.
+function Window:SettingsTab(opts)
+	return require("Window/Settings")(self, opts)
+end
+
 function Window:SelectTab(tab)
 	if type(tab) == "number" then tab = self.Tabs[tab] end
 	if not tab or tab == self.CurrentTab then return end
@@ -6575,7 +7257,7 @@ function Window:Watermark(opts)
 	pcall(function() inset = Util.Services.GuiService:GetGuiInset().Y end)
 	local right = opts.Position == "TopRight"
 	local bar = Util.New("Frame", {
-		Name = "VertoxWatermark", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 32),
+		Name = "VeltroxWatermark", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 32),
 		AnchorPoint = Vector2.new(right and 1 or 0, 0),
 		Position = right and UDim2.new(1, -12, 0, inset + 8) or UDim2.fromOffset(12, inset + 8),
 		BackgroundTransparency = 0.06, ThemeTag = { BackgroundColor3 = "Background" }, ZIndex = 150, Parent = gui,
@@ -6619,11 +7301,13 @@ function Window:Watermark(opts)
 	local drags = Util.MakeDraggable(bar, bar)
 	function wm:SetText(t) text = tostring(t) end
 	function wm:SetVisible(v) bar.Visible = v and true or false end
+	local owner = self
 	function wm:Destroy()
 		conn:Disconnect()
 		themeConn.Disconnect()
 		Util.Disconnect(drags)
 		bar:Destroy()
+		if owner._watermark == wm then owner._watermark = nil end
 	end
 	self._watermark = wm
 	table.insert(self.Connections, { Disconnect = function() if bar.Parent then wm:Destroy() end end })
@@ -6662,7 +7346,7 @@ return Window
 end
 
 __VMODULES["init"] = function(require)
--- VertoxUI — modern Roblox UI library
+-- VeltroxUI — modern Roblox UI library
 -- Entry module: exposes CreateWindow, Notify, theming, icons and config.
 
 local Util = require("Core/Util")
@@ -6672,9 +7356,10 @@ local Config = require("Core/Config")
 local Notify = require("Core/Notify")
 local Window = require("Window/Window")
 local KeySystem = require("Core/KeySystem")
+local Sounds = require("Core/Sounds")
 
-local VertoxUI = {
-	Version = "1.3.0",
+local VeltroxUI = {
+	Version = "1.4.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -6684,18 +7369,22 @@ local VertoxUI = {
 	Util = Util,
 	Assets = require("Core/Assets"),
 	Gif = require("Core/Gif"), -- .Decode(data, opts, onFrame), .EncodePNG(...)
-	NotifyConfig = Notify, -- .Max, .Width, .DefaultSound
+	NotifyConfig = Notify, -- .Max, .Width, .Position
+	Sounds = Sounds, -- .Volume, .Notify, .UI, .Presets, .Play(src)
 	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
 }
 
 -- Re-execution: shut the previous copy down completely (its key listeners included),
 -- otherwise the old copy keeps reacting to input and can tear down the new GUI.
+-- "__VertoxUI_Instance" is the key used before the rename; checking it shuts old copies down too.
 local genv = (type(getgenv) == "function" and getgenv()) or _G
-local previous = rawget(genv, "__VertoxUI_Instance")
-if type(previous) == "table" and type(previous.Destroy) == "function" then
-	pcall(previous.Destroy, previous)
+for _, key in ipairs({ "__VeltroxUI_Instance", "__VertoxUI_Instance" }) do
+	local previous = rawget(genv, key)
+	if type(previous) == "table" and type(previous.Destroy) == "function" and not previous.Destroyed then
+		pcall(previous.Destroy, previous)
+	end
+	rawset(genv, key, VeltroxUI)
 end
-rawset(genv, "__VertoxUI_Instance", VertoxUI)
 
 local function ensureGui(self)
 	if self.Destroyed then return nil end
@@ -6704,12 +7393,14 @@ local function ensureGui(self)
 	-- leftover GUI from an older build that had no shutdown hook
 	if not self.ScreenGui then
 		pcall(function()
-			local old = parent:FindFirstChild("VertoxUI")
-			if old then old:Destroy() end
+			for _, name in ipairs({ "VeltroxUI", "VertoxUI" }) do
+				local old = parent:FindFirstChild(name)
+				if old and old:IsA("ScreenGui") then old:Destroy() end
+			end
 		end)
 	end
 	local gui = Util.New("ScreenGui", {
-		Name = "VertoxUI",
+		Name = "VeltroxUI",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
@@ -6719,22 +7410,27 @@ local function ensureGui(self)
 	gui.Parent = parent
 	self.ScreenGui = gui
 	Notify.Init(gui)
+	Sounds.Preload()
 	return gui
 end
 
-function VertoxUI:CreateWindow(opts)
+function VeltroxUI:CreateWindow(opts)
 	opts = opts or {}
-	if self.Destroyed then error("[VertoxUI] this instance was destroyed; load the library again", 2) end
+	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
 	if opts.Theme then Theme.Set(opts.Theme, true) end
 	if opts.IconType then Icons.SetType(opts.IconType) end
-	if opts.Font then Util.FontFamily = opts.Font end
+	if opts.Font then Util.FontFamily = Util.ResolveFont(opts.Font) or Util.FontFamily end
+	if opts.AnimationSpeed ~= nil then self:SetAnimationSpeed(opts.AnimationSpeed) end
+	if opts.Sounds ~= nil then
+		if type(opts.Sounds) == "table" then Sounds.Configure(opts.Sounds) else Sounds.Enabled = opts.Sounds and true or false end
+	end
 	if opts.KeySystem then
 		local ks = type(opts.KeySystem) == "table" and opts.KeySystem or {}
 		ks.Title = ks.Title or opts.Title
 		ks.Logo = ks.Logo or opts.Logo
 		ks.Icon = ks.Icon or (not opts.Logo and opts.Icon) or nil
-		ks.Folder = ks.Folder or (type(opts.Config) == "table" and opts.Config.Folder) or "VertoxUI"
+		ks.Folder = ks.Folder or (type(opts.Config) == "table" and opts.Config.Folder) or "VeltroxUI"
 		if not self:KeySystem(ks) then
 			-- closed without a valid key: shut down and stop the calling script here
 			self:Destroy()
@@ -6749,17 +7445,17 @@ end
 
 -- Blocking key prompt; returns valid:boolean, key:string?
 -- (CreateWindow runs this for you when opts.KeySystem is set)
-function VertoxUI:KeySystem(opts)
+function VeltroxUI:KeySystem(opts)
 	local gui = ensureGui(self)
 	if not gui then return false end
 	return KeySystem.Prompt(gui, opts or {})
 end
 
-function VertoxUI:ClearSavedKey(folder)
+function VeltroxUI:ClearSavedKey(folder)
 	KeySystem.ClearSaved({ Folder = folder })
 end
 
-function VertoxUI:Notify(opts)
+function VeltroxUI:Notify(opts)
 	if not ensureGui(self) then return nil end
 	for _, w in ipairs(self.Windows) do
 		if w._introRunning then
@@ -6785,40 +7481,88 @@ function VertoxUI:Notify(opts)
 end
 
 -- "BottomRight" | "TopRight" | "BottomLeft" | "TopLeft"
-function VertoxUI:SetNotifyPosition(position)
+function VeltroxUI:SetNotifyPosition(position)
 	Notify.SetPosition(position)
 end
 
-function VertoxUI:SetTheme(name)
+function VeltroxUI:SetTheme(name)
 	return Theme.Set(name)
 end
 
 -- fn(name, palette) runs after every theme change; returns a connection with :Disconnect()
-function VertoxUI:OnThemeChanged(fn)
+function VeltroxUI:OnThemeChanged(fn)
 	assert(type(fn) == "function", "OnThemeChanged expects a function")
 	return Theme.OnChanged(function(palette, name) fn(name, palette) end)
 end
 
 -- palette: { Accent = Color3 | "#hex", Background = ..., ... } — missing keys inherit from Dark
-function VertoxUI:AddTheme(name, palette)
+function VeltroxUI:AddTheme(name, palette)
 	return Theme.Add(name, palette)
 end
 
-function VertoxUI:GetThemes()
+function VeltroxUI:GetThemes()
 	local list = {}
 	for _, n in ipairs(Theme.Order) do table.insert(list, n) end
 	return list
 end
 
-function VertoxUI:GetCurrentTheme()
+function VeltroxUI:GetCurrentTheme()
 	return Theme.CurrentName
 end
 
-function VertoxUI:SetFont(fontFamily)
-	Util.FontFamily = fontFamily
+-- SetFont("Montserrat" | "rbxasset://fonts/families/X.json" | Enum.Font): text on screen changes too
+function VeltroxUI:SetFont(font)
+	return Util.SetFont(font, { self.ScreenGui })
 end
 
-function VertoxUI:Destroy()
+function VeltroxUI:GetFonts()
+	return table.clone(Util.FontPresets)
+end
+
+-- 1 = normal, 2 = faster, 0.5 = slower, 0 = no animations
+function VeltroxUI:SetAnimationSpeed(speed)
+	Util.AnimationSpeed = math.clamp(tonumber(speed) or 1, 0, 4)
+end
+
+-- Sounds ---------------------------------------------------------------------
+-- SetNotifySound(false | true)             -> notification sounds off / on
+-- SetNotifySound("Chime")                  -> one sound for every type
+-- SetNotifySound("Error", "Ding")          -> sound for one type ("Info" | "Success" | "Warning" | "Error")
+-- A sound is a preset name (VeltroxUI.Sounds.Presets), an asset id, a link or a workspace file.
+function VeltroxUI:SetNotifySound(a, b)
+	local cfg = Sounds.Notify
+	if type(a) == "boolean" and b == nil then
+		cfg.Enabled = a
+	elseif b ~= nil then
+		cfg[tostring(a)] = b
+		cfg.Enabled = true
+	else
+		for _, k in ipairs({ "Default", "Info", "Success", "Warning", "Error" }) do cfg[k] = a end
+		cfg.Enabled = a ~= nil and a ~= false
+	end
+	Sounds.Preload()
+end
+
+-- master volume: 0 - 1 (or 0 - 100)
+function VeltroxUI:SetSoundVolume(v)
+	Sounds.SetVolume(v)
+end
+
+-- SetUISounds(true | false) or SetUISounds({ Click = "Pop", Toggle = "Bubble", Tab = "Click", Volume = 0.6 })
+function VeltroxUI:SetUISounds(v)
+	if type(v) == "table" then
+		Sounds.Configure({ UI = v })
+	else
+		Sounds.UI.Enabled = v and true or false
+		Sounds.Preload()
+	end
+end
+
+function VeltroxUI:PlaySound(src, volume)
+	Sounds.Play(src, volume)
+end
+
+function VeltroxUI:Destroy()
 	self.Destroyed = true
 	for i = #self.Windows, 1, -1 do
 		pcall(function() self.Windows[i]:Destroy() end)
@@ -6832,7 +7576,7 @@ end
 -- start fetching the remote icon pack early (non-blocking)
 Icons.Preload()
 
-return VertoxUI
+return VeltroxUI
 end
 
 return __vrequire("init")

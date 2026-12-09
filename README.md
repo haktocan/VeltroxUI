@@ -1,20 +1,20 @@
 <div align="center">
 
-<img src="assets/veltrox-banner.gif" alt="VertoxUI" width="100%">
+<img src="assets/veltrox-banner.gif" alt="VeltroxUI" width="100%">
 
-# VertoxUI
+# VeltroxUI
 
 **A modern, fast and themeable UI library for Roblox script hubs.**
 
-Built-in key system · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements · themes · configs
+Built-in key system · player settings page in one line · sounds · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements
 
-<a href="#-quick-start"><img src="https://img.shields.io/badge/version-1.3.0-3ED6E8?style=for-the-badge" alt="version"></a>
+<a href="#-quick-start"><img src="https://img.shields.io/badge/version-1.4.0-3ED6E8?style=for-the-badge" alt="version"></a>
 <img src="https://img.shields.io/badge/Luau-Roblox-00A2FF?style=for-the-badge&logo=roblox&logoColor=white" alt="Luau">
 <img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="platforms">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT"></a>
-<a href="https://github.com/haktocan/VertoxUI/stargazers"><img src="https://img.shields.io/github/stars/haktocan/VertoxUI?style=for-the-badge&color=F5A623" alt="stars"></a>
+<a href="https://github.com/haktocan/VeltroxUI/stargazers"><img src="https://img.shields.io/github/stars/haktocan/VeltroxUI?style=for-the-badge&color=F5A623" alt="stars"></a>
 
-[**Quick start**](#-quick-start) · [**Key System**](#-key-system) · [**Elements**](#-elements) · [**GIFs**](#-gifs-images-and-audio) · [**Changelog**](CHANGELOG.md)
+[**Quick start**](#-quick-start) · [**Key System**](#-key-system) · [**Settings page**](#-settings-page-one-line) · [**Elements**](#-elements) · [**Sounds**](#-sounds) · [**Changelog**](CHANGELOG.md)
 
 </div>
 
@@ -39,16 +39,19 @@ Built-in key system · GIFs anywhere · responsive on PC, mobile and tablet · 2
 
 ---
 
-## 💎 Why VertoxUI
+## 💎 Why VeltroxUI
 
 | | |
 | --- | --- |
+| 🎛 **Player settings in one line** | `Window:SettingsTab()` adds theme, accent color, font, scale, transparency, animations, sounds, notifications, background and configs. Every choice is saved per player. |
 | 🔑 **Key system built in** | Fixed keys, a hosted key list, Work.ink, LootLabs / Linkvertise, or your own API with HWID. One option in `CreateWindow`. |
 | 🎞 **Real GIF support** | GIFs are decoded in Luau and play anywhere an image goes: window background, banners, images, icons, notifications. Discord GIF links work too. |
 | 📱 **Responsive** | The window scales to fit any screen, re-fits on rotation, and has a draggable open button. Sliders and tooltips are touch-friendly. |
 | 🧩 **20+ elements** | Buttons, toggles, sliders, dropdowns, inputs, keybinds, color pickers, code blocks, images, progress bars, Discord cards, stat grids, music player and more. |
 | 🎨 **Themes** | 6 built-in themes, custom themes, theme background images, live switching. |
-| 🔔 **Rich notifications** | Images, buttons, click callbacks, hover-to-pause, 4 screen positions, and dialogs. |
+| 🔔 **Rich notifications** | Sounds per type, images, buttons, click callbacks, hover-to-pause, 4 screen positions, and dialogs. |
+| 🔊 **Sounds** | 10 built-in sounds made for VeltroxUI, or any asset ID, link or file. Notification, click, toggle and tab sounds, with volume. |
+| 🔤 **Fonts and feel** | 13 fonts that switch live, window transparency, animation speed (or none). |
 | 💾 **Configs** | Add `Flag = "Name"` and the value is saved, loaded and auto-loaded. |
 | 🛡 **Safe to re-run** | Executing the script again cleanly replaces the old copy. No duplicate GUIs or stacked listeners. |
 
@@ -59,10 +62,12 @@ Built-in key system · GIFs anywhere · responsive on PC, mobile and tablet · 2
 - [Quick start](#-quick-start)
 - [Key System](#-key-system)
 - [Window, tabs and categories](#-window-tabs-and-categories)
+- [Settings page (one line)](#-settings-page-one-line)
 - [Elements (buttons, toggles, menus…)](#-elements)
 - [Notifications and dialogs](#-notifications-and-dialogs)
+- [Sounds](#-sounds)
 - [Music player](#-music-player)
-- [Themes and backgrounds](#-themes-and-backgrounds)
+- [Themes, fonts and backgrounds](#-themes-fonts-and-backgrounds)
 - [Configs](#-configs)
 - [GIFs, images and audio](#-gifs-images-and-audio)
 - [PC, mobile and tablet](#-pc-mobile-and-tablet)
@@ -75,9 +80,9 @@ Built-in key system · GIFs anywhere · responsive on PC, mobile and tablet · 2
 ## 🚀 Quick start
 
 ```lua
-local VertoxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VertoxUI/main/dist/main.lua"))()
+local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.lua"))()
 
-local Window = VertoxUI:CreateWindow({
+local Window = VeltroxUI:CreateWindow({
 	Title = "My Hub",
 	Icon = "zap",
 	Theme = "Dark",
@@ -89,7 +94,7 @@ local Main = Window:Tab({ Title = "Main", Icon = "home" })
 Main:Button({
 	Title = "Say hi",
 	Callback = function()
-		VertoxUI:Notify({ Title = "Hi!", Content = "The button works.", Type = "Success" })
+		VeltroxUI:Notify({ Title = "Hi!", Content = "The button works.", Type = "Success" })
 	end,
 })
 
@@ -105,7 +110,7 @@ Main:Toggle({
 Want to see everything at once? Run the showcase hub:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VertoxUI/main/Example.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/Example.lua"))()
 ```
 
 > Demo key for the showcase: `VELTROX-DEMO`
@@ -119,7 +124,7 @@ key. If the user closes the screen, the library shuts down and your script stops
 after `CreateWindow` runs without a key.
 
 ```lua
-local Window = VertoxUI:CreateWindow({
+local Window = VeltroxUI:CreateWindow({
 	Title = "My Hub",
 	KeySystem = {
 		Title = "My Hub",                       -- defaults to the window title
@@ -223,10 +228,10 @@ KeySystem = {
 ### Extras
 
 ```lua
-local ok, key = VertoxUI:KeySystem({ ... })   -- show the key screen alone; returns true/false
-VertoxUI:ClearSavedKey("MyHub")               -- forget the saved key (folder name)
-VertoxUI.Keys.GetHWID()                       -- the HWID that is sent as {hwid}
-VertoxUI.Keys.Check(opts, "KEY")              -- check a key without UI
+local ok, key = VeltroxUI:KeySystem({ ... })   -- show the key screen alone; returns true/false
+VeltroxUI:ClearSavedKey("MyHub")               -- forget the saved key (folder name)
+VeltroxUI.Keys.GetHWID()                       -- the HWID that is sent as {hwid}
+VeltroxUI.Keys.Check(opts, "KEY")              -- check a key without UI
 ```
 
 Options: `OnSuccess(key)`, `OnFail(key, message)`, `Placeholder`, `Logo`, `Icon`, `Folder`. By default
@@ -240,7 +245,7 @@ the saved key goes to `<Config.Folder>/key.txt`.
 ## 🪟 Window, tabs and categories
 
 ```lua
-local Window = VertoxUI:CreateWindow({
+local Window = VeltroxUI:CreateWindow({
 	Title = "My Hub",
 	Author = "by me",                       -- small text after the title
 	Icon = "zap",                           -- icon name, asset ID, image or GIF link
@@ -249,6 +254,10 @@ local Window = VertoxUI:CreateWindow({
 	Theme = "Dark",
 	Size = UDim2.fromOffset(720, 480),      -- shrinks automatically on small screens
 	Scale = 1,                              -- extra size multiplier (0.5 - 1.5)
+	Transparency = 0,                       -- 0 = solid, up to 0.9 = see-through
+	Font = "Builder Sans",                  -- see VeltroxUI:GetFonts()
+	AnimationSpeed = 1,                     -- 0 = no animations, 2 = twice as fast
+	Sounds = { Volume = 0.5, UI = false },  -- see Sounds below; false = silent
 	ToggleKey = Enum.KeyCode.RightShift,    -- show / hide
 	Background = "https://.../bg.gif",      -- optional background (image or GIF)
 	Profile = { Status = "Premium", StatusColor = "Accent", Anonymous = false },  -- false to hide
@@ -276,8 +285,8 @@ Window:SelectTab(Main)
 ```
 
 **Window methods:** `SelectTab`, `Open`, `Close`, `Toggle`, `Minimize`, `Maximize`, `SetTitle`, `SetVersion`,
-`SetToggleKey`, `SetScale(multiplier)`, `SetBackground(src, transparency)`, `SetBackgroundTransparency(value)`,
-`SetStatus`, `SetTheme`, `Watermark`, `Dialog`, `Notify`, `Destroy`.
+`SetToggleKey`, `SetScale(multiplier)`, `SetTransparency(value)`, `SetBackground(src, transparency)`,
+`SetBackgroundTransparency(value)`, `SetStatus`, `SetTheme`, `SettingsTab`, `Watermark`, `Dialog`, `Notify`, `Destroy`.
 
 ### Watermark
 
@@ -291,6 +300,40 @@ local Mark = Window:Watermark({
 	Position = "TopLeft",         -- or "TopRight"
 })
 Mark:SetText("My Hub | Premium") ; Mark:SetVisible(false) ; Mark:Destroy()
+```
+
+---
+
+## 🎛 Settings page (one line)
+
+Give the people using your hub their own settings page. One call builds it:
+
+```lua
+local Settings = Window:SettingsTab()
+```
+
+| Section | What players can change |
+| --- | --- |
+| Appearance | Theme, accent color (builds a `Custom` theme), font |
+| Interface | UI scale, window transparency, animations (Off / Slow / Normal / Fast), toggle key, watermark |
+| Sounds | Sounds on/off, volume, notification sound, click sounds |
+| Notifications | Position, preview buttons |
+| Background | Image or GIF link, transparency |
+| Configs | Save, load, delete, auto load |
+
+Everything a player changes is saved to `<Config.Folder>/interface.json` and comes back the next time
+they run your script. A **Reset settings** button at the bottom returns to the defaults you set in
+`CreateWindow`.
+
+```lua
+local Settings = Window:SettingsTab({
+	Title = "Settings", Icon = "settings",
+	Category = MyCategory,                    -- optional: put it inside a sidebar category
+	Watermark = { Text = "My Hub" },          -- options for the watermark switch
+	Save = true,                              -- false = don't remember choices
+	Background = false, Configs = false,      -- hide sections you don't want
+})
+Settings:Button({ Title = "Destroy UI", Callback = function() VeltroxUI:Destroy() end })  -- it is a normal tab
 ```
 
 ---
@@ -372,7 +415,7 @@ Luau syntax highlighting, scrolling and a copy button.
 ```lua
 local Snippet = Tab:Code({
 	Title = "Loader",
-	Code = [[print("Hello from VertoxUI")]],
+	Code = [[print("Hello from VeltroxUI")]],
 	MaxHeight = 220,
 })
 Snippet:SetCode("print('updated')")
@@ -440,7 +483,7 @@ Btn:Unlock()
 ## 🔔 Notifications and dialogs
 
 ```lua
-VertoxUI:Notify({
+VeltroxUI:Notify({
 	Title = "Update",
 	Content = "A new version is out.",
 	Type = "Info",                     -- Info | Success | Warning | Error
@@ -452,7 +495,7 @@ VertoxUI:Notify({
 	},
 })
 
-VertoxUI:SetNotifyPosition("TopRight")   -- BottomRight | TopRight | BottomLeft | TopLeft
+VeltroxUI:SetNotifyPosition("TopRight")   -- BottomRight | TopRight | BottomLeft | TopLeft
 
 Window:Dialog({
 	Title = "Reset settings?",
@@ -466,6 +509,44 @@ Window:Dialog({
 ```
 
 Notifications sent while the loading screen is running wait until it is done.
+
+---
+
+## 🔊 Sounds
+
+Every notification type has its own sound by default. A sound can be a **preset name**, a Roblox asset ID,
+a link (`.mp3` / `.ogg`, Discord too) or a workspace file.
+
+Presets: `Pop`, `Chime`, `Ding`, `Bubble`, `Soft`, `Success`, `Warning`, `Error`, `Click`, `Toggle`, `Tick`, `None`.
+They were made for VeltroxUI with `tools/make_sounds.py`.
+
+```lua
+VeltroxUI:SetNotifySound("Chime")             -- one sound for every notification
+VeltroxUI:SetNotifySound("Error", "Ding")     -- one type only: Info | Success | Warning | Error
+VeltroxUI:SetNotifySound(false)               -- notification sounds off (true = on again)
+VeltroxUI:SetSoundVolume(0.4)                 -- master volume, 0 - 1
+
+VeltroxUI:Notify({ Title = "Hi", Sound = "Bubble" })   -- this notification only; Sound = false = silent
+
+VeltroxUI:SetUISounds(true)                   -- click / toggle / tab sounds (off by default)
+VeltroxUI:SetUISounds({ Click = "Pop", Toggle = "Bubble", Tab = "Click", Volume = 0.6 })
+
+Tab:Button({ Title = "Claim", Sound = "Success", Callback = function() end })  -- per element
+VeltroxUI:PlaySound("Ding")                   -- play any sound yourself
+```
+
+Or set everything at once in `CreateWindow`:
+
+```lua
+Sounds = {
+	Volume = 0.5,
+	Notify = { Info = "Pop", Success = "Chime", Warning = "Warning", Error = "Error" },
+	UI = { Click = "Click", Toggle = "Toggle" },   -- or UI = true / false
+},
+```
+
+> The presets are downloaded from this repo once and cached. Executors without `getcustomasset` play
+> `Tick`, a sound that ships with Roblox, instead.
 
 ---
 
@@ -488,21 +569,27 @@ about a day, so use GitHub raw links for tracks that should stay.
 
 ---
 
-## 🎨 Themes and backgrounds
+## 🎨 Themes, fonts and backgrounds
 
 Built-in themes: `Dark`, `Midnight`, `Vanta Red`, `Emerald`, `Violet`, `Light`.
 
 ```lua
-VertoxUI:AddTheme("Mine", {
+VeltroxUI:AddTheme("Mine", {
 	Accent = "#3ED6E8", Background = "#0B0E12", Content = "#11161C", Element = "#18202A",
 	BackgroundImage = "rbxassetid://123",   -- optional, GIF links work too
 	BackgroundImageTransparency = 0.5,
 })
-VertoxUI:SetTheme("Mine")
-VertoxUI:OnThemeChanged(function(name) print("theme is now", name) end)
+VeltroxUI:SetTheme("Mine")
+VeltroxUI:OnThemeChanged(function(name) print("theme is now", name) end)
 
 Window:SetBackground("https://.../wallpaper.gif", 0.4)  -- or nil to remove
 Window:SetBackgroundTransparency(0.6)                   -- change it without reloading the image
+
+VeltroxUI:SetFont("Montserrat")       -- live; text already on screen changes too
+VeltroxUI:GetFonts()                  -- Builder Sans, Montserrat, Nunito, Roboto, Ubuntu, Source Sans Pro,
+                                      -- Titillium Web, Josefin Sans, Oswald, Fredoka One, Michroma, Jura, Press Start 2P
+Window:SetTransparency(0.3)           -- see the game through the window
+VeltroxUI:SetAnimationSpeed(0)        -- 0 = no animations, 0.5 = slow, 2 = fast
 ```
 
 Theme keys: `Accent, AccentText, Background, Topbar, Sidebar, Content, Element, ElementHover, Section,
@@ -535,7 +622,7 @@ Wherever an image or sound is accepted, you can use:
 | Discord attachment link | `"https://cdn.discordapp.com/attachments/.../banner.gif?ex=..."` |
 | Workspace file | `"MyHub/logo.png"`, `"MyHub/background.gif"`, `"MyHub/song.mp3"` |
 
-Links are downloaded once and cached in `VertoxUI/assets`. Downloads retry automatically, and Discord
+Links are downloaded once and cached in `VeltroxUI/assets`. Downloads retry automatically, and Discord
 links switch between `cdn.discordapp.com` and `media.discordapp.net` when one of them can't be reached.
 
 **GIFs** are decoded in Luau a few rows per frame, so the game never freezes. The first frame shows right
@@ -543,8 +630,8 @@ away and the rest stream in. On executors with `EditableImage`, frames stay in m
 saved once as PNG files and reused on the next run. Lower the quality for weak devices:
 
 ```lua
-VertoxUI.Assets.GifSettings.MaxSize = 300     -- longest side in pixels (default 420, 300 on phones)
-VertoxUI.Assets.GifSettings.MaxFrames = 60    -- extra frames are merged, the GIF keeps its speed
+VeltroxUI.Assets.GifSettings.MaxSize = 300     -- longest side in pixels (default 420, 300 on phones)
+VeltroxUI.Assets.GifSettings.MaxFrames = 60    -- extra frames are merged, the GIF keeps its speed
 ```
 
 > Discord attachment links expire after about a day. For anything permanent, upload the file to your
@@ -584,8 +671,8 @@ If a function is missing, that feature turns itself off. The rest of the library
 
 ## 🇹🇷 Türkçe hızlı rehber
 
-1. Kütüphaneyi yükle: `local VertoxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VertoxUI/main/dist/main.lua"))()`
-2. Pencere aç: `local Window = VertoxUI:CreateWindow({ Title = "Hub'ım", Icon = "zap" })`
+1. Kütüphaneyi yükle: `local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.lua"))()`
+2. Pencere aç: `local Window = VeltroxUI:CreateWindow({ Title = "Hub'ım", Icon = "zap" })`
 3. Sekme ekle: `local Main = Window:Tab({ Title = "Ana Sayfa", Icon = "home" })`
 4. Buton: `Main:Button({ Title = "Tıkla", Callback = function() print("oldu") end })`
 5. Aç/kapa: `Main:Toggle({ Title = "Auto Farm", Callback = function(acik) end })`
@@ -594,12 +681,18 @@ If a function is missing, that feature turns itself off. The rest of the library
    - Work.ink için `Provider = "workink"` yaz.
    - LootLabs için linkini `Link`'e koy, anahtarları `KeyURL` dosyasında tut.
    - Kendi sitenin API'si için `API = { URL = "https://site.com/check?key={key}" }` kullan.
-8. Bildirim: `VertoxUI:Notify({ Title = "Merhaba", Content = "Yüklendi", Type = "Success" })`
+8. Bildirim: `VeltroxUI:Notify({ Title = "Merhaba", Content = "Yüklendi", Type = "Success" })`
 9. GIF arka plan: `Window:SetBackground("https://.../arkaplan.gif", 0.4)`. Discord GIF linkleri de çalışır.
    Discord linkleri yaklaşık bir gün sonra geçersiz olur; kalıcı olması için dosyayı GitHub'a yükle.
 10. Yükleme ekranı: `CreateWindow`'a `Intro = { Title = "Hub'ım", Steps = { "Bağlanıyor", "Yükleniyor" } }` ekle.
 11. İpucu: her elemente `Tooltip = "açıklama"` ekleyebilirsin (mobilde basılı tut).
 12. Boyut: `Window:SetScale(0.8)` pencereyi küçültür. Telefonda pencere ekrana kendiliğinden sığar.
+13. Ayarlar sayfası: `Window:SettingsTab()` tek satırla tema, renk, yazı tipi, boyut, şeffaflık, sesler,
+    bildirimler, arka plan ve config ayarlarını ekler. Oyuncunun seçtikleri kaydedilir.
+14. Bildirim sesi: `VeltroxUI:SetNotifySound("Chime")`. Hazır sesler: Pop, Chime, Ding, Bubble, Soft,
+    Success, Warning, Error, Click, Toggle, Tick, None. Kapatmak için `VeltroxUI:SetNotifySound(false)`.
+15. Tıklama sesleri: `VeltroxUI:SetUISounds(true)`. Ses seviyesi: `VeltroxUI:SetSoundVolume(0.5)`.
+16. Yazı tipi: `VeltroxUI:SetFont("Montserrat")`. Şeffaflık: `Window:SetTransparency(0.3)`.
 
 Pencere varsayılan olarak **RightShift** ile gizlenip açılır. Mobilde ekrandaki butonla açılır.
 
@@ -616,20 +709,23 @@ node build.js --check  # check only
 ```
 src/
   init.lua            library entry
-  Core/               Util, Theme, Icons, Assets, Gif, Config, Notify, KeySystem
+  Core/               Util, Theme, Icons, Assets, Gif, Sounds, Config, Notify, KeySystem
   Window/Window.lua   window, sidebar, loading screen, watermark, dialogs
+  Window/Settings.lua the one-line settings page
   Elements/           every element
 assets/               Veltrox brand images and screenshots
+assets/sounds/       built-in sounds (made by tools/make_sounds.py)
 tools/gif2sheet.py    GIF → spritesheet converter
+tools/make_sounds.py  generates the built-in sounds (numpy + ffmpeg)
 ```
 
-Found a bug or want a feature? [Open an issue](https://github.com/haktocan/VertoxUI/issues/new/choose).
+Found a bug or want a feature? [Open an issue](https://github.com/haktocan/VeltroxUI/issues/new/choose).
 
 ---
 
 <div align="center">
 
-**If VertoxUI helps you, leave a ⭐. It helps other people find it.**
+**If VeltroxUI helps you, leave a ⭐. It helps other people find it.**
 
 [MIT License](LICENSE) · made for the Roblox scripting community
 

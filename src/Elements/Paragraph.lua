@@ -1,4 +1,4 @@
--- VertoxUI / Elements / Paragraph
+-- VeltroxUI / Elements / Paragraph
 -- opts: Title, Desc, Icon, Image, ImageSize, Color ("Accent" | "Success" | "Danger" | ... theme key), Buttons = { {Title, Icon, Callback} }
 
 local Util = require("Core/Util")

@@ -1,4 +1,4 @@
--- VertoxUI / Elements / Banner & StatGrid
+-- VeltroxUI / Elements / Banner & StatGrid
 
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
@@ -112,7 +112,7 @@ function M.Banner(container, opts)
 		Util.List(chip, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
 		if opts.Icon then Icons.Create(opts.Icon, { Size = 14, Color = textColor, ZIndex = 3, Parent = chip }) end
 		Util.Label({
-			Text = tostring(opts.Tag or "VertoxUI"), TextSize = 12, Weight = Enum.FontWeight.Bold, Color = textColor,
+			Text = tostring(opts.Tag or "VeltroxUI"), TextSize = 12, Weight = Enum.FontWeight.Bold, Color = textColor,
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 3, Parent = chip,
 		})
 	end
