@@ -260,7 +260,7 @@ end
 -- GIF playback ------------------------------------------------------------------
 -- Frames are decoded once per (file, size) and shared by every image showing that GIF.
 local gifs = {}                                -- key -> entry
-local players = setmetatable({}, { __mode = "k" }) -- inst -> player
+local players = {} -- inst -> player (strong: removed by the Destroying hook in stopPlayer)
 local tokens = setmetatable({}, { __mode = "k" })  -- inst -> apply counter
 local driver = nil
 

@@ -73,7 +73,11 @@ Theme.CurrentName = "Dark"
 Theme.Current = Theme.Themes.Dark
 Theme.StrokeTransparency = { Dark = 0.93, Light = 0.9 }
 
-local bindings = setmetatable({}, { __mode = "k" })
+-- Strong keys on purpose: Roblox may collect an Instance's Lua wrapper while the Instance is
+-- still on screen, and a weak-keyed table would then silently drop the binding (that element
+-- would stop following theme changes). Entries are removed when the Instance is destroyed.
+local bindings = {}
+local destroyConns = {}
 local listeners = {}
 
 local function resolve(name)
@@ -110,6 +114,15 @@ function Theme.Bind(inst, map)
 	else
 		bindings[inst] = map
 		existing = map
+		if typeof(inst) == "Instance" then
+			local ok, conn = pcall(function()
+				return inst.Destroying:Connect(function()
+					bindings[inst] = nil
+					destroyConns[inst] = nil
+				end)
+			end)
+			if ok then destroyConns[inst] = conn end
+		end
 	end
 	for prop, key in pairs(map) do
 		local value = valueOf(key, Theme.Current)
@@ -120,6 +133,9 @@ end
 
 function Theme.Unbind(inst)
 	bindings[inst] = nil
+	local conn = destroyConns[inst]
+	destroyConns[inst] = nil
+	if conn then conn:Disconnect() end
 end
 
 function Theme.OnChanged(fn)
@@ -165,12 +181,13 @@ function Theme.Set(name, instant)
 	Theme.Current = resolved
 	local info = TweenInfo.new(instant and 0 or 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 	for inst, map in pairs(bindings) do
-		if typeof(inst) == "Instance" and inst.Parent ~= nil then
+		if typeof(inst) == "Instance" then
 			local goal = {}
 			for prop, key in pairs(map) do
 				goal[prop] = valueOf(key, resolved)
 			end
-			local ok = pcall(function() TweenService:Create(inst, info, goal):Play() end)
+			-- tween what is on screen; set the rest directly so it is right when shown again
+			local ok = inst.Parent ~= nil and pcall(function() TweenService:Create(inst, info, goal):Play() end)
 			if not ok then
 				for prop, value in pairs(goal) do pcall(function() inst[prop] = value end) end
 			end

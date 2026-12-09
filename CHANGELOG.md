@@ -23,6 +23,10 @@
 
 ### Fixed
 - `Window:Watermark():Destroy()` now clears the window's watermark reference.
+- Some elements stopped following theme changes after a while (for example the profile status dot):
+  theme bindings were kept in a weak table, which Roblox can empty while the elements are still on screen.
+- A window scale chosen in the settings page is now used by the intro's open animation.
+- The accent color picker follows the theme, and theme changes made from code are remembered.
 
 ## 1.3.0
 

@@ -659,9 +659,11 @@ function Window:_intro(intro, opts)
 		if blur then Util.Tween(blur, 0.35, { Size = 0 }) end
 		self._introRunning = false
 		if self.Visible and self.Main.Parent then
+			-- read the scale now: saved settings (SetScale) may have changed it during the splash
+			local fit = self:_fitScale()
 			self.Main.Visible = true
-			self.UIScale.Scale = fitScale * 0.9
-			Util.Tween(self.UIScale, 0.45, { Scale = fitScale }, Enum.EasingStyle.Back)
+			self.UIScale.Scale = fit * 0.9
+			Util.Tween(self.UIScale, 0.45, { Scale = fit }, Enum.EasingStyle.Back)
 		end
 		task.wait(0.36)
 		cleanup()

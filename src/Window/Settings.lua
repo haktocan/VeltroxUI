@@ -85,6 +85,7 @@ return function(window, opts)
 		saveQueued = true
 		task.delay(0.5, function()
 			saveQueued = false
+			if next(prefs) == nil then FS.Delete(path) return end -- nothing chosen (e.g. right after Reset)
 			local ok, json = pcall(HttpService.JSONEncode, HttpService, prefs)
 			if ok then FS.Write(path, json) end
 		end)
@@ -180,10 +181,17 @@ return function(window, opts)
 				set("theme", name)
 			end,
 		})
+		-- keep the controls in step when the script changes the theme, and remember that choice
 		local themeConn = lib:OnThemeChanged(function(name)
 			if not ui.theme then return end
 			ui.theme:Refresh(lib:GetThemes(), true)
 			ui.theme:Set(name, true)
+			if name ~= "Custom" then
+				-- not while dragging the picker: that path always lands on "Custom"
+				if ui.accent then ui.accent:Set(Theme.Get("Accent"), true) end
+				if Theme.Themes[name] then set("baseTheme", name) end
+				set("theme", name)
+			end
 		end)
 		table.insert(window.Connections, themeConn)
 
@@ -303,7 +311,7 @@ return function(window, opts)
 			row:Button({
 				Title = kind, Center = true,
 				Callback = function()
-					lib:Notify({ Title = kind, Content = "This is a " .. kind:lower() .. " notification.", Type = kind, Duration = 3 })
+					lib:Notify({ Title = kind, Content = "This is " .. (kind == "Info" and "an " or "a ") .. kind:lower() .. " notification.", Type = kind, Duration = 3 })
 				end,
 			})
 		end
