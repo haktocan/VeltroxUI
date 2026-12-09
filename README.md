@@ -8,13 +8,13 @@
 
 Built-in key system · player settings page in one line · sounds · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements
 
-<a href="#-quick-start"><img src="https://img.shields.io/badge/version-1.4.0-3ED6E8?style=for-the-badge" alt="version"></a>
+<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.4.0-3ED6E8?style=for-the-badge" alt="version"></a>
 <img src="https://img.shields.io/badge/Luau-Roblox-00A2FF?style=for-the-badge&logo=roblox&logoColor=white" alt="Luau">
 <img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="platforms">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT"></a>
 <a href="https://github.com/haktocan/VeltroxUI/stargazers"><img src="https://img.shields.io/github/stars/haktocan/VeltroxUI?style=for-the-badge&color=F5A623" alt="stars"></a>
 
-[**Quick start**](#-quick-start) · [**Key System**](#-key-system) · [**Settings page**](#-settings-page-one-line) · [**Elements**](#-elements) · [**Sounds**](#-sounds) · [**Changelog**](CHANGELOG.md)
+[**Website**](https://veltroxtr.vercel.app/) · [**Quick start**](#-quick-start) · [**Key System**](#-key-system) · [**Settings page**](#-settings-page-one-line) · [**Elements**](#-elements) · [**Sounds**](#-sounds) · [**Changelog**](CHANGELOG.md)
 
 </div>
 
@@ -32,8 +32,12 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
     <td><img src="assets/screenshots/extras.png" alt="Extras"><p align="center"><b>Code blocks, GIFs, progress bars</b></p></td>
   </tr>
   <tr>
+    <td><img src="assets/screenshots/settings.png" alt="Settings page"><p align="center"><b>Player settings page in one line</b></p></td>
+    <td><img src="assets/screenshots/sounds.png" alt="Sounds"><p align="center"><b>Notification and click sounds</b></p></td>
+  </tr>
+  <tr>
     <td><img src="assets/screenshots/music.png" alt="Music player"><p align="center"><b>Music player</b></p></td>
-    <td><img src="assets/screenshots/themes.png" alt="Themes"><p align="center"><b>Themes and settings</b></p></td>
+    <td><img src="assets/screenshots/themes.png" alt="Themes"><p align="center"><b>Themes, live fonts and custom accents</b></p></td>
   </tr>
 </table>
 
