@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.2
+
+### Added
+- **Swinging lights:** the bulbs hang like real ones. Drag the window (or the key screen, or the open
+  button) and they lag behind, swing back and settle; a notification sliding in sets them swinging too.
+  The mouse brushing past the bulbs pushes them, and the Santa hat tips back when the window moves.
+  `Swing = false` in `SetDecorations` keeps them still.
+- `Seasonal.Lite`: fewer snowflakes and 20 light updates a second instead of 30. On by default on phones
+  and tablets.
+
 ## 1.5.1
 
 ### Added

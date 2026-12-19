@@ -17,15 +17,19 @@
 --       Glow = true,               -- coloured light from the bulbs falls on the window
 --       Sparkles = true,           -- tiny glints around the bulbs
 --       SnowCap = true,            -- snow piled up along the top edge
+--       Swing = true,              -- bulbs and hat swing when the window moves or the mouse brushes them
 --       Colors = { Color3, ... },  -- your own bulb colours
 --   })
 --   VeltroxUI.Seasonal.Default = false   -- before CreateWindow: no decorations unless asked for
+--   VeltroxUI.Seasonal.Lite = true       -- fewer snowflakes, fewer light updates (on by default on phones and tablets)
 --
 -- All the pictures are in one small file (assets/seasonal/atlas.png), downloaded once while the
 -- library loads and then read from disk. It needs getcustomasset; without it the bulbs are drawn
 -- with frames and the snowflakes are round. A decoration that fails never stops the hub.
 
 local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
@@ -42,6 +46,8 @@ Seasonal.Presets = {
 	},
 }
 Seasonal.Modes = { "Twinkle", "Chase", "Fade", "Steady" }
+-- phones and tablets: fewer snowflakes and 20 light updates a second instead of 30
+Seasonal.Lite = UIS.TouchEnabled and not UIS.KeyboardEnabled
 Seasonal.SnowLayers = { "Front", "Back", "Screen" }
 -- same order as the bulbs in bulbs.png
 Seasonal.BulbColors = {
@@ -244,6 +250,54 @@ function Seasonal.Picture(name, props)
 	return img
 end
 
+-- Swing --------------------------------------------------------------------------------------
+-- What hangs from the window swings like a pendulum: when the window (or card) starts moving,
+-- speeds up or stops, the bulbs lag behind, swing back and settle. Angles are in degrees.
+local function newSwing(stiff, damp, gain, limit)
+	return { A = 0, V = 0, Stiff = stiff, Damp = damp, Gain = gain, Limit = limit }
+end
+
+-- one step; ax = horizontal acceleration of the holder on screen (pixels/s²)
+local function stepSwing(w, ax, dt)
+	dt = math.min(dt, 1 / 20)
+	w.V = w.V + (w.Gain * ax - w.Stiff * w.A - w.Damp * w.V) * dt
+	w.A = w.A + w.V * dt
+	if w.A > w.Limit then
+		w.A, w.V = w.Limit, math.min(w.V, 0)
+	elseif w.A < -w.Limit then
+		w.A, w.V = -w.Limit, math.max(w.V, 0)
+	end
+	return w.A
+end
+
+-- horizontal acceleration of a GuiObject on screen, smoothed: drags move in uneven steps
+local function newMotion(inst)
+	return { Inst = inst, X = nil, V = 0, At = 0 }
+end
+
+local function stepMotion(m, dt)
+	local x = m.Inst.AbsolutePosition.X
+	local now = os.clock()
+	local gap = now - m.At
+	m.At = now
+	-- first look, or not looked at for a while (hidden, minimized): start again from here
+	if not m.X or dt <= 0 or gap > 0.25 then
+		m.X, m.V = x, 0
+		return 0
+	end
+	local v = (x - m.X) / dt
+	m.X = x
+	if math.abs(v) > 8000 then
+		-- a jump, not a drag (shown again somewhere else, screen resized): no swing
+		m.V = 0
+		return 0
+	end
+	local nv = m.V + (v - m.V) * math.min(1, dt * 14)
+	local a = (nv - m.V) / dt
+	m.V = nv
+	return a
+end
+
 -- Lights ---------------------------------------------------------------------------------------
 local BULB = Vector2.new(11, 18)   -- shown size of a bulb
 
@@ -314,6 +368,8 @@ local function newLights(holder, cfg, o)
 				X = hx, Y = hy + bh * 0.62, Base = (i % 2 == 0 and 1 or -1) * (2 + (i * 7) % 5),
 				Phase = (i * 2.399) % (math.pi * 2), Speed = 1.3 + (i * 0.37) % 1.2,
 				Next = rng:NextNumber(0.5, 6), BlinkAt = -10,
+				-- slightly different lengths: the bulbs don't swing in step
+				Swing = newSwing(38 + (i * 13) % 14, 3.4, 0.11, 30), PushAt = -10,
 			}
 			pivot.Rotation = b.Base
 			if L.AtlasId then
@@ -382,13 +438,51 @@ local function newLights(holder, cfg, o)
 		if b.Spill then b.Spill.ImageTransparency = 1 - (cfg.GlowStrength or 0.3) * k end
 	end
 
+	local swings = cfg.Swing ~= false
+	local motion = newMotion(layer)
+	local mouseX
+	local inset
+
+	-- the mouse (or a finger) brushing past the bulbs pushes them
+	local function brush(dt, t)
+		local m = UIS:GetMouseLocation()
+		local mvx = mouseX and (m.X - mouseX) / dt or 0
+		mouseX = m.X
+		if math.abs(mvx) < 40 or #L.Bulbs == 0 then return end
+		if not inset then
+			-- GetMouseLocation counts from the screen corner; a ScreenGui that keeps the top bar inset doesn't
+			local gui = layer:FindFirstAncestorWhichIsA("ScreenGui")
+			inset = (gui and not gui.IgnoreGuiInset) and GuiService:GetGuiInset() or Vector2.zero
+		end
+		m = m - inset
+		local first = L.Bulbs[1].Pivot
+		local scale = first.AbsoluteSize.Y / math.max(1, BULB.Y * s * 2) -- screen pixels per bulb pixel
+		local top = layer.AbsolutePosition.Y
+		if m.Y < top - 8 * scale or m.Y > top + 30 * s * scale then return end
+		local reach = BULB.Y * s * scale * 0.85
+		for _, b in ipairs(L.Bulbs) do
+			local p = b.Pivot
+			local c = p.AbsolutePosition + Vector2.new(p.AbsoluteSize.X * 0.5, p.AbsoluteSize.Y * 0.75)
+			if (m - c).Magnitude < reach and t - b.PushAt > 0.2 then
+				b.PushAt = t
+				-- moving right pushes the bottom of the bulb right: anticlockwise
+				b.Swing.V = math.clamp(b.Swing.V - mvx * 0.12, -170, 170)
+			end
+		end
+	end
+
 	local acc = 0
 	function L.Update(dt, t, still)
-		-- 30 updates a second are plenty for lights
+		-- 30 updates a second are plenty for lights (20 in Lite)
 		acc = acc + dt
-		if acc < 1 / 30 then return end
+		if acc < (Seasonal.Lite and 1 / 20 or 1 / 30) then return end
 		dt, acc = acc, 0
 		local mode = cfg.Mode
+		local ax = 0
+		if swings and not still then
+			ax = stepMotion(motion, dt)
+			brush(dt, t)
+		end
 		for i, b in ipairs(L.Bulbs) do
 			local k
 			if still then
@@ -414,7 +508,8 @@ local function newLights(holder, cfg, o)
 			b.K = k
 			light(b, k)
 			if not still then
-				local r = math.floor((b.Base + math.sin(t * 0.9 + b.Phase) * 2.5) * 4 + 0.5) / 4
+				local swing = swings and stepSwing(b.Swing, ax, dt) or 0
+				local r = math.floor((b.Base + math.sin(t * 0.9 + b.Phase) * 2.5 + swing) * 4 + 0.5) / 4
 				if r ~= b.R then
 					b.R = r
 					b.Pivot.Rotation = r
@@ -517,6 +612,8 @@ end
 -- Lights on the top edge, a hat on the top-left corner and holly on the top-right corner of
 -- `holder`. getWidth() gives the logical width; the lights are rebuilt when it changes.
 -- o.Corner: corner radius of the box, for the snow cap.
+local HAT_TILT = -24
+
 local function decorateBox(holder, cfg, getWidth, o)
 	o = o or {}
 	local s = o.Scale or 1
@@ -531,8 +628,13 @@ local function decorateBox(holder, cfg, getWidth, o)
 		local off = o.HatOffset or Vector2.zero
 		box.Hat = Seasonal.Picture("santa-hat", {
 			Name = "SantaHat", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(18 * s + off.X, -9 * s + off.Y),
-			Size = UDim2.fromOffset(62 * s, 62 * s), Rotation = -24, ZIndex = 6, Parent = holder,
+			Size = UDim2.fromOffset(62 * s, 62 * s), Rotation = HAT_TILT, ZIndex = 6, Parent = holder,
 		})
+	end
+	-- the hat sits on the corner: when the box speeds up its top tips back, then settles
+	local hatSwing, hatMotion, hatR
+	if box.Hat and cfg.Swing ~= false then
+		hatSwing, hatMotion = newSwing(80, 5, -0.1, 12), newMotion(holder)
 	end
 	if cfg.Holly then
 		box.Holly = Seasonal.Picture("holly", {
@@ -550,6 +652,14 @@ local function decorateBox(holder, cfg, getWidth, o)
 		box.Lights = lights
 	end
 	function box.Update(dt, t, still)
+		if hatSwing and not still then
+			local a = stepSwing(hatSwing, stepMotion(hatMotion, dt), dt)
+			local r = math.floor((HAT_TILT + a) * 4 + 0.5) / 4
+			if r ~= hatR then
+				hatR = r
+				box.Hat.Rotation = r
+			end
+		end
 		if not (lights or cap) then return end
 		local w = getWidth()
 		if cap and w ~= cap.Width then
@@ -589,6 +699,7 @@ local SHEETS = {
 }
 
 local function newSnow(parent, amount, z)
+	if Seasonal.Lite then amount = math.ceil(amount * 0.6) end
 	local S = { Sheets = {} }
 	local rng = Random.new()
 	local container = frame({

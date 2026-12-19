@@ -12,7 +12,7 @@ local Sounds = require("Core/Sounds")
 local Seasonal = require("Core/Seasonal")
 
 local VeltroxUI = {
-	Version = "1.5.1",
+	Version = "1.5.2",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,

@@ -8,7 +8,7 @@
 
 Built-in key system · player settings page in one line · sounds · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements
 
-<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.5.1-3ED6E8?style=for-the-badge" alt="version"></a>
+<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.5.2-3ED6E8?style=for-the-badge" alt="version"></a>
 <img src="https://img.shields.io/badge/Luau-Roblox-00A2FF?style=for-the-badge&logo=roblox&logoColor=white" alt="Luau">
 <img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="platforms">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT"></a>
@@ -615,6 +615,8 @@ written before this version (nothing to change):
 
 - a string of glass bulbs along the top of the window; they twinkle, sway a little and their light
   falls on the window, with tiny sparkles around them
+- the bulbs swing like real ones when you drag the window (and settle again), and sway when the mouse
+  brushes past them; the hat tips back when the window moves
 - a Santa hat on the top-left corner and holly on the top-right corner
 - snow piled up along the top edge, following the rounded corners
 - snow falling over the menu
@@ -640,11 +642,13 @@ Window:SetDecorations({
 	Glow = true,                 -- the bulbs light up the window
 	Sparkles = true,
 	SnowCap = true,              -- snow along the top edge
+	Swing = true,                -- bulbs and hat swing when the window moves or the mouse brushes them
 	Colors = { Color3.fromRGB(255, 80, 80), Color3.fromRGB(80, 255, 140) },  -- your own bulb colors
 })
 Window:GetDecorations()          -- the settings that are showing, or nil
 VeltroxUI:IsChristmas()          -- true from 1 December to 6 January
 VeltroxUI.Seasonal.Default = false   -- before CreateWindow: no decorations unless a window asks for them
+VeltroxUI.Seasonal.Lite = true       -- fewer snowflakes and light updates (the default on phones and tablets)
 ```
 
 Players can switch the decorations, the snow and the light effect in `Window:SettingsTab()` (Holiday
