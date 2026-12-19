@@ -1,6 +1,6 @@
 --[[
-  VeltroxUI v1.4.0 — modern Roblox UI library
-  Bundled 2026-12-09 from 26 modules. Do not edit; edit src/ and run `node build.js`.
+  VeltroxUI v1.5.0 — modern Roblox UI library
+  Bundled 2026-12-19 from 27 modules. Do not edit; edit src/ and run `node build.js`.
 ]]
 local __VMODULES, __VCACHE, __VLOADING = {}, {}, {}
 local function __vrequire(name)
@@ -1340,7 +1340,7 @@ Icons.Glyphs = {
 	download = "↓", upload = "↑", refresh = "↻", ["refresh-cw"] = "↻", ["rotate-ccw"] = "↺",
 	["chevron-down"] = "⌄", ["chevron-up"] = "⌃", ["chevron-right"] = "›", ["chevron-left"] = "‹",
 	["arrow-right"] = "→", ["arrow-left"] = "←", sun = "☼", moon = "☾", keyboard = "⌨", link = "∞",
-	["mouse-pointer-click"] = "➚", pointer = "➚", sparkles = "✦", crown = "♛", flag = "⚑",
+	["mouse-pointer-click"] = "➚", pointer = "➚", sparkles = "✦", crown = "♛", flag = "⚑", snowflake = "✻",
 	["sliders-horizontal"] = "≡", sliders = "≡", ["toggle-right"] = "◑", ["list"] = "≡", menu = "≡",
 	["layout-grid"] = "▦", grid = "▦", box = "▢", package = "▢", code = "‹›", terminal = ">_",
 	globe = "◍", map = "◫", ["map-pin"] = "⌖", target = "◎", crosshair = "⌖", activity = "∿",
@@ -2008,6 +2008,14 @@ function KeySystem.Prompt(gui, opts)
 	closeBtn.MouseButton1Click:Connect(function() finish(false) end)
 	Util.MakeDraggable(header, card)
 
+	-- Christmas: lights, hat and holly on the card, snow behind it (Decorations = false turns them off)
+	local Seasonal = require("Core/Seasonal")
+	local festive = Seasonal.Resolve(opts.Decorations)
+	if festive then
+		Seasonal.DecorateCard(card, scale, festive)
+		if festive.Snow then Seasonal.Snowfall(overlay, 50, 0) end
+	end
+
 	-- open animation
 	Util.Tween(overlay, 0.3, { BackgroundTransparency = 0.45 })
 	Util.Tween(card, 0.35, { GroupTransparency = 0 })
@@ -2039,6 +2047,7 @@ local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Assets = require("Core/Assets")
 local Sounds = require("Core/Sounds")
+local Seasonal = require("Core/Seasonal")
 
 local RunService = game:GetService("RunService")
 
@@ -2125,6 +2134,9 @@ function Notify.Send(opts)
 	})
 	Util.Corner(16, card)
 	Util.Stroke(card, "Stroke", 0.9)
+	-- Christmas: a small hat and a string of lights on the card
+	local festive = Seasonal.NotifyStyle()
+	if festive then Seasonal.DecorateCard(card, nil, festive, { Scale = 0.7, HatOffset = Vector2.new(2, 7) }) end
 
 	-- soft accent glow on the leading edge
 	local glow = Util.New("Frame", {
@@ -2311,6 +2323,653 @@ function Notify.Send(opts)
 end
 
 return Notify
+end
+
+__VMODULES["Core/Seasonal"] = function(require)
+-- VeltroxUI / Core / Seasonal
+-- Christmas decorations: a string of glass bulbs that glow and light up the window, a Santa
+-- hat, holly, little sparkles and falling snow. They show on the window, the key screen, the
+-- loading screen, notifications and the open button.
+--
+-- On by default from 1 December to 6 January (Seasonal.Default = "Auto"), so scripts written
+-- before this version keep working unchanged and simply get the decorations in season.
+--
+--   CreateWindow({ Decorations = "Auto" })       -- the default: Christmas in season, nothing otherwise
+--   CreateWindow({ Decorations = "Christmas" })  -- always on
+--   CreateWindow({ Decorations = false })        -- never
+--   Window:SetDecorations({
+--       Lights = true, Hat = true, Holly = true,
+--       Snow = "Front",            -- "Front" (over the menu) | "Back" (behind it) | "Screen" | false
+--       SnowAmount = 26,
+--       Mode = "Twinkle",          -- "Twinkle" | "Chase" | "Fade" | "Steady"
+--       Glow = true,               -- coloured light from the bulbs falls on the window
+--       Sparkles = true,           -- tiny glints around the bulbs
+--       Colors = { Color3, ... },  -- your own bulb colours
+--   })
+--   VeltroxUI.Seasonal.Default = false   -- before CreateWindow: no decorations unless asked for
+--
+-- The pictures are downloaded once (they need getcustomasset). Without it the bulbs are drawn
+-- with frames and the snowflakes are round.
+
+local RunService = game:GetService("RunService")
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Assets = require("Core/Assets")
+
+local Seasonal = {}
+
+Seasonal.BaseURL = "https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/seasonal/"
+Seasonal.Default = "Auto"
+Seasonal.Presets = {
+	Christmas = {
+		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 26,
+		Mode = "Twinkle", Glow = true, Sparkles = true,
+	},
+}
+Seasonal.Modes = { "Twinkle", "Chase", "Fade", "Steady" }
+Seasonal.SnowLayers = { "Front", "Back", "Screen" }
+-- same order as the bulbs in bulbs.png
+Seasonal.BulbColors = {
+	Color3.fromRGB(255, 196, 64),  -- warm yellow
+	Color3.fromRGB(242, 66, 76),   -- red
+	Color3.fromRGB(70, 206, 112),  -- green
+	Color3.fromRGB(72, 152, 255),  -- blue
+	Color3.fromRGB(255, 142, 52),  -- orange
+}
+-- settings of the decorations on screen: windows set it, notifications follow it
+-- (nil = no window yet, so Default decides; false = switched off)
+Seasonal.Current = nil
+
+-- 1 December - 6 January
+function Seasonal.IsChristmas(date)
+	date = date or os.date("*t")
+	return date.month == 12 or (date.month == 1 and date.day <= 6)
+end
+
+-- spec -> full settings table, or nil when nothing should show
+function Seasonal.Normalize(spec)
+	if spec == "Auto" or spec == "auto" then
+		if not Seasonal.IsChristmas() then return nil end
+		spec = "Christmas"
+	end
+	if spec == true or type(spec) == "string" then spec = { Style = spec == true and "Christmas" or spec } end
+	if type(spec) ~= "table" then return nil end
+	if spec.Auto and not Seasonal.IsChristmas() then return nil end
+	local out = {}
+	for k, v in pairs(Seasonal.Presets[spec.Style or "Christmas"] or Seasonal.Presets.Christmas) do out[k] = v end
+	for k, v in pairs(spec) do out[k] = v end
+	if out.Snow == true then out.Snow = "Front" end
+	if out.Snow ~= false and not table.find(Seasonal.SnowLayers, out.Snow) then out.Snow = false end
+	if out.Twinkle == false then out.Mode = "Steady" end -- 1.5 beta option
+	if not table.find(Seasonal.Modes, out.Mode) then out.Mode = "Twinkle" end
+	if not (out.Lights or out.Hat or out.Holly or out.Snow) then return nil end
+	return out
+end
+
+-- what a window with this Decorations option (nil = the default) shows
+function Seasonal.Resolve(spec)
+	if spec == nil then spec = Seasonal.Default end
+	return Seasonal.Normalize(spec)
+end
+
+-- One Heartbeat drives every decoration ------------------------------------------------------
+local tickers = {}
+local tickConn
+local clock = 0
+
+local function track(fn)
+	tickers[fn] = true
+	if not tickConn then
+		tickConn = RunService.Heartbeat:Connect(function(dt)
+			clock = clock + dt
+			local still = (Util.AnimationSpeed or 1) <= 0
+			for f in pairs(tickers) do
+				local ok, err = pcall(f, dt, clock, still)
+				if not ok then
+					tickers[f] = nil
+					warn("[VeltroxUI] decorations: " .. tostring(err))
+				end
+			end
+			if next(tickers) == nil and tickConn then
+				tickConn:Disconnect()
+				tickConn = nil
+			end
+		end)
+	end
+	return { Disconnect = function() tickers[fn] = nil end }
+end
+
+-- Pictures -------------------------------------------------------------------------------------
+local function withPicture(name, fn)
+	task.spawn(function()
+		local ok, id = pcall(Assets.Resolve, Seasonal.BaseURL .. name, "image")
+		if ok and type(id) == "string" and id ~= "" then fn(id) end
+	end)
+end
+
+local function frame(props)
+	props.BackgroundTransparency = props.BackgroundTransparency or 0
+	props.BorderSizePixel = 0
+	props.Active = false
+	return Util.New("Frame", props)
+end
+
+-- an ImageLabel that fades in once its picture has loaded
+function Seasonal.Picture(name, props)
+	local target = props.ImageTransparency or 0
+	props.BackgroundTransparency = 1
+	props.Active = false
+	props.ImageTransparency = 1
+	local img = Util.New("ImageLabel", props)
+	withPicture(name, function(id)
+		if not img.Parent then return end
+		img.Image = id
+		img:SetAttribute("Loaded", true)
+		Util.Tween(img, 0.4, { ImageTransparency = target })
+	end)
+	return img
+end
+
+-- Lights ---------------------------------------------------------------------------------------
+local CELL = Vector2.new(40, 64)   -- one bulb in bulbs.png
+local BULB = Vector2.new(11, 18)   -- shown size of a bulb
+
+-- A string of lights along the top edge of `holder` (a frame that does not clip).
+-- o.Left / o.Right: free space at the corners, o.Scale: size, o.Spill: a frame that clips,
+-- where the light of each bulb falls (the window or the card under the lights).
+local function newLights(holder, cfg, o)
+	local L = { Bulbs = {}, Sparkles = {}, Width = nil }
+	local s = o.Scale or 1
+	local rng = Random.new()
+	local colors = cfg.Colors or Seasonal.BulbColors
+	local useSprite = cfg.Colors == nil
+	local wireColor = cfg.WireColor or Color3.fromRGB(22, 42, 30)
+	local layer = frame({ Name = "Lights", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), ZIndex = 1, Parent = holder })
+	-- zero-height layers: only the pictures themselves sit over the window, never a full-size frame
+	local spill = o.Spill and frame({
+		Name = "VeltroxBulbLight", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), ZIndex = o.SpillZ or 58, Parent = o.Spill,
+	})
+	L.Layer, L.SpillLayer = layer, spill
+
+	function L.Build(width)
+		L.Width = width
+		layer:ClearAllChildren()
+		if spill then spill:ClearAllChildren() end
+		table.clear(L.Bulbs)
+		table.clear(L.Sparkles)
+		local left, right = o.Left or 20 * s, width - (o.Right or 20 * s)
+		if right - left < 50 * s then return end
+		local count = math.max(2, math.floor((right - left) / (44 * s) + 0.5))
+		local span = (right - left) / count
+		local wireY, sag = -6 * s, 6 * s
+		local function point(x0, t) return x0 + span * t, wireY + sag * 4 * t * (1 - t) end
+		local function pin(x)
+			local p = frame({
+				Name = "Clip", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(x, wireY),
+				Size = UDim2.fromOffset(4 * s + 1, 4 * s + 1), BackgroundColor3 = wireColor, ZIndex = 2, Parent = layer,
+			})
+			Util.Round(p)
+		end
+
+		for i = 0, count - 1 do
+			local x0 = left + span * i
+			-- the wire sags between two clips; a few straight pieces follow the curve
+			for st = 0, 7 do
+				local ax, ay = point(x0, st / 8)
+				local bx, by = point(x0, (st + 1) / 8)
+				local len = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+				frame({
+					Name = "Wire", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((ax + bx) / 2, (ay + by) / 2),
+					Size = UDim2.fromOffset(len + 1, math.max(2, 2 * s)), Rotation = math.deg(math.atan2(by - ay, bx - ax)),
+					BackgroundColor3 = wireColor, ZIndex = 1, Parent = layer,
+				})
+			end
+			pin(x0)
+
+			-- the bulb hangs from the lowest point; its frame is twice its height so that
+			-- rotating it swings the bulb around the point where it hangs
+			local hx, hy = point(x0, 0.5)
+			local ci = i % #colors + 1
+			local color = colors[ci]
+			local bw, bh = BULB.X * s, BULB.Y * s
+			local pivot = frame({
+				Name = "Bulb", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(hx, hy),
+				Size = UDim2.fromOffset(bw, bh * 2), ZIndex = 3, Parent = layer,
+			})
+			local b = {
+				Pivot = pivot, Color = color, Dim = color:Lerp(Color3.new(0, 0, 0), 0.5),
+				X = hx, Y = hy + bh * 0.62, Base = (i % 2 == 0 and 1 or -1) * (2 + (i * 7) % 5),
+				Phase = (i * 2.399) % (math.pi * 2), Speed = 1.3 + (i * 0.37) % 1.2,
+				Next = rng:NextNumber(0.5, 6), BlinkAt = -10,
+			}
+			pivot.Rotation = b.Base
+			if L.GlowId then
+				b.Glow = Util.New("ImageLabel", {
+					Name = "Glow", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, bh * 0.62),
+					Size = UDim2.fromOffset(44 * s, 44 * s), BackgroundTransparency = 1, Image = L.GlowId, ImageColor3 = color,
+					ImageTransparency = 0.5, Active = false, ZIndex = 1, Parent = pivot,
+				})
+				if spill then
+					b.Spill = Util.New("ImageLabel", {
+						Name = "Light", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(hx, 0),
+						Size = UDim2.fromOffset(130 * s, 86 * s), BackgroundTransparency = 1, Image = L.GlowId, ImageColor3 = color,
+						ImageTransparency = 0.85, Active = false, Parent = spill,
+					})
+				end
+			end
+			if useSprite and L.SpriteId then
+				b.Sprite = Util.New("ImageLabel", {
+					Name = "Glass", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(bw, bh),
+					BackgroundTransparency = 1, Image = L.SpriteId, ImageRectOffset = Vector2.new((ci - 1) * CELL.X, 0),
+					ImageRectSize = CELL, Active = false, ZIndex = 2, Parent = pivot,
+				})
+			else
+				-- drawn bulb: socket, glass and a shine
+				local socket = frame({
+					Name = "Socket", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromOffset(math.max(5, 6 * s), math.max(4, 5 * s)), BackgroundColor3 = Color3.fromRGB(30, 66, 42),
+					ZIndex = 3, Parent = pivot,
+				})
+				Util.Corner(1, socket)
+				local glass = frame({
+					Name = "Glass", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, math.max(3, 4 * s)),
+					Size = UDim2.fromOffset(math.max(6, 8 * s), math.max(9, 12 * s)), BackgroundColor3 = color, ZIndex = 2, Parent = pivot,
+				})
+				Util.Round(glass)
+				Util.New("UIGradient", {
+					Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 190)), Parent = glass,
+				})
+				local shine = frame({
+					Name = "Shine", Position = UDim2.fromOffset(2, 3), Size = UDim2.fromOffset(2, 4),
+					BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.35, ZIndex = 3, Parent = glass,
+				})
+				Util.Round(shine)
+				b.Glass = glass
+			end
+			table.insert(L.Bulbs, b)
+		end
+		pin(right)
+	end
+
+	-- brightness in 1/40 steps: properties are only written when the step changes
+	local function light(b, k)
+		local q = math.floor(k * 40 + 0.5)
+		if q == b.Q then return end
+		b.Q = q
+		k = q / 40
+		if b.Sprite then
+			local d = 0.38 + 0.62 * k
+			b.Sprite.ImageColor3 = Color3.new(d, d, d)
+		elseif b.Glass then
+			b.Glass.BackgroundColor3 = b.Dim:Lerp(b.Color, 0.3 + 0.7 * k)
+		end
+		if b.Glow then b.Glow.ImageTransparency = 1 - 0.75 * k end
+		if b.Spill then b.Spill.ImageTransparency = 1 - (cfg.GlowStrength or 0.3) * k end
+	end
+
+	local acc = 0
+	function L.Update(dt, t, still)
+		-- 30 updates a second are plenty for lights
+		acc = acc + dt
+		if acc < 1 / 30 then return end
+		dt, acc = acc, 0
+		local mode = cfg.Mode
+		for i, b in ipairs(L.Bulbs) do
+			local k
+			if still then
+				k = 1
+			elseif mode == "Chase" then
+				-- every third bulb lit, the light runs along the string
+				local c = math.cos((t * 1.5 - (i - 1) / 3) * math.pi * 2)
+				k = 0.2 + 0.8 * math.max(c, 0) ^ 2
+			elseif mode == "Fade" then
+				k = 0.5 + 0.5 * math.sin(t * 1.4 + i * 0.8)
+			elseif mode == "Steady" then
+				k = 0.96 + 0.04 * math.sin(t * 9 + b.Phase)
+			else
+				-- Twinkle: a warm glow that breathes a little, and every bulb blinks now and then
+				k = 0.88 + 0.12 * math.sin(t * b.Speed + b.Phase)
+				if t >= b.Next then
+					b.BlinkAt = t
+					b.Next = t + rng:NextNumber(2.5, 8)
+				end
+				local since = t - b.BlinkAt
+				if since < 0.7 then k = k * (1 - 0.8 * math.sin(math.pi * since / 0.7)) end
+			end
+			b.K = k
+			light(b, k)
+			if not still then
+				local r = math.floor((b.Base + math.sin(t * 0.9 + b.Phase) * 2.5) * 4 + 0.5) / 4
+				if r ~= b.R then
+					b.R = r
+					b.Pivot.Rotation = r
+				end
+			end
+		end
+
+		-- sparkles: tiny four-point glints next to lit bulbs
+		if L.SparkleId and cfg.Sparkles ~= false and not still and #L.Bulbs > 0 then
+			L.NextSparkle = (L.NextSparkle or 0) - dt
+			if L.NextSparkle <= 0 and #L.Sparkles < 4 then
+				L.NextSparkle = rng:NextNumber(0.25, 0.75)
+				local b = L.Bulbs[rng:NextInteger(1, #L.Bulbs)]
+				if (b.K or 1) > 0.6 then
+					local img = Util.New("ImageLabel", {
+						Name = "Sparkle", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = L.SparkleId,
+						ImageColor3 = b.Color:Lerp(Color3.new(1, 1, 1), 0.65), Active = false, ZIndex = 5,
+						Position = UDim2.fromOffset(b.X + rng:NextNumber(-8, 8) * s, b.Y + rng:NextNumber(-4, 8) * s),
+						Size = UDim2.fromOffset(0, 0), Parent = layer,
+					})
+					table.insert(L.Sparkles, { Inst = img, T = 0, Life = rng:NextNumber(0.6, 0.95), Max = rng:NextNumber(8, 13) * s, Spin = rng:NextNumber(-90, 90) })
+				end
+			end
+		end
+		for i = #L.Sparkles, 1, -1 do
+			local sp = L.Sparkles[i]
+			sp.T = sp.T + dt
+			local p = sp.T / sp.Life
+			if p >= 1 or still then
+				sp.Inst:Destroy()
+				table.remove(L.Sparkles, i)
+			else
+				local z = math.sin(math.pi * p) * sp.Max
+				sp.Inst.Size = UDim2.fromOffset(z, z)
+				sp.Inst.Rotation = sp.Spin * p
+				sp.Inst.ImageTransparency = 0.1 + 0.5 * (1 - math.sin(math.pi * p))
+			end
+		end
+	end
+
+	function L.Destroy()
+		pcall(function() layer:Destroy() end)
+		if spill then pcall(function() spill:Destroy() end) end
+	end
+
+	-- pictures arrive later: rebuild with them
+	local function got(field)
+		return function(id)
+			L[field] = id
+			if L.Width and layer.Parent then L.Build(L.Width) end
+		end
+	end
+	if useSprite then withPicture("bulbs.png", got("SpriteId")) end
+	withPicture("glow.png", got("GlowId"))
+	withPicture("sparkle.png", function(id) L.SparkleId = id end)
+	return L
+end
+
+-- Lights on the top edge, a hat on the top-left corner and holly on the top-right corner of
+-- `holder`. getWidth() gives the logical width; the lights are rebuilt when it changes.
+local function decorateBox(holder, cfg, getWidth, o)
+	o = o or {}
+	local s = o.Scale or 1
+	local box = {}
+	if cfg.Hat then
+		local off = o.HatOffset or Vector2.zero
+		box.Hat = Seasonal.Picture("santa-hat.png", {
+			Name = "SantaHat", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(18 * s + off.X, -9 * s + off.Y),
+			Size = UDim2.fromOffset(62 * s, 62 * s), Rotation = -24, ZIndex = 6, Parent = holder,
+		})
+	end
+	if cfg.Holly then
+		box.Holly = Seasonal.Picture("holly.png", {
+			Name = "Holly", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -14 * s, 0, -2 * s),
+			Size = UDim2.fromOffset(52 * s, 52 * s), Rotation = 14, ZIndex = 6, Parent = holder,
+		})
+	end
+	local lights, wantW, wantAt
+	if cfg.Lights then
+		lights = newLights(holder, cfg, {
+			Left = cfg.Hat and 54 * s or 20 * s, Right = cfg.Holly and 50 * s or 20 * s,
+			Scale = s, Spill = o.Spill, SpillZ = o.SpillZ,
+		})
+		lights.Build(getWidth())
+		box.Lights = lights
+	end
+	function box.Update(dt, t, still)
+		if not lights then return end
+		local w = getWidth()
+		if math.abs(w - (lights.Width or 0)) >= 2 then
+			-- wait until the size settles (resize drag, maximize tween)
+			if wantW ~= w then wantW, wantAt = w, t end
+			if t - wantAt > 0.08 then lights.Build(w) end
+		end
+		lights.Update(dt, t, still)
+	end
+	function box.Destroy()
+		if lights then lights.Destroy() end
+	end
+	return box
+end
+
+-- Snow -----------------------------------------------------------------------------------------
+local function snowColor()
+	local bg = Theme.Get("Background")
+	local light = (bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114) > 0.6
+	return light and Color3.fromRGB(150, 176, 214) or Color3.new(1, 1, 1)
+end
+
+-- Falling snow inside a new frame that fills `parent` (and clips). The flakes sit on three
+-- sheets (far, middle, near) that are twice as tall as the box and hold every flake twice, one
+-- box height apart: moving a sheet down by a box height and back looks seamless, so a frame
+-- of snow costs three position updates instead of one per flake.
+local SHEETS = {
+	{ Share = 0.42, Size = { 2, 3 }, Alpha = { 0.45, 0.7 }, Speed = 0.05, Sway = 4, Freq = 0.45 },
+	{ Share = 0.34, Size = { 3, 4 }, Alpha = { 0.25, 0.5 }, Speed = 0.075, Sway = 7, Freq = 0.6, Pictures = 0.35 },
+	{ Share = 0.24, Size = { 4, 5 }, Alpha = { 0.1, 0.35 }, Speed = 0.105, Sway = 10, Freq = 0.8, Pictures = 0.6 },
+}
+
+local function newSnow(parent, amount, z)
+	local S = { Sheets = {} }
+	local rng = Random.new()
+	local container = frame({
+		Name = "VeltroxSnow", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = z or 1,
+		ClipsDescendants = true, Parent = parent,
+	})
+	S.Box = container
+	local flakes = {}
+
+	local function fill(flakeImage)
+		for _, sh in ipairs(S.Sheets) do sh.Frame:Destroy() end
+		table.clear(S.Sheets)
+		table.clear(flakes)
+		local color = snowColor()
+		for li, def in ipairs(SHEETS) do
+			local sheet = frame({
+				Name = "Sheet", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 2), Position = UDim2.fromScale(0, -1),
+				ZIndex = li, Parent = container,
+			})
+			for _ = 1, math.max(1, math.floor(amount * def.Share + 0.5)) do
+				local picture = flakeImage and def.Pictures and rng:NextNumber() < def.Pictures
+				local size = picture and rng:NextInteger(9, 14) or rng:NextInteger(def.Size[1], def.Size[2])
+				local alpha = rng:NextNumber(def.Alpha[1], def.Alpha[2])
+				local x, y = rng:NextNumber(), rng:NextNumber(0, 0.5)
+				local rot = rng:NextNumber(0, 60)
+				for copy = 0, 1 do
+					local inst
+					if picture then
+						inst = Util.New("ImageLabel", {
+							BackgroundTransparency = 1, Image = flakeImage, ImageColor3 = color, ImageTransparency = alpha,
+							Rotation = rot, Active = false, Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5),
+							Position = UDim2.fromScale(x, y + copy * 0.5), Parent = sheet,
+						})
+					else
+						inst = frame({
+							BackgroundColor3 = color, BackgroundTransparency = alpha, Size = UDim2.fromOffset(size, size),
+							AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(x, y + copy * 0.5), Parent = sheet,
+						})
+						Util.Round(inst)
+					end
+					table.insert(flakes, { Inst = inst, Image = picture })
+				end
+			end
+			table.insert(S.Sheets, { Frame = sheet, Def = def, Offset = rng:NextNumber(), Phase = rng:NextNumber(0, math.pi * 2) })
+		end
+	end
+	fill(nil)
+	withPicture("snowflake.png", function(id)
+		if container.Parent then fill(id) end
+	end)
+	local themeConn = Theme.OnChanged(function()
+		local c = snowColor()
+		for _, f in ipairs(flakes) do
+			if f.Image then f.Inst.ImageColor3 = c else f.Inst.BackgroundColor3 = c end
+		end
+	end)
+
+	function S.Update(dt, t)
+		-- the same speed in pixels whatever the height of the box
+		local h = math.max(container.AbsoluteSize.Y, 1)
+		local speed = math.clamp(420 / h, 0.35, 1.6)
+		for _, sh in ipairs(S.Sheets) do
+			sh.Offset = (sh.Offset + sh.Def.Speed * speed * dt) % 1
+			sh.Frame.Position = UDim2.new(0, math.sin(t * sh.Def.Freq + sh.Phase) * sh.Def.Sway, sh.Offset - 1, 0)
+		end
+	end
+	function S.Destroy()
+		pcall(function() themeConn:Disconnect() end)
+		pcall(function() container:Destroy() end)
+	end
+	return S
+end
+
+-- Snowfall on its own (key screen, loading screen). Stops when `parent` goes away.
+function Seasonal.Snowfall(parent, amount, z)
+	local snow = newSnow(parent, amount or 40, z)
+	local ctl = {}
+	local ticker
+	function ctl:Destroy()
+		if ticker then ticker.Disconnect() end
+		snow.Destroy()
+	end
+	ticker = track(function(dt, t, still)
+		if not snow.Box.Parent then ctl:Destroy() return end
+		snow.Box.Visible = not still
+		if not still then snow.Update(dt, t) end
+	end)
+	ctl.Box = snow.Box
+	return ctl
+end
+
+-- Window ---------------------------------------------------------------------------------------
+function Seasonal.Apply(window, spec)
+	local cfg = Seasonal.Normalize(spec)
+	if not cfg then return nil end
+
+	local ctl = { Config = cfg, Destroyed = false }
+	local main = window.Main
+	local root = frame({
+		Name = "VeltroxDecorations", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), ZIndex = 10, Parent = main,
+	})
+	ctl.Root = root
+	local box = decorateBox(root, cfg, function() return main.Size.X.Offset end, {
+		Spill = cfg.Glow ~= false and window.Clip or nil,
+	})
+	ctl.Hat, ctl.Holly = box.Hat, box.Holly
+
+	local snow
+	if cfg.Snow then
+		local parent, z, amount = window.Clip, 60, cfg.SnowAmount or 26
+		if cfg.Snow == "Back" then
+			parent, z = window.BackgroundFrame, 2
+		elseif cfg.Snow == "Screen" then
+			parent, z, amount = window.Library.ScreenGui, 0, math.floor(amount * 2.2)
+		end
+		snow = newSnow(parent, amount, z)
+		ctl.Snow = snow.Box
+	end
+
+	local ticker
+	function ctl:Destroy()
+		if self.Destroyed then return end
+		self.Destroyed = true
+		if ticker then ticker.Disconnect() end
+		box.Destroy()
+		if snow then snow.Destroy() end
+		pcall(function() root:Destroy() end)
+	end
+	ticker = track(function(dt, t, still)
+		if ctl.Destroyed then return end
+		if not root.Parent then ctl:Destroy() return end
+		local shown = window.Visible and main.Visible
+		if snow then snow.Box.Visible = shown and not still and not window.Minimized end
+		if not shown then return end
+		box.Update(dt, t, still)
+		if snow and snow.Box.Visible then snow.Update(dt, t) end
+	end)
+	return ctl
+end
+
+-- Cards ----------------------------------------------------------------------------------------
+-- Decorations for something whose children are clipped or laid out (the key screen card,
+-- notifications, the open button): they sit on a layer next to it that follows its position,
+-- size, scale and fade. `scaleObj` is the UIScale on the target, if any.
+function Seasonal.DecorateCard(target, scaleObj, spec, o)
+	local cfg = Seasonal.Normalize(spec)
+	if not cfg then return nil end
+	o = o or {}
+	local M = 70 -- room around the card for the hat and the bulbs
+	local isGroup = target:IsA("CanvasGroup")
+	local follow = Util.New(isGroup and "CanvasGroup" or "Frame", {
+		Name = "VeltroxDecorations", BackgroundTransparency = 1, AnchorPoint = target.AnchorPoint,
+		ZIndex = target.ZIndex + (o.ZOffset or 1), Active = false, Parent = target.Parent,
+	})
+	local fscale = Util.New("UIScale", { Parent = follow })
+	local holder = frame({
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(M, M), Size = UDim2.new(1, -2 * M, 1, -2 * M), Parent = follow,
+	})
+	local function scaleOf()
+		local sc = scaleObj and scaleObj.Scale or 1
+		return sc > 0 and sc or 1
+	end
+	local function logical() return target.AbsoluteSize / scaleOf() end
+	local box = decorateBox(holder, cfg, function() return logical().X end, {
+		Scale = o.Scale, HatOffset = o.HatOffset, Spill = cfg.Glow ~= false and isGroup and o.Spill ~= false and target or nil, SpillZ = 50,
+	})
+	local ctl = { Config = cfg, Layer = follow, Hat = box.Hat, Holly = box.Holly }
+	local ticker
+	function ctl:Destroy()
+		if self.Destroyed then return end
+		self.Destroyed = true
+		if ticker then ticker.Disconnect() end
+		box.Destroy()
+		pcall(function() follow:Destroy() end)
+	end
+	local function sync()
+		local size = logical()
+		local a = target.AnchorPoint
+		local p = target.Position
+		local m = M * scaleOf() -- the margin as it shows on screen
+		follow.AnchorPoint = a
+		follow.Size = UDim2.fromOffset(size.X + 2 * M, size.Y + 2 * M)
+		follow.Position = UDim2.new(p.X.Scale, p.X.Offset + m * (2 * a.X - 1), p.Y.Scale, p.Y.Offset + m * (2 * a.Y - 1))
+		fscale.Scale = scaleOf()
+		follow.Visible = target.Visible
+		if isGroup then follow.GroupTransparency = target.GroupTransparency end
+	end
+	sync()
+	ticker = track(function(dt, t, still)
+		if ctl.Destroyed then return end
+		if not target.Parent or not follow.Parent then ctl:Destroy() return end
+		sync()
+		if follow.Visible then box.Update(dt, t, still) end
+	end)
+	return ctl
+end
+
+-- the decorations notifications use (smaller, no holly: the close button sits there)
+function Seasonal.NotifyStyle()
+	local cfg = Seasonal.Current
+	if cfg == nil then cfg = Seasonal.Resolve(nil) end
+	if not cfg or not (cfg.Lights or cfg.Hat) then return nil end
+	return {
+		Lights = cfg.Lights, Hat = cfg.Hat, Holly = false, Mode = cfg.Mode, Glow = cfg.Glow,
+		Sparkles = false, Colors = cfg.Colors, GlowStrength = 0.22,
+	}
+end
+
+return Seasonal
 end
 
 __VMODULES["Core/Sounds"] = function(require)
@@ -2542,6 +3201,23 @@ Theme.Themes = {
 		Placeholder = rgb(116, 104, 156), Toggle = rgb(56, 44, 88), Icon = rgb(220, 206, 255),
 		Overlay = rgb(9, 7, 16), Notification = rgb(22, 17, 36),
 	},
+	-- winter themes
+	Christmas = {
+		Accent = rgb(230, 57, 70), AccentText = rgb(255, 255, 255),
+		Background = rgb(11, 20, 15), Topbar = rgb(11, 20, 15), Sidebar = rgb(11, 20, 15),
+		Content = rgb(16, 29, 22), Element = rgb(24, 41, 32), ElementHover = rgb(31, 52, 41),
+		Section = rgb(19, 34, 26), Text = rgb(244, 248, 245), SubText = rgb(152, 180, 164),
+		Placeholder = rgb(110, 138, 122), Toggle = rgb(40, 62, 50), Icon = rgb(216, 238, 224),
+		Highlight = rgb(255, 204, 92), Overlay = rgb(6, 12, 9), Notification = rgb(15, 27, 21),
+	},
+	Frost = {
+		Accent = rgb(120, 196, 255), AccentText = rgb(8, 20, 34),
+		Background = rgb(12, 17, 27), Topbar = rgb(12, 17, 27), Sidebar = rgb(12, 17, 27),
+		Content = rgb(18, 25, 39), Element = rgb(27, 37, 56), ElementHover = rgb(35, 47, 70),
+		Section = rgb(22, 30, 46), Text = rgb(236, 244, 255), SubText = rgb(146, 166, 196),
+		Placeholder = rgb(104, 122, 152), Toggle = rgb(44, 58, 84), Icon = rgb(206, 226, 255),
+		Overlay = rgb(7, 10, 17), Notification = rgb(16, 22, 35),
+	},
 	Light = {
 		Accent = rgb(37, 99, 235), AccentText = rgb(255, 255, 255),
 		Background = rgb(236, 237, 241), Topbar = rgb(236, 237, 241), Sidebar = rgb(236, 237, 241),
@@ -2552,7 +3228,7 @@ Theme.Themes = {
 	},
 }
 
-Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Light" }
+Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Christmas", "Frost", "Light" }
 Theme.CurrentName = "Dark"
 Theme.Current = Theme.Themes.Dark
 Theme.StrokeTransparency = { Dark = 0.93, Light = 0.9 }
@@ -5866,7 +6542,7 @@ __VMODULES["Window/Settings"] = function(require)
 -- opts: Title ("Settings"), Icon ("settings"), IconColor, Category (put the tab in a category),
 --       Save (true), Watermark (options for Window:Watermark),
 --       and section switches (all true by default):
---       Appearance, Interface, Sounds, Notifications, Background, Configs
+--       Appearance, Holiday, Interface, Sounds, Notifications, Background, Configs
 
 local HttpService = game:GetService("HttpService")
 
@@ -5875,11 +6551,25 @@ local Theme = require("Core/Theme")
 local Sounds = require("Core/Sounds")
 local Notify = require("Core/Notify")
 local Config = require("Core/Config")
+local Seasonal = require("Core/Seasonal")
 
 local ANIMATIONS = { "Off", "Slow", "Normal", "Fast" }
 local ANIMATION_SPEED = { Off = 0, Slow = 0.6, Normal = 1, Fast = 1.6 }
 local POSITIONS = { "Bottom Right", "Top Right", "Bottom Left", "Top Left" }
 local NOTIFY_KEYS = { "Default", "Info", "Success", "Warning", "Error" }
+local SNOW_LABELS = { "Off", "In front", "Behind", "Whole screen" }
+local SNOW_LAYER = { ["In front"] = "Front", Behind = "Back", ["Whole screen"] = "Screen" }
+
+local function snowLabel(layer)
+	for label, l in pairs(SNOW_LAYER) do
+		if l == layer then return label end
+	end
+	return "Off"
+end
+
+local function decorated(cfg)
+	return cfg ~= nil and (cfg.Lights or cfg.Hat or cfg.Holly) and true or false
+end
 
 local function animationName(speed)
 	local best, diff = "Normal", math.huge
@@ -5924,6 +6614,9 @@ return function(window, opts)
 		notifyPosition = Notify.Position,
 		background = type(window._userBackground) == "string" and window._userBackground or "",
 		backgroundTransparency = window._backgroundTransparency or 0.35,
+		decorations = decorated(window:GetDecorations()),
+		snow = snowLabel(window:GetDecorations() and window:GetDecorations().Snow),
+		lightMode = window:GetDecorations() and window:GetDecorations().Mode or "Twinkle",
 	}
 	local notifyDefaults = {}
 	for _, k in ipairs(NOTIFY_KEYS) do notifyDefaults[k] = Sounds.Notify[k] end
@@ -5978,6 +6671,20 @@ return function(window, opts)
 		end
 	end
 
+	-- decorations: true/false, snow: a SNOW_LABELS entry, mode: a light effect (nil keeps each)
+	local function applyHoliday(decorations, snow, mode)
+		local current = window:GetDecorations()
+		if decorations == nil then decorations = decorated(current) end
+		if snow == nil then snow = snowLabel(current and current.Snow) end
+		local spec = {}
+		for k, v in pairs(window._decorationBase or {}) do spec[k] = v end
+		spec.Lights, spec.Hat, spec.Holly = decorations, decorations, decorations
+		spec.Snow = SNOW_LAYER[snow] or false
+		if mode then spec.Mode = mode end
+		spec.Auto = nil
+		window:SetDecorations(spec)
+	end
+
 	local function setWatermark(on)
 		if on and not window._watermark then
 			window:Watermark(opts.Watermark or {})
@@ -6014,6 +6721,7 @@ return function(window, opts)
 			end
 		end
 		if p.backgroundTransparency ~= nil then window:SetBackgroundTransparency(p.backgroundTransparency) end
+		if p.decorations ~= nil or p.snow ~= nil or p.lightMode ~= nil then applyHoliday(p.decorations, p.snow, p.lightMode) end
 		Sounds.Preload()
 	end
 	local function apply(p)
@@ -6080,6 +6788,37 @@ return function(window, opts)
 				if not name then return end
 				lib:SetFont(name)
 				set("font", name)
+			end,
+		})
+	end
+
+	if on("Holiday") then
+		local sec = tab:Section({ Title = "Holiday", Icon = "snowflake" })
+		local cfg = window:GetDecorations()
+		ui.decorations = sec:Toggle({
+			Title = "Christmas decorations", Desc = "String lights, a Santa hat and holly",
+			Default = decorated(cfg), FireOnStart = false,
+			Callback = function(v)
+				applyHoliday(v, nil)
+				set("decorations", v)
+			end,
+		})
+		ui.snow = sec:Dropdown({
+			Title = "Snow", Desc = "In front of the menu, behind it or over the whole screen",
+			Values = SNOW_LABELS, Default = snowLabel(cfg and cfg.Snow),
+			Callback = function(label)
+				if not label then return end
+				applyHoliday(nil, label)
+				set("snow", label)
+			end,
+		})
+		ui.lightMode = sec:Dropdown({
+			Title = "Light effect", Desc = "How the bulbs light up",
+			Values = Seasonal.Modes, Default = cfg and cfg.Mode or "Twinkle",
+			Callback = function(mode)
+				if not mode then return end
+				applyHoliday(nil, nil, mode)
+				set("lightMode", mode)
 			end,
 		})
 	end
@@ -6275,6 +7014,9 @@ return function(window, opts)
 		quiet(ui.notifyPosition, spaced(Notify.Position))
 		quiet(ui.background, defaults.background)
 		quiet(ui.backgroundTransparency, defaults.backgroundTransparency)
+		quiet(ui.decorations, decorated(window:GetDecorations()))
+		quiet(ui.snow, snowLabel(window:GetDecorations() and window:GetDecorations().Snow))
+		quiet(ui.lightMode, window:GetDecorations() and window:GetDecorations().Mode or "Twinkle")
 	end
 
 	tab:Button({
@@ -6735,6 +7477,8 @@ function Window.new(library, opts)
 	table.insert(self.Connections, { Disconnect = themeConn.Disconnect })
 
 	if opts.Transparency then self:SetTransparency(opts.Transparency) end
+	-- Christmas decorations: on by default in season (Seasonal.Default), Decorations = false turns them off
+	self:SetDecorations(opts.Decorations)
 
 	-- intro splash, then open animation
 	if opts.Intro then
@@ -6895,6 +7639,19 @@ function Window:_intro(intro, opts)
 		Icons.Create(opts.Icon or "zap", {
 			Size = 46, Color = "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = holder,
 		})
+	end
+
+	-- Christmas: a Santa hat on the logo and snow behind the splash
+	local festive = self:GetDecorations()
+	if festive then
+		local Seasonal = require("Core/Seasonal")
+		if festive.Hat then
+			Seasonal.Picture("santa-hat.png", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -42, 0, LOGO_Y - 46), Size = UDim2.fromOffset(62, 62),
+				Rotation = -22, ZIndex = 5, Parent = group,
+			})
+		end
+		if festive.Snow then Seasonal.Snowfall(root, 46, 1) end
 	end
 
 	Util.Label({
@@ -7183,6 +7940,30 @@ function Window:SettingsTab(opts)
 	return require("Window/Settings")(self, opts)
 end
 
+-- Christmas decorations: string lights, Santa hat, holly and snow (see Core/Seasonal.lua).
+-- SetDecorations("Christmas" | "Auto" | { Lights, Hat, Holly, Snow, Mode, ... } | false); nil = the default
+function Window:SetDecorations(spec)
+	local Seasonal = require("Core/Seasonal")
+	if spec == nil then spec = Seasonal.Default end
+	if self._decorations then self._decorations:Destroy() end
+	if self._openerDecorations then self._openerDecorations:Destroy() self._openerDecorations = nil end
+	self._decorations = Seasonal.Apply(self, spec)
+	local cfg = self._decorations and self._decorations.Config or nil
+	if cfg then self._decorationBase = cfg end
+	Seasonal.Current = cfg or false
+	-- a little hat on the open button too
+	if cfg and cfg.Hat and self.Opener then
+		self._openerDecorations = Seasonal.DecorateCard(self.Opener, nil, { Hat = true, Lights = false, Holly = false, Snow = false }, { Scale = 0.5 })
+	end
+	if self._watermark and self._watermark.Decorate then self._watermark.Decorate() end
+	return self._decorations
+end
+
+-- the active decoration settings, or nil when none are showing
+function Window:GetDecorations()
+	return self._decorations and self._decorations.Config or nil
+end
+
 function Window:SelectTab(tab)
 	if type(tab) == "number" then tab = self.Tabs[tab] end
 	if not tab or tab == self.CurrentTab then return end
@@ -7304,6 +8085,14 @@ function Window:Watermark(opts)
 	local text = tostring(opts.Text or self.Title)
 	local frames, last = 0, os.clock()
 	local wm = { Frame = bar }
+	function wm.Decorate()
+		if wm.Decorations then wm.Decorations:Destroy() wm.Decorations = nil end
+		local cfg = self:GetDecorations()
+		if cfg and cfg.Hat and bar.Parent then
+			wm.Decorations = require("Core/Seasonal").DecorateCard(bar, nil, { Hat = true, Lights = false, Holly = false, Snow = false }, { Scale = 0.42 })
+		end
+	end
+	wm.Decorate()
 	local sub = Theme.Get("SubText"):ToHex()
 	local function render(fps)
 		local parts = { "<b>" .. text .. "</b>" }
@@ -7354,6 +8143,7 @@ function Window:SetTheme(name) return self.Library:SetTheme(name) end
 function Window:Notify(o) return self.Library:Notify(o) end
 
 function Window:Destroy()
+	if self._decorations then self._decorations:Destroy() self._decorations = nil end
 	Util.Disconnect(self.Connections)
 	for _, tab in ipairs(self.Tabs) do
 		for _, el in ipairs(tab.SearchIndex) do
@@ -7384,9 +8174,10 @@ local Notify = require("Core/Notify")
 local Window = require("Window/Window")
 local KeySystem = require("Core/KeySystem")
 local Sounds = require("Core/Sounds")
+local Seasonal = require("Core/Seasonal")
 
 local VeltroxUI = {
-	Version = "1.4.0",
+	Version = "1.5.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -7398,6 +8189,7 @@ local VeltroxUI = {
 	Gif = require("Core/Gif"), -- .Decode(data, opts, onFrame), .EncodePNG(...)
 	NotifyConfig = Notify, -- .Max, .Width, .Position
 	Sounds = Sounds, -- .Volume, .Notify, .UI, .Presets, .Play(src)
+	Seasonal = Seasonal, -- .IsChristmas(), .Presets, .BulbColors
 	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
 }
 
@@ -7445,7 +8237,13 @@ function VeltroxUI:CreateWindow(opts)
 	opts = opts or {}
 	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
-	if opts.Theme then Theme.Set(opts.Theme, true) end
+	-- Christmas: decorations everywhere in season, and the Christmas theme when the script picked none
+	local festive = Seasonal.Resolve(opts.Decorations)
+	if opts.Theme then
+		Theme.Set(opts.Theme, true)
+	elseif festive and not self._themeChosen and Theme.Themes.Christmas then
+		Theme.Set("Christmas", true)
+	end
 	if opts.IconType then Icons.SetType(opts.IconType) end
 	if opts.Font then Util.FontFamily = Util.ResolveFont(opts.Font) or Util.FontFamily end
 	if opts.AnimationSpeed ~= nil then self:SetAnimationSpeed(opts.AnimationSpeed) end
@@ -7458,6 +8256,7 @@ function VeltroxUI:CreateWindow(opts)
 		ks.Logo = ks.Logo or opts.Logo
 		ks.Icon = ks.Icon or (not opts.Logo and opts.Icon) or nil
 		ks.Folder = ks.Folder or (type(opts.Config) == "table" and opts.Config.Folder) or "VeltroxUI"
+		if ks.Decorations == nil then ks.Decorations = opts.Decorations end
 		if not self:KeySystem(ks) then
 			-- closed without a valid key: shut down and stop the calling script here
 			self:Destroy()
@@ -7513,6 +8312,7 @@ function VeltroxUI:SetNotifyPosition(position)
 end
 
 function VeltroxUI:SetTheme(name)
+	self._themeChosen = true
 	return Theme.Set(name)
 end
 
@@ -7568,6 +8368,11 @@ function VeltroxUI:SetNotifySound(a, b)
 		cfg.Enabled = a ~= nil and a ~= false
 	end
 	Sounds.Preload()
+end
+
+-- true from 1 December to 6 January (handy for seasonal content of your own)
+function VeltroxUI:IsChristmas()
+	return Seasonal.IsChristmas()
 end
 
 -- master volume: 0 - 1 (or 0 - 100)

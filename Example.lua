@@ -40,11 +40,12 @@ local Window = VeltroxUI:CreateWindow({
 	Author = "VeltroxUI",
 	Icon = EMBLEM,
 	Logo = LOGO,
-	Theme = "Veltrox",
+	Theme = VeltroxUI:IsChristmas() and "Christmas" or "Veltrox", -- the Christmas theme in season
 	Size = UDim2.fromOffset(720, 480),
 	ToggleKey = Enum.KeyCode.RightShift,
 	Intro = { Title = "Veltrox Hub", Subtitle = "Loading your scripts...", Duration = 2 },
 	Profile = { Status = "Premium", StatusColor = "Accent" },
+	Decorations = "Auto", -- string lights, Santa hat, holly and snow from 1 December to 6 January
 	Config = { Folder = "VeltroxHub" },
 
 	-- Key system: the window is only built after a valid key.
@@ -133,12 +134,12 @@ end })
 Alerts:Button({ Title = "Notification with logo & actions", Desc = "Image, buttons and a click callback", Callback = function()
 	VeltroxUI:Notify({
 		Title = "Veltrox Hub update",
-		Content = "Version 1.4 is out: sounds, fonts and a settings page.",
+		Content = "Version 1.5 is out: Christmas lights, a Santa hat, holly and snow.",
 		Image = EMBLEM,
 		Duration = 10,
 		Buttons = {
 			{ Title = "Changelog", Icon = "list", Variant = "Primary", Callback = function()
-				VeltroxUI:Notify({ Title = "Changelog", Content = "Notification sounds, live fonts, window transparency.", Type = "Success" })
+				VeltroxUI:Notify({ Title = "Changelog", Content = "Holiday decorations, snowfall, Christmas and Frost themes.", Type = "Success" })
 			end },
 			{ Title = "Later" },
 		},

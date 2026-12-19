@@ -1,6 +1,6 @@
 {
   "name": "veltrox-ui",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "VeltroxUI - modern Roblox UI library (bundled to dist/main.lua)",
   "scripts": {

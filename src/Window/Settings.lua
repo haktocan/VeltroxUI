@@ -5,7 +5,7 @@
 -- opts: Title ("Settings"), Icon ("settings"), IconColor, Category (put the tab in a category),
 --       Save (true), Watermark (options for Window:Watermark),
 --       and section switches (all true by default):
---       Appearance, Interface, Sounds, Notifications, Background, Configs
+--       Appearance, Holiday, Interface, Sounds, Notifications, Background, Configs
 
 local HttpService = game:GetService("HttpService")
 
@@ -14,11 +14,25 @@ local Theme = require("Core/Theme")
 local Sounds = require("Core/Sounds")
 local Notify = require("Core/Notify")
 local Config = require("Core/Config")
+local Seasonal = require("Core/Seasonal")
 
 local ANIMATIONS = { "Off", "Slow", "Normal", "Fast" }
 local ANIMATION_SPEED = { Off = 0, Slow = 0.6, Normal = 1, Fast = 1.6 }
 local POSITIONS = { "Bottom Right", "Top Right", "Bottom Left", "Top Left" }
 local NOTIFY_KEYS = { "Default", "Info", "Success", "Warning", "Error" }
+local SNOW_LABELS = { "Off", "In front", "Behind", "Whole screen" }
+local SNOW_LAYER = { ["In front"] = "Front", Behind = "Back", ["Whole screen"] = "Screen" }
+
+local function snowLabel(layer)
+	for label, l in pairs(SNOW_LAYER) do
+		if l == layer then return label end
+	end
+	return "Off"
+end
+
+local function decorated(cfg)
+	return cfg ~= nil and (cfg.Lights or cfg.Hat or cfg.Holly) and true or false
+end
 
 local function animationName(speed)
 	local best, diff = "Normal", math.huge
@@ -63,6 +77,9 @@ return function(window, opts)
 		notifyPosition = Notify.Position,
 		background = type(window._userBackground) == "string" and window._userBackground or "",
 		backgroundTransparency = window._backgroundTransparency or 0.35,
+		decorations = decorated(window:GetDecorations()),
+		snow = snowLabel(window:GetDecorations() and window:GetDecorations().Snow),
+		lightMode = window:GetDecorations() and window:GetDecorations().Mode or "Twinkle",
 	}
 	local notifyDefaults = {}
 	for _, k in ipairs(NOTIFY_KEYS) do notifyDefaults[k] = Sounds.Notify[k] end
@@ -117,6 +134,20 @@ return function(window, opts)
 		end
 	end
 
+	-- decorations: true/false, snow: a SNOW_LABELS entry, mode: a light effect (nil keeps each)
+	local function applyHoliday(decorations, snow, mode)
+		local current = window:GetDecorations()
+		if decorations == nil then decorations = decorated(current) end
+		if snow == nil then snow = snowLabel(current and current.Snow) end
+		local spec = {}
+		for k, v in pairs(window._decorationBase or {}) do spec[k] = v end
+		spec.Lights, spec.Hat, spec.Holly = decorations, decorations, decorations
+		spec.Snow = SNOW_LAYER[snow] or false
+		if mode then spec.Mode = mode end
+		spec.Auto = nil
+		window:SetDecorations(spec)
+	end
+
 	local function setWatermark(on)
 		if on and not window._watermark then
 			window:Watermark(opts.Watermark or {})
@@ -153,6 +184,7 @@ return function(window, opts)
 			end
 		end
 		if p.backgroundTransparency ~= nil then window:SetBackgroundTransparency(p.backgroundTransparency) end
+		if p.decorations ~= nil or p.snow ~= nil or p.lightMode ~= nil then applyHoliday(p.decorations, p.snow, p.lightMode) end
 		Sounds.Preload()
 	end
 	local function apply(p)
@@ -219,6 +251,37 @@ return function(window, opts)
 				if not name then return end
 				lib:SetFont(name)
 				set("font", name)
+			end,
+		})
+	end
+
+	if on("Holiday") then
+		local sec = tab:Section({ Title = "Holiday", Icon = "snowflake" })
+		local cfg = window:GetDecorations()
+		ui.decorations = sec:Toggle({
+			Title = "Christmas decorations", Desc = "String lights, a Santa hat and holly",
+			Default = decorated(cfg), FireOnStart = false,
+			Callback = function(v)
+				applyHoliday(v, nil)
+				set("decorations", v)
+			end,
+		})
+		ui.snow = sec:Dropdown({
+			Title = "Snow", Desc = "In front of the menu, behind it or over the whole screen",
+			Values = SNOW_LABELS, Default = snowLabel(cfg and cfg.Snow),
+			Callback = function(label)
+				if not label then return end
+				applyHoliday(nil, label)
+				set("snow", label)
+			end,
+		})
+		ui.lightMode = sec:Dropdown({
+			Title = "Light effect", Desc = "How the bulbs light up",
+			Values = Seasonal.Modes, Default = cfg and cfg.Mode or "Twinkle",
+			Callback = function(mode)
+				if not mode then return end
+				applyHoliday(nil, nil, mode)
+				set("lightMode", mode)
 			end,
 		})
 	end
@@ -414,6 +477,9 @@ return function(window, opts)
 		quiet(ui.notifyPosition, spaced(Notify.Position))
 		quiet(ui.background, defaults.background)
 		quiet(ui.backgroundTransparency, defaults.backgroundTransparency)
+		quiet(ui.decorations, decorated(window:GetDecorations()))
+		quiet(ui.snow, snowLabel(window:GetDecorations() and window:GetDecorations().Snow))
+		quiet(ui.lightMode, window:GetDecorations() and window:GetDecorations().Mode or "Twinkle")
 	end
 
 	tab:Button({

@@ -430,6 +430,8 @@ function Window.new(library, opts)
 	table.insert(self.Connections, { Disconnect = themeConn.Disconnect })
 
 	if opts.Transparency then self:SetTransparency(opts.Transparency) end
+	-- Christmas decorations: on by default in season (Seasonal.Default), Decorations = false turns them off
+	self:SetDecorations(opts.Decorations)
 
 	-- intro splash, then open animation
 	if opts.Intro then
@@ -590,6 +592,19 @@ function Window:_intro(intro, opts)
 		Icons.Create(opts.Icon or "zap", {
 			Size = 46, Color = "Accent", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = holder,
 		})
+	end
+
+	-- Christmas: a Santa hat on the logo and snow behind the splash
+	local festive = self:GetDecorations()
+	if festive then
+		local Seasonal = require("Core/Seasonal")
+		if festive.Hat then
+			Seasonal.Picture("santa-hat.png", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -42, 0, LOGO_Y - 46), Size = UDim2.fromOffset(62, 62),
+				Rotation = -22, ZIndex = 5, Parent = group,
+			})
+		end
+		if festive.Snow then Seasonal.Snowfall(root, 46, 1) end
 	end
 
 	Util.Label({
@@ -878,6 +893,30 @@ function Window:SettingsTab(opts)
 	return require("Window/Settings")(self, opts)
 end
 
+-- Christmas decorations: string lights, Santa hat, holly and snow (see Core/Seasonal.lua).
+-- SetDecorations("Christmas" | "Auto" | { Lights, Hat, Holly, Snow, Mode, ... } | false); nil = the default
+function Window:SetDecorations(spec)
+	local Seasonal = require("Core/Seasonal")
+	if spec == nil then spec = Seasonal.Default end
+	if self._decorations then self._decorations:Destroy() end
+	if self._openerDecorations then self._openerDecorations:Destroy() self._openerDecorations = nil end
+	self._decorations = Seasonal.Apply(self, spec)
+	local cfg = self._decorations and self._decorations.Config or nil
+	if cfg then self._decorationBase = cfg end
+	Seasonal.Current = cfg or false
+	-- a little hat on the open button too
+	if cfg and cfg.Hat and self.Opener then
+		self._openerDecorations = Seasonal.DecorateCard(self.Opener, nil, { Hat = true, Lights = false, Holly = false, Snow = false }, { Scale = 0.5 })
+	end
+	if self._watermark and self._watermark.Decorate then self._watermark.Decorate() end
+	return self._decorations
+end
+
+-- the active decoration settings, or nil when none are showing
+function Window:GetDecorations()
+	return self._decorations and self._decorations.Config or nil
+end
+
 function Window:SelectTab(tab)
 	if type(tab) == "number" then tab = self.Tabs[tab] end
 	if not tab or tab == self.CurrentTab then return end
@@ -999,6 +1038,14 @@ function Window:Watermark(opts)
 	local text = tostring(opts.Text or self.Title)
 	local frames, last = 0, os.clock()
 	local wm = { Frame = bar }
+	function wm.Decorate()
+		if wm.Decorations then wm.Decorations:Destroy() wm.Decorations = nil end
+		local cfg = self:GetDecorations()
+		if cfg and cfg.Hat and bar.Parent then
+			wm.Decorations = require("Core/Seasonal").DecorateCard(bar, nil, { Hat = true, Lights = false, Holly = false, Snow = false }, { Scale = 0.42 })
+		end
+	end
+	wm.Decorate()
 	local sub = Theme.Get("SubText"):ToHex()
 	local function render(fps)
 		local parts = { "<b>" .. text .. "</b>" }
@@ -1049,6 +1096,7 @@ function Window:SetTheme(name) return self.Library:SetTheme(name) end
 function Window:Notify(o) return self.Library:Notify(o) end
 
 function Window:Destroy()
+	if self._decorations then self._decorations:Destroy() self._decorations = nil end
 	Util.Disconnect(self.Connections)
 	for _, tab in ipairs(self.Tabs) do
 		for _, el in ipairs(tab.SearchIndex) do

@@ -27,7 +27,7 @@ Icons.Glyphs = {
 	download = "↓", upload = "↑", refresh = "↻", ["refresh-cw"] = "↻", ["rotate-ccw"] = "↺",
 	["chevron-down"] = "⌄", ["chevron-up"] = "⌃", ["chevron-right"] = "›", ["chevron-left"] = "‹",
 	["arrow-right"] = "→", ["arrow-left"] = "←", sun = "☼", moon = "☾", keyboard = "⌨", link = "∞",
-	["mouse-pointer-click"] = "➚", pointer = "➚", sparkles = "✦", crown = "♛", flag = "⚑",
+	["mouse-pointer-click"] = "➚", pointer = "➚", sparkles = "✦", crown = "♛", flag = "⚑", snowflake = "✻",
 	["sliders-horizontal"] = "≡", sliders = "≡", ["toggle-right"] = "◑", ["list"] = "≡", menu = "≡",
 	["layout-grid"] = "▦", grid = "▦", box = "▢", package = "▢", code = "‹›", terminal = ">_",
 	globe = "◍", map = "◫", ["map-pin"] = "⌖", target = "◎", crosshair = "⌖", activity = "∿",

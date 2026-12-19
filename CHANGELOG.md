@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.5.0
+
+### Added
+- **Christmas decorations**, on by default from 1 December to 6 January (`Seasonal.Default = "Auto"`),
+  so hubs made with older versions get them without any change:
+  - a string of glass C9 bulbs along the top of the window that twinkle, sway and light up the window,
+    with tiny sparkles; light effects `Twinkle`, `Chase`, `Fade` and `Steady`
+  - a Santa hat on the top-left corner, holly on the top-right corner and falling snow
+    (in front of the menu, behind it or over the whole screen)
+  - the same lights, hat, holly and snow on the key screen; a hat and snow on the loading screen;
+    lights and a hat on notifications; a hat on the open button and the watermark
+  - `Decorations` option in `CreateWindow` (`"Auto"`, `"Christmas"`, a table or `false`),
+    `Window:SetDecorations()`, `Window:GetDecorations()`, `VeltroxUI:IsChristmas()`, `VeltroxUI.Seasonal`
+  - a Holiday section in `Window:SettingsTab()`: decorations on/off, snow and light effect, saved per player
+  - original artwork in `assets/seasonal`, drawn by `tools/make_seasonal.py`
+- **Themes:** `Christmas` (used in season when a script picks no theme) and `Frost`.
+- `snowflake` icon.
+
+### Changed
+- The example hub uses the Christmas theme in season.
+
 ## 1.4.0
 
 ### Changed

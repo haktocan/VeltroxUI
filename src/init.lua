@@ -9,9 +9,10 @@ local Notify = require("Core/Notify")
 local Window = require("Window/Window")
 local KeySystem = require("Core/KeySystem")
 local Sounds = require("Core/Sounds")
+local Seasonal = require("Core/Seasonal")
 
 local VeltroxUI = {
-	Version = "1.4.0",
+	Version = "1.5.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -23,6 +24,7 @@ local VeltroxUI = {
 	Gif = require("Core/Gif"), -- .Decode(data, opts, onFrame), .EncodePNG(...)
 	NotifyConfig = Notify, -- .Max, .Width, .Position
 	Sounds = Sounds, -- .Volume, .Notify, .UI, .Presets, .Play(src)
+	Seasonal = Seasonal, -- .IsChristmas(), .Presets, .BulbColors
 	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
 }
 
@@ -70,7 +72,13 @@ function VeltroxUI:CreateWindow(opts)
 	opts = opts or {}
 	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
-	if opts.Theme then Theme.Set(opts.Theme, true) end
+	-- Christmas: decorations everywhere in season, and the Christmas theme when the script picked none
+	local festive = Seasonal.Resolve(opts.Decorations)
+	if opts.Theme then
+		Theme.Set(opts.Theme, true)
+	elseif festive and not self._themeChosen and Theme.Themes.Christmas then
+		Theme.Set("Christmas", true)
+	end
 	if opts.IconType then Icons.SetType(opts.IconType) end
 	if opts.Font then Util.FontFamily = Util.ResolveFont(opts.Font) or Util.FontFamily end
 	if opts.AnimationSpeed ~= nil then self:SetAnimationSpeed(opts.AnimationSpeed) end
@@ -83,6 +91,7 @@ function VeltroxUI:CreateWindow(opts)
 		ks.Logo = ks.Logo or opts.Logo
 		ks.Icon = ks.Icon or (not opts.Logo and opts.Icon) or nil
 		ks.Folder = ks.Folder or (type(opts.Config) == "table" and opts.Config.Folder) or "VeltroxUI"
+		if ks.Decorations == nil then ks.Decorations = opts.Decorations end
 		if not self:KeySystem(ks) then
 			-- closed without a valid key: shut down and stop the calling script here
 			self:Destroy()
@@ -138,6 +147,7 @@ function VeltroxUI:SetNotifyPosition(position)
 end
 
 function VeltroxUI:SetTheme(name)
+	self._themeChosen = true
 	return Theme.Set(name)
 end
 
@@ -193,6 +203,11 @@ function VeltroxUI:SetNotifySound(a, b)
 		cfg.Enabled = a ~= nil and a ~= false
 	end
 	Sounds.Preload()
+end
+
+-- true from 1 December to 6 January (handy for seasonal content of your own)
+function VeltroxUI:IsChristmas()
+	return Seasonal.IsChristmas()
 end
 
 -- master volume: 0 - 1 (or 0 - 100)
