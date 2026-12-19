@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.1
+
+### Added
+- **Snow cap:** snow piled up along the top edge of the window, the key screen and notifications,
+  following their rounded corners (`SnowCap` in `SetDecorations`; it comes with the lights, hat and holly).
+
+### Changed
+- **Faster:** all the Christmas pictures are in one file (`assets/seasonal/atlas.png`, 58 KB, was six),
+  and it starts downloading while the library loads, so the decorations show at once with the window
+  instead of appearing a moment later. The lights are built once instead of up to three times.
+- Decorations on the key screen, notifications and the open button follow them right before each frame
+  is drawn: they no longer trail behind while the card is dragged or slides in.
+- A decoration that fails only prints a warning; the window, key screen and notifications always open.
+
 ## 1.5.0
 
 ### Added

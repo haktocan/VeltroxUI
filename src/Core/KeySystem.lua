@@ -455,8 +455,8 @@ function KeySystem.Prompt(gui, opts)
 	local Seasonal = require("Core/Seasonal")
 	local festive = Seasonal.Resolve(opts.Decorations)
 	if festive then
-		Seasonal.DecorateCard(card, scale, festive)
-		if festive.Snow then Seasonal.Snowfall(overlay, 50, 0) end
+		Seasonal.Safe(Seasonal.DecorateCard, card, scale, festive, { Corner = 20 })
+		if festive.Snow then Seasonal.Safe(Seasonal.Snowfall, overlay, 50, 0) end
 	end
 
 	-- open animation

@@ -1,5 +1,5 @@
 --[[
-  VeltroxUI v1.5.0 — modern Roblox UI library
+  VeltroxUI v1.5.1 — modern Roblox UI library
   Bundled 2026-12-19 from 27 modules. Do not edit; edit src/ and run `node build.js`.
 ]]
 local __VMODULES, __VCACHE, __VLOADING = {}, {}, {}
@@ -2012,8 +2012,8 @@ function KeySystem.Prompt(gui, opts)
 	local Seasonal = require("Core/Seasonal")
 	local festive = Seasonal.Resolve(opts.Decorations)
 	if festive then
-		Seasonal.DecorateCard(card, scale, festive)
-		if festive.Snow then Seasonal.Snowfall(overlay, 50, 0) end
+		Seasonal.Safe(Seasonal.DecorateCard, card, scale, festive, { Corner = 20 })
+		if festive.Snow then Seasonal.Safe(Seasonal.Snowfall, overlay, 50, 0) end
 	end
 
 	-- open animation
@@ -2136,7 +2136,7 @@ function Notify.Send(opts)
 	Util.Stroke(card, "Stroke", 0.9)
 	-- Christmas: a small hat and a string of lights on the card
 	local festive = Seasonal.NotifyStyle()
-	if festive then Seasonal.DecorateCard(card, nil, festive, { Scale = 0.7, HatOffset = Vector2.new(2, 7) }) end
+	if festive then Seasonal.Safe(Seasonal.DecorateCard, card, nil, festive, { Scale = 0.7, HatOffset = Vector2.new(2, 7), Corner = 16 }) end
 
 	-- soft accent glow on the leading edge
 	local glow = Util.New("Frame", {
@@ -2344,12 +2344,14 @@ __VMODULES["Core/Seasonal"] = function(require)
 --       Mode = "Twinkle",          -- "Twinkle" | "Chase" | "Fade" | "Steady"
 --       Glow = true,               -- coloured light from the bulbs falls on the window
 --       Sparkles = true,           -- tiny glints around the bulbs
+--       SnowCap = true,            -- snow piled up along the top edge
 --       Colors = { Color3, ... },  -- your own bulb colours
 --   })
 --   VeltroxUI.Seasonal.Default = false   -- before CreateWindow: no decorations unless asked for
 --
--- The pictures are downloaded once (they need getcustomasset). Without it the bulbs are drawn
--- with frames and the snowflakes are round.
+-- All the pictures are in one small file (assets/seasonal/atlas.png), downloaded once while the
+-- library loads and then read from disk. It needs getcustomasset; without it the bulbs are drawn
+-- with frames and the snowflakes are round. A decoration that fails never stops the hub.
 
 local RunService = game:GetService("RunService")
 
@@ -2364,7 +2366,7 @@ Seasonal.Default = "Auto"
 Seasonal.Presets = {
 	Christmas = {
 		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 26,
-		Mode = "Twinkle", Glow = true, Sparkles = true,
+		Mode = "Twinkle", Glow = true, Sparkles = true, SnowCap = true,
 	},
 }
 Seasonal.Modes = { "Twinkle", "Chase", "Fade", "Steady" }
@@ -2399,11 +2401,13 @@ function Seasonal.Normalize(spec)
 	local out = {}
 	for k, v in pairs(Seasonal.Presets[spec.Style or "Christmas"] or Seasonal.Presets.Christmas) do out[k] = v end
 	for k, v in pairs(spec) do out[k] = v end
+	-- the snow cap comes with the lights, hat and holly unless asked for (1.5.0 tables stay as they were)
+	if spec.SnowCap == nil then out.SnowCap = (out.Lights or out.Hat or out.Holly) and true or false end
 	if out.Snow == true then out.Snow = "Front" end
 	if out.Snow ~= false and not table.find(Seasonal.SnowLayers, out.Snow) then out.Snow = false end
 	if out.Twinkle == false then out.Mode = "Steady" end -- 1.5 beta option
 	if not table.find(Seasonal.Modes, out.Mode) then out.Mode = "Twinkle" end
-	if not (out.Lights or out.Hat or out.Holly or out.Snow) then return nil end
+	if not (out.Lights or out.Hat or out.Holly or out.Snow or out.SnowCap) then return nil end
 	return out
 end
 
@@ -2413,10 +2417,43 @@ function Seasonal.Resolve(spec)
 	return Seasonal.Normalize(spec)
 end
 
+-- runs fn(...) and returns its result; an error only prints a warning, so a decoration that
+-- fails never stops a window, key screen or notification from opening
+function Seasonal.Safe(fn, ...)
+	local ok, res = pcall(fn, ...)
+	if ok then return res end
+	warn("[VeltroxUI] decorations: " .. tostring(res))
+	return nil
+end
+
 -- One Heartbeat drives every decoration ------------------------------------------------------
 local tickers = {}
 local tickConn
 local clock = 0
+
+local renderers = {}
+local renderConn
+
+-- runs right before each frame is drawn: layers that follow a card stay exactly on it while it moves
+local function trackRender(fn)
+	renderers[fn] = true
+	if not renderConn then
+		renderConn = RunService.RenderStepped:Connect(function()
+			for f in pairs(renderers) do
+				local ok, err = pcall(f)
+				if not ok then
+					renderers[f] = nil
+					warn("[VeltroxUI] decorations: " .. tostring(err))
+				end
+			end
+			if next(renderers) == nil and renderConn then
+				renderConn:Disconnect()
+				renderConn = nil
+			end
+		end)
+	end
+	return { Disconnect = function() renderers[fn] = nil end }
+end
 
 local function track(fn)
 	tickers[fn] = true
@@ -2441,11 +2478,71 @@ local function track(fn)
 end
 
 -- Pictures -------------------------------------------------------------------------------------
-local function withPicture(name, fn)
+-- where each picture sits in atlas.png: x, y, width, height (keep in step with tools/make_seasonal.py)
+local ATLAS = {
+	["santa-hat"] = { 4, 4, 128, 128 },
+	holly = { 140, 4, 128, 128 },
+	bulbs = { 276, 4, 200, 64 },        -- five bulbs, 40 x 64 each
+	glow = { 276, 76, 64, 64 },
+	sparkle = { 348, 76, 32, 32 },
+	snowflake = { 388, 76, 32, 32 },
+	["cap-left"] = { 4, 140, 52, 40 },
+	["cap-middle"] = { 72, 140, 360, 40 },
+	["cap-right"] = { 444, 140, 52, 40 },
+}
+Seasonal.Atlas = ATLAS
+
+-- players keep a downloaded copy: give the file a new name when the art changes
+Seasonal.AtlasFile = "atlas.png"
+
+local atlasId, atlasFor          -- content id of the atlas, and the URL it came from
+local waiting, loading, failedAt = {}, false, nil
+
+-- fn(id) once the atlas is available: right away when it already is, so nothing flickers
+local onAtlas
+function onAtlas(fn)
+	local url = Seasonal.BaseURL .. Seasonal.AtlasFile
+	if atlasId and atlasFor == url then fn(atlasId) return end
+	table.insert(waiting, fn)
+	if loading then return end
+	if failedAt and os.clock() - failedAt < 30 then return end -- don't hammer a link that just failed
+	loading = true
 	task.spawn(function()
-		local ok, id = pcall(Assets.Resolve, Seasonal.BaseURL .. name, "image")
-		if ok and type(id) == "string" and id ~= "" then fn(id) end
+		local ok, id = pcall(Assets.Resolve, url, "image")
+		loading = false
+		if ok and type(id) == "string" and id ~= "" and url == Seasonal.BaseURL .. Seasonal.AtlasFile then
+			atlasId, atlasFor, failedAt = id, url, nil
+		else
+			failedAt = os.clock()
+		end
+		local list = waiting
+		waiting = {}
+		if atlasId then
+			for _, f in ipairs(list) do task.spawn(f, atlasId) end
+		elseif not failedAt and #list > 0 then
+			-- BaseURL changed while the old link was loading: load the new one
+			for _, f in ipairs(list) do onAtlas(f) end
+		end
 	end)
+end
+
+-- start the download early (the library does this while it loads, in season)
+function Seasonal.Preload()
+	onAtlas(function() end)
+end
+
+-- point an ImageLabel at one picture of the atlas (column picks a bulb)
+local function usePicture(img, id, name, column)
+	local r = ATLAS[name]
+	if not r then return end
+	img.Image = id
+	if name == "bulbs" then
+		img.ImageRectOffset = Vector2.new(r[1] + ((column or 1) - 1) * 40, r[2])
+		img.ImageRectSize = Vector2.new(40, 64)
+	else
+		img.ImageRectOffset = Vector2.new(r[1], r[2])
+		img.ImageRectSize = Vector2.new(r[3], r[4])
+	end
 end
 
 local function frame(props)
@@ -2455,24 +2552,27 @@ local function frame(props)
 	return Util.New("Frame", props)
 end
 
--- an ImageLabel that fades in once its picture has loaded
+-- an ImageLabel showing one picture of the atlas ("santa-hat", "holly", ...); it fades in if
+-- the atlas is still downloading
 function Seasonal.Picture(name, props)
+	name = tostring(name):gsub("%.png$", "")
 	local target = props.ImageTransparency or 0
 	props.BackgroundTransparency = 1
 	props.Active = false
 	props.ImageTransparency = 1
 	local img = Util.New("ImageLabel", props)
-	withPicture(name, function(id)
-		if not img.Parent then return end
-		img.Image = id
+	local now = true
+	onAtlas(function(id)
+		if not now and not img.Parent then return end
+		usePicture(img, id, name)
 		img:SetAttribute("Loaded", true)
-		Util.Tween(img, 0.4, { ImageTransparency = target })
+		if now then img.ImageTransparency = target else Util.Tween(img, 0.4, { ImageTransparency = target }) end
 	end)
+	now = false
 	return img
 end
 
 -- Lights ---------------------------------------------------------------------------------------
-local CELL = Vector2.new(40, 64)   -- one bulb in bulbs.png
 local BULB = Vector2.new(11, 18)   -- shown size of a bulb
 
 -- A string of lights along the top edge of `holder` (a frame that does not clip).
@@ -2485,7 +2585,7 @@ local function newLights(holder, cfg, o)
 	local colors = cfg.Colors or Seasonal.BulbColors
 	local useSprite = cfg.Colors == nil
 	local wireColor = cfg.WireColor or Color3.fromRGB(22, 42, 30)
-	local layer = frame({ Name = "Lights", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), ZIndex = 1, Parent = holder })
+	local layer = frame({ Name = "Lights", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), ZIndex = 2, Parent = holder })
 	-- zero-height layers: only the pictures themselves sit over the window, never a full-size frame
 	local spill = o.Spill and frame({
 		Name = "VeltroxBulbLight", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), ZIndex = o.SpillZ or 58, Parent = o.Spill,
@@ -2544,26 +2644,28 @@ local function newLights(holder, cfg, o)
 				Next = rng:NextNumber(0.5, 6), BlinkAt = -10,
 			}
 			pivot.Rotation = b.Base
-			if L.GlowId then
+			if L.AtlasId then
 				b.Glow = Util.New("ImageLabel", {
 					Name = "Glow", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, bh * 0.62),
-					Size = UDim2.fromOffset(44 * s, 44 * s), BackgroundTransparency = 1, Image = L.GlowId, ImageColor3 = color,
+					Size = UDim2.fromOffset(44 * s, 44 * s), BackgroundTransparency = 1, ImageColor3 = color,
 					ImageTransparency = 0.5, Active = false, ZIndex = 1, Parent = pivot,
 				})
+				usePicture(b.Glow, L.AtlasId, "glow")
 				if spill then
 					b.Spill = Util.New("ImageLabel", {
 						Name = "Light", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(hx, 0),
-						Size = UDim2.fromOffset(130 * s, 86 * s), BackgroundTransparency = 1, Image = L.GlowId, ImageColor3 = color,
+						Size = UDim2.fromOffset(130 * s, 86 * s), BackgroundTransparency = 1, ImageColor3 = color,
 						ImageTransparency = 0.85, Active = false, Parent = spill,
 					})
+					usePicture(b.Spill, L.AtlasId, "glow")
 				end
 			end
-			if useSprite and L.SpriteId then
+			if useSprite and L.AtlasId then
 				b.Sprite = Util.New("ImageLabel", {
 					Name = "Glass", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(bw, bh),
-					BackgroundTransparency = 1, Image = L.SpriteId, ImageRectOffset = Vector2.new((ci - 1) * CELL.X, 0),
-					ImageRectSize = CELL, Active = false, ZIndex = 2, Parent = pivot,
+					BackgroundTransparency = 1, Active = false, ZIndex = 2, Parent = pivot,
 				})
+				usePicture(b.Sprite, L.AtlasId, "bulbs", ci)
 			else
 				-- drawn bulb: socket, glass and a shine
 				local socket = frame({
@@ -2649,18 +2751,19 @@ local function newLights(holder, cfg, o)
 		end
 
 		-- sparkles: tiny four-point glints next to lit bulbs
-		if L.SparkleId and cfg.Sparkles ~= false and not still and #L.Bulbs > 0 then
+		if L.AtlasId and cfg.Sparkles ~= false and not still and #L.Bulbs > 0 then
 			L.NextSparkle = (L.NextSparkle or 0) - dt
 			if L.NextSparkle <= 0 and #L.Sparkles < 4 then
 				L.NextSparkle = rng:NextNumber(0.25, 0.75)
 				local b = L.Bulbs[rng:NextInteger(1, #L.Bulbs)]
 				if (b.K or 1) > 0.6 then
 					local img = Util.New("ImageLabel", {
-						Name = "Sparkle", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = L.SparkleId,
+						Name = "Sparkle", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1,
 						ImageColor3 = b.Color:Lerp(Color3.new(1, 1, 1), 0.65), Active = false, ZIndex = 5,
 						Position = UDim2.fromOffset(b.X + rng:NextNumber(-8, 8) * s, b.Y + rng:NextNumber(-4, 8) * s),
 						Size = UDim2.fromOffset(0, 0), Parent = layer,
 					})
+					usePicture(img, L.AtlasId, "sparkle")
 					table.insert(L.Sparkles, { Inst = img, T = 0, Life = rng:NextNumber(0.6, 0.95), Max = rng:NextNumber(8, 13) * s, Spin = rng:NextNumber(-90, 90) })
 				end
 			end
@@ -2686,34 +2789,81 @@ local function newLights(holder, cfg, o)
 		if spill then pcall(function() spill:Destroy() end) end
 	end
 
-	-- pictures arrive later: rebuild with them
-	local function got(field)
-		return function(id)
-			L[field] = id
-			if L.Width and layer.Parent then L.Build(L.Width) end
+	-- with the atlas already loaded the first build uses it; otherwise rebuild once it arrives
+	onAtlas(function(id)
+		L.AtlasId = id
+		if L.Width and layer.Parent then L.Build(L.Width) end
+	end)
+	return L
+end
+
+-- Snow cap ------------------------------------------------------------------------------------
+-- Snow piled up along the top edge of `holder`: a left end that follows the rounded corner, a
+-- middle piece repeated along the edge and a right end. `corner` is the corner radius.
+local CAP_RADIUS = 51 -- corner radius drawn in the end pieces, in atlas pixels
+
+local function newCap(holder, corner)
+	local C = {}
+	local k = corner / CAP_RADIUS          -- shown pixels per atlas pixel
+	local h, top, endW = 40 * k, -26 * k, 52 * k
+	local layer = frame({ Name = "SnowCap", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), ZIndex = 1, Parent = holder })
+	local pieces = 0
+	local id
+
+	local function piece(name, pos, size)
+		local img = Util.New("ImageLabel", {
+			Name = name, BackgroundTransparency = 1, Active = false, Position = pos, Size = size, Parent = layer,
+		})
+		usePicture(img, id, name)
+		return img
+	end
+
+	-- the middle pieces stretch with the width (scale sizes), so only a new count rebuilds them
+	function C.Build(width)
+		if not id then return end
+		local n = math.max(1, math.floor((width - 2 * endW) / (360 * k) + 0.5))
+		if n == pieces then return end
+		pieces = n
+		layer:ClearAllChildren()
+		piece("cap-left", UDim2.fromOffset(0, top), UDim2.fromOffset(endW, h))
+		piece("cap-right", UDim2.new(1, -endW, 0, top), UDim2.fromOffset(endW, h))
+		for i = 0, n - 1 do
+			piece("cap-middle", UDim2.new(i / n, endW - 2 * endW * i / n, 0, top), UDim2.new(1 / n, -2 * endW / n + 1, 0, h))
 		end
 	end
-	if useSprite then withPicture("bulbs.png", got("SpriteId")) end
-	withPicture("glow.png", got("GlowId"))
-	withPicture("sparkle.png", function(id) L.SparkleId = id end)
-	return L
+	function C.Destroy()
+		pcall(function() layer:Destroy() end)
+	end
+	onAtlas(function(atlas)
+		if not layer.Parent then return end
+		id = atlas
+		if C.Width then C.Build(C.Width) end
+	end)
+	return C
 end
 
 -- Lights on the top edge, a hat on the top-left corner and holly on the top-right corner of
 -- `holder`. getWidth() gives the logical width; the lights are rebuilt when it changes.
+-- o.Corner: corner radius of the box, for the snow cap.
 local function decorateBox(holder, cfg, getWidth, o)
 	o = o or {}
 	local s = o.Scale or 1
 	local box = {}
+	local cap
+	if cfg.SnowCap then
+		cap = newCap(holder, o.Corner or 18 * s)
+		cap.Width = getWidth()
+		cap.Build(cap.Width)
+	end
 	if cfg.Hat then
 		local off = o.HatOffset or Vector2.zero
-		box.Hat = Seasonal.Picture("santa-hat.png", {
+		box.Hat = Seasonal.Picture("santa-hat", {
 			Name = "SantaHat", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(18 * s + off.X, -9 * s + off.Y),
 			Size = UDim2.fromOffset(62 * s, 62 * s), Rotation = -24, ZIndex = 6, Parent = holder,
 		})
 	end
 	if cfg.Holly then
-		box.Holly = Seasonal.Picture("holly.png", {
+		box.Holly = Seasonal.Picture("holly", {
 			Name = "Holly", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -14 * s, 0, -2 * s),
 			Size = UDim2.fromOffset(52 * s, 52 * s), Rotation = 14, ZIndex = 6, Parent = holder,
 		})
@@ -2728,8 +2878,13 @@ local function decorateBox(holder, cfg, getWidth, o)
 		box.Lights = lights
 	end
 	function box.Update(dt, t, still)
-		if not lights then return end
+		if not (lights or cap) then return end
 		local w = getWidth()
+		if cap and w ~= cap.Width then
+			cap.Width = w
+			cap.Build(w)
+		end
+		if not lights then return end
 		if math.abs(w - (lights.Width or 0)) >= 2 then
 			-- wait until the size settles (resize drag, maximize tween)
 			if wantW ~= w then wantW, wantAt = w, t end
@@ -2739,6 +2894,7 @@ local function decorateBox(holder, cfg, getWidth, o)
 	end
 	function box.Destroy()
 		if lights then lights.Destroy() end
+		if cap then cap.Destroy() end
 	end
 	return box
 end
@@ -2790,10 +2946,11 @@ local function newSnow(parent, amount, z)
 					local inst
 					if picture then
 						inst = Util.New("ImageLabel", {
-							BackgroundTransparency = 1, Image = flakeImage, ImageColor3 = color, ImageTransparency = alpha,
+							BackgroundTransparency = 1, ImageColor3 = color, ImageTransparency = alpha,
 							Rotation = rot, Active = false, Size = UDim2.fromOffset(size, size), AnchorPoint = Vector2.new(0.5, 0.5),
 							Position = UDim2.fromScale(x, y + copy * 0.5), Parent = sheet,
 						})
+						usePicture(inst, flakeImage, "snowflake")
 					else
 						inst = frame({
 							BackgroundColor3 = color, BackgroundTransparency = alpha, Size = UDim2.fromOffset(size, size),
@@ -2807,10 +2964,14 @@ local function newSnow(parent, amount, z)
 			table.insert(S.Sheets, { Frame = sheet, Def = def, Offset = rng:NextNumber(), Phase = rng:NextNumber(0, math.pi * 2) })
 		end
 	end
-	fill(nil)
-	withPicture("snowflake.png", function(id)
-		if container.Parent then fill(id) end
+	-- pictures of snowflakes when the atlas is there (now or once it arrives), round flakes until then
+	local filled = false
+	onAtlas(function(id)
+		if not container.Parent then return end
+		filled = true
+		fill(id)
 	end)
+	if not filled then fill(nil) end
 	local themeConn = Theme.OnChanged(function()
 		local c = snowColor()
 		for _, f in ipairs(flakes) do
@@ -2864,7 +3025,7 @@ function Seasonal.Apply(window, spec)
 	})
 	ctl.Root = root
 	local box = decorateBox(root, cfg, function() return main.Size.X.Offset end, {
-		Spill = cfg.Glow ~= false and window.Clip or nil,
+		Spill = cfg.Glow ~= false and window.Clip or nil, Corner = 18,
 	})
 	ctl.Hat, ctl.Holly = box.Hat, box.Holly
 
@@ -2926,33 +3087,49 @@ function Seasonal.DecorateCard(target, scaleObj, spec, o)
 	local function logical() return target.AbsoluteSize / scaleOf() end
 	local box = decorateBox(holder, cfg, function() return logical().X end, {
 		Scale = o.Scale, HatOffset = o.HatOffset, Spill = cfg.Glow ~= false and isGroup and o.Spill ~= false and target or nil, SpillZ = 50,
+		Corner = o.Corner,
 	})
 	local ctl = { Config = cfg, Layer = follow, Hat = box.Hat, Holly = box.Holly }
-	local ticker
+	local ticker, follower
 	function ctl:Destroy()
 		if self.Destroyed then return end
 		self.Destroyed = true
 		if ticker then ticker.Disconnect() end
+		if follower then follower.Disconnect() end
 		box.Destroy()
 		pcall(function() follow:Destroy() end)
+	end
+	-- copy the card's place, size, scale and fade; a property is only written when it changed
+	local last = {}
+	local function put(key, value)
+		if last[key] ~= value then
+			last[key] = value
+			follow[key] = value
+		end
 	end
 	local function sync()
 		local size = logical()
 		local a = target.AnchorPoint
 		local p = target.Position
-		local m = M * scaleOf() -- the margin as it shows on screen
-		follow.AnchorPoint = a
-		follow.Size = UDim2.fromOffset(size.X + 2 * M, size.Y + 2 * M)
-		follow.Position = UDim2.new(p.X.Scale, p.X.Offset + m * (2 * a.X - 1), p.Y.Scale, p.Y.Offset + m * (2 * a.Y - 1))
-		fscale.Scale = scaleOf()
-		follow.Visible = target.Visible
-		if isGroup then follow.GroupTransparency = target.GroupTransparency end
+		local sc = scaleOf()
+		local m = M * sc -- the margin as it shows on screen
+		put("AnchorPoint", a)
+		put("Size", UDim2.fromOffset(size.X + 2 * M, size.Y + 2 * M))
+		put("Position", UDim2.new(p.X.Scale, p.X.Offset + m * (2 * a.X - 1), p.Y.Scale, p.Y.Offset + m * (2 * a.Y - 1)))
+		if fscale.Scale ~= sc then fscale.Scale = sc end
+		put("Visible", target.Visible)
+		if isGroup then put("GroupTransparency", target.GroupTransparency) end
 	end
 	sync()
-	ticker = track(function(dt, t, still)
+	-- right before each frame is drawn, so the decorations stay on the card while it is
+	-- dragged or slides in, without trailing a frame behind
+	follower = trackRender(function()
 		if ctl.Destroyed then return end
 		if not target.Parent or not follow.Parent then ctl:Destroy() return end
 		sync()
+	end)
+	ticker = track(function(dt, t, still)
+		if ctl.Destroyed then return end
 		if follow.Visible then box.Update(dt, t, still) end
 	end)
 	return ctl
@@ -2965,7 +3142,7 @@ function Seasonal.NotifyStyle()
 	if not cfg or not (cfg.Lights or cfg.Hat) then return nil end
 	return {
 		Lights = cfg.Lights, Hat = cfg.Hat, Holly = false, Mode = cfg.Mode, Glow = cfg.Glow,
-		Sparkles = false, Colors = cfg.Colors, GlowStrength = 0.22,
+		Sparkles = false, Colors = cfg.Colors, GlowStrength = 0.22, SnowCap = cfg.SnowCap, Snow = false,
 	}
 end
 
@@ -6678,7 +6855,7 @@ return function(window, opts)
 		if snow == nil then snow = snowLabel(current and current.Snow) end
 		local spec = {}
 		for k, v in pairs(window._decorationBase or {}) do spec[k] = v end
-		spec.Lights, spec.Hat, spec.Holly = decorations, decorations, decorations
+		spec.Lights, spec.Hat, spec.Holly, spec.SnowCap = decorations, decorations, decorations, decorations
 		spec.Snow = SNOW_LAYER[snow] or false
 		if mode then spec.Mode = mode end
 		spec.Auto = nil
@@ -7645,13 +7822,15 @@ function Window:_intro(intro, opts)
 	local festive = self:GetDecorations()
 	if festive then
 		local Seasonal = require("Core/Seasonal")
-		if festive.Hat then
-			Seasonal.Picture("santa-hat.png", {
-				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -42, 0, LOGO_Y - 46), Size = UDim2.fromOffset(62, 62),
-				Rotation = -22, ZIndex = 5, Parent = group,
-			})
-		end
-		if festive.Snow then Seasonal.Snowfall(root, 46, 1) end
+		Seasonal.Safe(function()
+			if festive.Hat then
+				Seasonal.Picture("santa-hat", {
+					AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -42, 0, LOGO_Y - 46), Size = UDim2.fromOffset(62, 62),
+					Rotation = -22, ZIndex = 5, Parent = group,
+				})
+			end
+			if festive.Snow then Seasonal.Snowfall(root, 46, 1) end
+		end)
 	end
 
 	Util.Label({
@@ -7945,17 +8124,19 @@ end
 function Window:SetDecorations(spec)
 	local Seasonal = require("Core/Seasonal")
 	if spec == nil then spec = Seasonal.Default end
-	if self._decorations then self._decorations:Destroy() end
-	if self._openerDecorations then self._openerDecorations:Destroy() self._openerDecorations = nil end
-	self._decorations = Seasonal.Apply(self, spec)
+	if self._decorations then Seasonal.Safe(self._decorations.Destroy, self._decorations) end
+	if self._openerDecorations then Seasonal.Safe(self._openerDecorations.Destroy, self._openerDecorations) self._openerDecorations = nil end
+	-- a decoration that fails only warns: the window itself always opens
+	self._decorations = Seasonal.Safe(Seasonal.Apply, self, spec)
 	local cfg = self._decorations and self._decorations.Config or nil
 	if cfg then self._decorationBase = cfg end
 	Seasonal.Current = cfg or false
 	-- a little hat on the open button too
 	if cfg and cfg.Hat and self.Opener then
-		self._openerDecorations = Seasonal.DecorateCard(self.Opener, nil, { Hat = true, Lights = false, Holly = false, Snow = false }, { Scale = 0.5 })
+		self._openerDecorations = Seasonal.Safe(Seasonal.DecorateCard, self.Opener, nil,
+			{ Hat = true, Lights = false, Holly = false, Snow = false, SnowCap = false }, { Scale = 0.5 })
 	end
-	if self._watermark and self._watermark.Decorate then self._watermark.Decorate() end
+	if self._watermark and self._watermark.Decorate then Seasonal.Safe(self._watermark.Decorate) end
 	return self._decorations
 end
 
@@ -8089,10 +8270,11 @@ function Window:Watermark(opts)
 		if wm.Decorations then wm.Decorations:Destroy() wm.Decorations = nil end
 		local cfg = self:GetDecorations()
 		if cfg and cfg.Hat and bar.Parent then
-			wm.Decorations = require("Core/Seasonal").DecorateCard(bar, nil, { Hat = true, Lights = false, Holly = false, Snow = false }, { Scale = 0.42 })
+			wm.Decorations = require("Core/Seasonal").DecorateCard(bar, nil,
+				{ Hat = true, Lights = false, Holly = false, Snow = false, SnowCap = false }, { Scale = 0.42 })
 		end
 	end
-	wm.Decorate()
+	pcall(wm.Decorate) -- a decoration that fails never stops the watermark
 	local sub = Theme.Get("SubText"):ToHex()
 	local function render(fps)
 		local parts = { "<b>" .. text .. "</b>" }
@@ -8143,7 +8325,7 @@ function Window:SetTheme(name) return self.Library:SetTheme(name) end
 function Window:Notify(o) return self.Library:Notify(o) end
 
 function Window:Destroy()
-	if self._decorations then self._decorations:Destroy() self._decorations = nil end
+	if self._decorations then pcall(self._decorations.Destroy, self._decorations) self._decorations = nil end
 	Util.Disconnect(self.Connections)
 	for _, tab in ipairs(self.Tabs) do
 		for _, el in ipairs(tab.SearchIndex) do
@@ -8177,7 +8359,7 @@ local Sounds = require("Core/Sounds")
 local Seasonal = require("Core/Seasonal")
 
 local VeltroxUI = {
-	Version = "1.5.0",
+	Version = "1.5.1",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -8204,6 +8386,12 @@ for _, key in ipairs({ "__VeltroxUI_Instance", "__VertoxUI_Instance" }) do
 	end
 	rawset(genv, key, VeltroxUI)
 end
+
+-- In season, start downloading the decorations' pictures while the script builds its window
+-- (deferred, so a script that changes Seasonal.Default or Seasonal.BaseURL first is respected)
+task.defer(function()
+	if not VeltroxUI.Destroyed and Seasonal.Safe(Seasonal.Resolve, nil) then Seasonal.Safe(Seasonal.Preload) end
+end)
 
 local function ensureGui(self)
 	if self.Destroyed then return nil end
@@ -8238,7 +8426,7 @@ function VeltroxUI:CreateWindow(opts)
 	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
 	-- Christmas: decorations everywhere in season, and the Christmas theme when the script picked none
-	local festive = Seasonal.Resolve(opts.Decorations)
+	local festive = Seasonal.Safe(Seasonal.Resolve, opts.Decorations)
 	if opts.Theme then
 		Theme.Set(opts.Theme, true)
 	elseif festive and not self._themeChosen and Theme.Themes.Christmas then

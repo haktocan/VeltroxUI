@@ -598,13 +598,15 @@ function Window:_intro(intro, opts)
 	local festive = self:GetDecorations()
 	if festive then
 		local Seasonal = require("Core/Seasonal")
-		if festive.Hat then
-			Seasonal.Picture("santa-hat.png", {
-				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -42, 0, LOGO_Y - 46), Size = UDim2.fromOffset(62, 62),
-				Rotation = -22, ZIndex = 5, Parent = group,
-			})
-		end
-		if festive.Snow then Seasonal.Snowfall(root, 46, 1) end
+		Seasonal.Safe(function()
+			if festive.Hat then
+				Seasonal.Picture("santa-hat", {
+					AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -42, 0, LOGO_Y - 46), Size = UDim2.fromOffset(62, 62),
+					Rotation = -22, ZIndex = 5, Parent = group,
+				})
+			end
+			if festive.Snow then Seasonal.Snowfall(root, 46, 1) end
+		end)
 	end
 
 	Util.Label({
@@ -898,17 +900,19 @@ end
 function Window:SetDecorations(spec)
 	local Seasonal = require("Core/Seasonal")
 	if spec == nil then spec = Seasonal.Default end
-	if self._decorations then self._decorations:Destroy() end
-	if self._openerDecorations then self._openerDecorations:Destroy() self._openerDecorations = nil end
-	self._decorations = Seasonal.Apply(self, spec)
+	if self._decorations then Seasonal.Safe(self._decorations.Destroy, self._decorations) end
+	if self._openerDecorations then Seasonal.Safe(self._openerDecorations.Destroy, self._openerDecorations) self._openerDecorations = nil end
+	-- a decoration that fails only warns: the window itself always opens
+	self._decorations = Seasonal.Safe(Seasonal.Apply, self, spec)
 	local cfg = self._decorations and self._decorations.Config or nil
 	if cfg then self._decorationBase = cfg end
 	Seasonal.Current = cfg or false
 	-- a little hat on the open button too
 	if cfg and cfg.Hat and self.Opener then
-		self._openerDecorations = Seasonal.DecorateCard(self.Opener, nil, { Hat = true, Lights = false, Holly = false, Snow = false }, { Scale = 0.5 })
+		self._openerDecorations = Seasonal.Safe(Seasonal.DecorateCard, self.Opener, nil,
+			{ Hat = true, Lights = false, Holly = false, Snow = false, SnowCap = false }, { Scale = 0.5 })
 	end
-	if self._watermark and self._watermark.Decorate then self._watermark.Decorate() end
+	if self._watermark and self._watermark.Decorate then Seasonal.Safe(self._watermark.Decorate) end
 	return self._decorations
 end
 
@@ -1042,10 +1046,11 @@ function Window:Watermark(opts)
 		if wm.Decorations then wm.Decorations:Destroy() wm.Decorations = nil end
 		local cfg = self:GetDecorations()
 		if cfg and cfg.Hat and bar.Parent then
-			wm.Decorations = require("Core/Seasonal").DecorateCard(bar, nil, { Hat = true, Lights = false, Holly = false, Snow = false }, { Scale = 0.42 })
+			wm.Decorations = require("Core/Seasonal").DecorateCard(bar, nil,
+				{ Hat = true, Lights = false, Holly = false, Snow = false, SnowCap = false }, { Scale = 0.42 })
 		end
 	end
-	wm.Decorate()
+	pcall(wm.Decorate) -- a decoration that fails never stops the watermark
 	local sub = Theme.Get("SubText"):ToHex()
 	local function render(fps)
 		local parts = { "<b>" .. text .. "</b>" }
@@ -1096,7 +1101,7 @@ function Window:SetTheme(name) return self.Library:SetTheme(name) end
 function Window:Notify(o) return self.Library:Notify(o) end
 
 function Window:Destroy()
-	if self._decorations then self._decorations:Destroy() self._decorations = nil end
+	if self._decorations then pcall(self._decorations.Destroy, self._decorations) self._decorations = nil end
 	Util.Disconnect(self.Connections)
 	for _, tab in ipairs(self.Tabs) do
 		for _, el in ipairs(tab.SearchIndex) do

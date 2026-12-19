@@ -343,6 +343,139 @@ def glow():
     print("glow.png", img.size)
 
 
+# Snow cap ---------------------------------------------------------------------------------------
+CAP_H = 40          # height of the cap pictures
+CAP_EDGE = 26       # row that sits on the window's top edge
+CAP_END = 52        # width of each end piece (follows the window's rounded corner)
+CAP_MID = 360       # width of the middle piece, which tiles
+PAD = 4             # pixels of continuation around each piece (clean edges when scaled)
+
+
+def cap_thickness(u):
+    """Snow depth above the edge for the middle piece; periodic over CAP_MID."""
+    t = u / CAP_MID * math.tau
+    return 15 + 3.4 * math.sin(2 * t + 0.6) + 2.0 * math.sin(5 * t + 2.1) + 1.0 * math.sin(11 * t + 4.0)
+
+
+def cap_render(width, top_fn, bottom_fn, drips, seed):
+    """Render a cap piece at 4x: top_fn/bottom_fn give the snow's top and bottom rows per column."""
+    W, H = width * SS, CAP_H * SS
+    rng = random.Random(seed)
+    mask = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(mask)
+    tops = []
+    for X in range(W):
+        x = (X + 0.5) / SS
+        top, bot = top_fn(x), bottom_fn(x)
+        tops.append(top)
+        if bot > top:
+            d.line((X, top * SS, X, bot * SS), fill=255)
+    for (dx, w, ln) in drips:
+        edge = bottom_fn(dx)
+        d.ellipse(((dx - w / 2) * SS, (edge - 2) * SS, (dx + w / 2) * SS, (edge + ln) * SS), fill=255)
+        d.polygon([((dx - w / 2) * SS, (edge - 1) * SS), ((dx + w / 2) * SS, (edge - 1) * SS), (dx * SS, (edge + ln * 0.6) * SS)], fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(SS * 0.35))
+    # snow colour: white on top, cool blue-grey shade underneath, faint glints
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    px = img.load()
+    for Y in range(H):
+        y = (Y + 0.5) / SS
+        for X in range(W):
+            top = tops[X]
+            k = max(0.0, min(1.0, (y - top) / 20.0)) ** 1.4
+            r, g, b = 251 - 58 * k, 253 - 42 * k, 255 - 20 * k
+            if y - top < 2.2:
+                r, g, b = 255, 255, 255
+            px[X, Y] = (int(r), int(g), int(b), 255)
+    glints = Image.new("L", (W, H), 0)
+    gd = ImageDraw.Draw(glints)
+    for _ in range(width // 3):
+        x, y = rng.uniform(0, W), rng.uniform(0, H)
+        r = rng.uniform(0.4, 0.9) * SS
+        gd.ellipse((x - r, y - r, x + r, y + r), fill=rng.randint(120, 255))
+    img = Image.composite(Image.new("RGBA", (W, H), (255, 255, 255, 255)), img, ImageChops.multiply(glints, mask))
+    img.putalpha(mask)
+    # soft shadow the snow casts on the window
+    sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sh.putalpha(mask.point(lambda v: v * 70 // 255))
+    sh = sh.filter(ImageFilter.GaussianBlur(SS * 1.6))
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.alpha_composite(sh, (0, int(2.5 * SS)))
+    out.alpha_composite(img)
+    return out.resize((width, CAP_H), Image.LANCZOS)
+
+
+def snow_cap():
+    """Pieces of a snow drift for the top edge: a left end, a middle that tiles, a right end."""
+    r = 51.0  # the window's corner radius in cap pixels (18 px shown at 0.35 px per cap pixel)
+
+    def edge(x):  # window edge row at column x of the left end (x = 0 is the outer side)
+        if x >= r:
+            return CAP_EDGE
+        return CAP_EDGE + r - math.sqrt(max(0.0, r * r - (r - x) ** 2))
+
+    t0 = cap_thickness(0)
+    # middle piece with PAD columns of continuation on both sides
+    mid_w = CAP_MID + 2 * PAD
+    mid = cap_render(
+        mid_w,
+        lambda x: CAP_EDGE - cap_thickness((x - PAD) % CAP_MID),
+        lambda x: CAP_EDGE + 2.2,
+        [(PAD + 40, 7, 9), (PAD + 118, 5, 6), (PAD + 205, 8, 11), (PAD + 290, 6, 7)],
+        seed=11,
+    )
+
+    # left end piece plus PAD columns of the middle's start
+    def end_top(x):
+        if x >= CAP_END:
+            return CAP_EDGE - cap_thickness(x - CAP_END)
+        if x < 18:
+            return CAP_H + 10  # no snow where the corner drops away
+        f = max(0.0, min(1.0, (x - 18) / (CAP_END - 18))) ** 0.55
+        return edge(x) - (2.0 + (t0 - 2.0) * f)
+
+    def end_bottom(x):
+        if x >= CAP_END:
+            return CAP_EDGE + 2.2
+        return edge(x) + 2.2
+
+    left = cap_render(CAP_END + PAD, end_top, end_bottom, [(CAP_END - 10, 5, 6)], seed=12)
+    right = left.transpose(Image.FLIP_LEFT_RIGHT)
+    return left, mid, right
+
+
+# Atlas: every picture in one file, so a hub downloads one small image ----------------------------
+# Keep in step with ATLAS in src/Core/Seasonal.lua.
+ATLAS = {
+    "santa-hat": (4, 4, 128, 128),
+    "holly": (140, 4, 128, 128),
+    "bulbs": (276, 4, 200, 64),
+    "glow": (276, 76, 64, 64),
+    "sparkle": (348, 76, 32, 32),
+    "snowflake": (388, 76, 32, 32),
+    "cap-left": (4, 140, CAP_END, CAP_H),
+    "cap-middle": (68 + PAD, 140, CAP_MID, CAP_H),
+    "cap-right": (440 + PAD, 140, CAP_END, CAP_H),
+}
+
+
+def atlas():
+    sheet = Image.new("RGBA", (512, 188), (0, 0, 0, 0))
+
+    def put(name, img):
+        x, y, w, h = ATLAS[name]
+        sheet.alpha_composite(img.resize((w, h), Image.LANCZOS) if img.size != (w, h) else img, (x, y))
+
+    for name in ("santa-hat", "holly", "bulbs", "glow", "sparkle", "snowflake"):
+        put(name, Image.open(os.path.join(OUT, name + ".png")).convert("RGBA"))
+    left, mid, right = snow_cap()
+    sheet.alpha_composite(left, (ATLAS["cap-left"][0], ATLAS["cap-left"][1]))
+    sheet.alpha_composite(mid, (ATLAS["cap-middle"][0] - PAD, ATLAS["cap-middle"][1]))
+    sheet.alpha_composite(right, (ATLAS["cap-right"][0] - PAD, ATLAS["cap-right"][1]))
+    sheet.save(os.path.join(OUT, "atlas.png"), optimize=True)
+    print("atlas.png", sheet.size, os.path.getsize(os.path.join(OUT, "atlas.png")), "bytes")
+
+
 if __name__ == "__main__":
     santa_hat()
     holly()
@@ -350,3 +483,4 @@ if __name__ == "__main__":
     bulbs()
     sparkle()
     glow()
+    atlas()

@@ -12,7 +12,7 @@ local Sounds = require("Core/Sounds")
 local Seasonal = require("Core/Seasonal")
 
 local VeltroxUI = {
-	Version = "1.5.0",
+	Version = "1.5.1",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -39,6 +39,12 @@ for _, key in ipairs({ "__VeltroxUI_Instance", "__VertoxUI_Instance" }) do
 	end
 	rawset(genv, key, VeltroxUI)
 end
+
+-- In season, start downloading the decorations' pictures while the script builds its window
+-- (deferred, so a script that changes Seasonal.Default or Seasonal.BaseURL first is respected)
+task.defer(function()
+	if not VeltroxUI.Destroyed and Seasonal.Safe(Seasonal.Resolve, nil) then Seasonal.Safe(Seasonal.Preload) end
+end)
 
 local function ensureGui(self)
 	if self.Destroyed then return nil end
@@ -73,7 +79,7 @@ function VeltroxUI:CreateWindow(opts)
 	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
 	-- Christmas: decorations everywhere in season, and the Christmas theme when the script picked none
-	local festive = Seasonal.Resolve(opts.Decorations)
+	local festive = Seasonal.Safe(Seasonal.Resolve, opts.Decorations)
 	if opts.Theme then
 		Theme.Set(opts.Theme, true)
 	elseif festive and not self._themeChosen and Theme.Themes.Christmas then

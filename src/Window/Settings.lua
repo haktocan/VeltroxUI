@@ -141,7 +141,7 @@ return function(window, opts)
 		if snow == nil then snow = snowLabel(current and current.Snow) end
 		local spec = {}
 		for k, v in pairs(window._decorationBase or {}) do spec[k] = v end
-		spec.Lights, spec.Hat, spec.Holly = decorations, decorations, decorations
+		spec.Lights, spec.Hat, spec.Holly, spec.SnowCap = decorations, decorations, decorations, decorations
 		spec.Snow = SNOW_LAYER[snow] or false
 		if mode then spec.Mode = mode end
 		spec.Auto = nil

@@ -8,7 +8,7 @@
 
 Built-in key system · player settings page in one line · sounds · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements
 
-<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.5.0-3ED6E8?style=for-the-badge" alt="version"></a>
+<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.5.1-3ED6E8?style=for-the-badge" alt="version"></a>
 <img src="https://img.shields.io/badge/Luau-Roblox-00A2FF?style=for-the-badge&logo=roblox&logoColor=white" alt="Luau">
 <img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="platforms">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT"></a>
@@ -616,6 +616,7 @@ written before this version (nothing to change):
 - a string of glass bulbs along the top of the window; they twinkle, sway a little and their light
   falls on the window, with tiny sparkles around them
 - a Santa hat on the top-left corner and holly on the top-right corner
+- snow piled up along the top edge, following the rounded corners
 - snow falling over the menu
 - the same lights, hat and snow on the **key screen**, a hat on the **loading screen** logo,
   lights and a hat on **notifications** and a hat on the **open button** and watermark
@@ -638,6 +639,7 @@ Window:SetDecorations({
 	Mode = "Twinkle",            -- "Twinkle" | "Chase" | "Fade" | "Steady"
 	Glow = true,                 -- the bulbs light up the window
 	Sparkles = true,
+	SnowCap = true,              -- snow along the top edge
 	Colors = { Color3.fromRGB(255, 80, 80), Color3.fromRGB(80, 255, 140) },  -- your own bulb colors
 })
 Window:GetDecorations()          -- the settings that are showing, or nil
@@ -647,8 +649,10 @@ VeltroxUI.Seasonal.Default = false   -- before CreateWindow: no decorations unle
 
 Players can switch the decorations, the snow and the light effect in `Window:SettingsTab()` (Holiday
 section), and their choice is saved. Animations off (`SetAnimationSpeed(0)`) keeps the lights on but
-still and hides the snow. The pictures are downloaded once and need `getcustomasset`; without it the
-bulbs are drawn with frames and the snowflakes are round.
+still and hides the snow. All the pictures are in one small file (58 KB) that starts downloading as soon
+as the library loads and is kept on disk for the next run. It needs `getcustomasset`; without it the
+bulbs are drawn with frames and the snowflakes are round. A decoration that fails only prints a
+warning: the window, key screen and notifications always open.
 
 ---
 

@@ -100,7 +100,7 @@ function Notify.Send(opts)
 	Util.Stroke(card, "Stroke", 0.9)
 	-- Christmas: a small hat and a string of lights on the card
 	local festive = Seasonal.NotifyStyle()
-	if festive then Seasonal.DecorateCard(card, nil, festive, { Scale = 0.7, HatOffset = Vector2.new(2, 7) }) end
+	if festive then Seasonal.Safe(Seasonal.DecorateCard, card, nil, festive, { Scale = 0.7, HatOffset = Vector2.new(2, 7), Corner = 16 }) end
 
 	-- soft accent glow on the leading edge
 	local glow = Util.New("Frame", {
