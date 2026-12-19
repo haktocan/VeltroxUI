@@ -344,8 +344,8 @@ def glow():
 
 
 # Snow cap ---------------------------------------------------------------------------------------
-CAP_H = 40          # height of the cap pictures
-CAP_EDGE = 26       # row that sits on the window's top edge
+CAP_H = 48          # height of the cap pictures
+CAP_EDGE = 34       # row that sits on the window's top edge
 CAP_END = 52        # width of each end piece (follows the window's rounded corner)
 CAP_MID = 360       # width of the middle piece, which tiles
 PAD = 4             # pixels of continuation around each piece (clean edges when scaled)
@@ -354,7 +354,7 @@ PAD = 4             # pixels of continuation around each piece (clean edges when
 def cap_thickness(u):
     """Snow depth above the edge for the middle piece; periodic over CAP_MID."""
     t = u / CAP_MID * math.tau
-    return 15 + 3.4 * math.sin(2 * t + 0.6) + 2.0 * math.sin(5 * t + 2.1) + 1.0 * math.sin(11 * t + 4.0)
+    return 23 + 4.0 * math.sin(2 * t + 0.6) + 2.4 * math.sin(5 * t + 2.1) + 1.2 * math.sin(11 * t + 4.0)
 
 
 def cap_render(width, top_fn, bottom_fn, drips, seed):
@@ -382,7 +382,7 @@ def cap_render(width, top_fn, bottom_fn, drips, seed):
         y = (Y + 0.5) / SS
         for X in range(W):
             top = tops[X]
-            k = max(0.0, min(1.0, (y - top) / 20.0)) ** 1.4
+            k = max(0.0, min(1.0, (y - top) / 28.0)) ** 1.4
             r, g, b = 251 - 58 * k, 253 - 42 * k, 255 - 20 * k
             if y - top < 2.2:
                 r, g, b = 255, 255, 255
@@ -445,7 +445,8 @@ def snow_cap():
 
 
 # Atlas: every picture in one file, so a hub downloads one small image ----------------------------
-# Keep in step with ATLAS in src/Core/Seasonal.lua.
+# Keep in step with ATLAS and AtlasFile in src/Core/Seasonal.lua.
+ATLAS_FILE = "atlas-2.png"
 ATLAS = {
     "santa-hat": (4, 4, 128, 128),
     "holly": (140, 4, 128, 128),
@@ -472,8 +473,9 @@ def atlas():
     sheet.alpha_composite(left, (ATLAS["cap-left"][0], ATLAS["cap-left"][1]))
     sheet.alpha_composite(mid, (ATLAS["cap-middle"][0] - PAD, ATLAS["cap-middle"][1]))
     sheet.alpha_composite(right, (ATLAS["cap-right"][0] - PAD, ATLAS["cap-right"][1]))
-    sheet.save(os.path.join(OUT, "atlas.png"), optimize=True)
-    print("atlas.png", sheet.size, os.path.getsize(os.path.join(OUT, "atlas.png")), "bytes")
+    # a new name whenever the art changes: players keep a cached copy of the old file
+    sheet.save(os.path.join(OUT, ATLAS_FILE), optimize=True)
+    print(ATLAS_FILE, sheet.size, os.path.getsize(os.path.join(OUT, ATLAS_FILE)), "bytes")
 
 
 if __name__ == "__main__":

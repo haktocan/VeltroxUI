@@ -10,6 +10,10 @@
 - `Seasonal.Lite`: fewer snowflakes and 20 light updates a second instead of 30. On by default on phones
   and tablets.
 
+### Changed
+- The snow cap is about 60% thicker, so it reads as piled snow with the wire half buried in it
+  (new picture file `assets/seasonal/atlas-2.png`; `atlas.png` stays for 1.5.1).
+
 ## 1.5.1
 
 ### Added

@@ -653,7 +653,7 @@ VeltroxUI.Seasonal.Lite = true       -- fewer snowflakes and light updates (the 
 
 Players can switch the decorations, the snow and the light effect in `Window:SettingsTab()` (Holiday
 section), and their choice is saved. Animations off (`SetAnimationSpeed(0)`) keeps the lights on but
-still and hides the snow. All the pictures are in one small file (58 KB) that starts downloading as soon
+still and hides the snow. All the pictures are in one small file (61 KB) that starts downloading as soon
 as the library loads and is kept on disk for the next run. It needs `getcustomasset`; without it the
 bulbs are drawn with frames and the snowflakes are round. A decoration that fails only prints a
 warning: the window, key screen and notifications always open.

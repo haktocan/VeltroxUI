@@ -2351,7 +2351,7 @@ __VMODULES["Core/Seasonal"] = function(require)
 --   VeltroxUI.Seasonal.Default = false   -- before CreateWindow: no decorations unless asked for
 --   VeltroxUI.Seasonal.Lite = true       -- fewer snowflakes, fewer light updates (on by default on phones and tablets)
 --
--- All the pictures are in one small file (assets/seasonal/atlas.png), downloaded once while the
+-- All the pictures are in one small file (assets/seasonal/atlas-2.png), downloaded once while the
 -- library loads and then read from disk. It needs getcustomasset; without it the bulbs are drawn
 -- with frames and the snowflakes are round. A decoration that fails never stops the hub.
 
@@ -2484,7 +2484,7 @@ local function track(fn)
 end
 
 -- Pictures -------------------------------------------------------------------------------------
--- where each picture sits in atlas.png: x, y, width, height (keep in step with tools/make_seasonal.py)
+-- where each picture sits in the atlas: x, y, width, height (keep in step with tools/make_seasonal.py)
 local ATLAS = {
 	["santa-hat"] = { 4, 4, 128, 128 },
 	holly = { 140, 4, 128, 128 },
@@ -2492,14 +2492,14 @@ local ATLAS = {
 	glow = { 276, 76, 64, 64 },
 	sparkle = { 348, 76, 32, 32 },
 	snowflake = { 388, 76, 32, 32 },
-	["cap-left"] = { 4, 140, 52, 40 },
-	["cap-middle"] = { 72, 140, 360, 40 },
-	["cap-right"] = { 444, 140, 52, 40 },
+	["cap-left"] = { 4, 140, 52, 48 },
+	["cap-middle"] = { 72, 140, 360, 48 },
+	["cap-right"] = { 444, 140, 52, 48 },
 }
 Seasonal.Atlas = ATLAS
 
 -- players keep a downloaded copy: give the file a new name when the art changes
-Seasonal.AtlasFile = "atlas.png"
+Seasonal.AtlasFile = "atlas-2.png"
 
 local atlasId, atlasFor          -- content id of the atlas, and the URL it came from
 local waiting, loading, failedAt = {}, false, nil
@@ -2900,7 +2900,7 @@ local CAP_RADIUS = 51 -- corner radius drawn in the end pieces, in atlas pixels
 local function newCap(holder, corner)
 	local C = {}
 	local k = corner / CAP_RADIUS          -- shown pixels per atlas pixel
-	local h, top, endW = 40 * k, -26 * k, 52 * k
+	local h, top, endW = 48 * k, -34 * k, 52 * k
 	local layer = frame({ Name = "SnowCap", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), ZIndex = 1, Parent = holder })
 	local pieces = 0
 	local id
