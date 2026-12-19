@@ -7686,19 +7686,29 @@ function Window.new(library, opts)
 	local pages = Util.New("Frame", { Name = "Pages", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = content })
 	self.Pages = pages
 
-	-- Resize grip
+	-- Resize grip: two short diagonal lines tucked inside the rounded corner, faint until hovered
 	if opts.Resizable ~= false then
 		local grip = Util.New("TextButton", {
-			Text = "", AutoButtonColor = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, 0, 1, 0), Size = UDim2.fromOffset(18, 18), ZIndex = 10, Parent = main,
+			Name = "ResizeGrip", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, 0, 1, 0), Size = UDim2.fromOffset(24, 24), ZIndex = 10, Parent = main,
 		})
-		local gl = Util.New("Frame", {
-			AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -5, 1, -5), Size = UDim2.fromOffset(8, 8),
-			BackgroundTransparency = 1, ZIndex = 10, Parent = grip,
-		})
-		local gs = Util.Stroke(gl, "SubText", 0.5, 2)
-		gs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		Util.New("UICorner", { CornerRadius = UDim.new(0, 3), Parent = gl })
+		local lines = {}
+		-- distance of each line's centre from the corner along the diagonal, and its length
+		for i, l in ipairs({ { 8.5, 5 }, { 12.5, 11 } }) do
+			local line = Util.New("Frame", {
+				Name = "Line" .. i, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -l[1], 1, -l[1]),
+				Size = UDim2.fromOffset(l[2], 2), Rotation = -45, BackgroundTransparency = 0.6, BorderSizePixel = 0,
+				ZIndex = 10, ThemeTag = { BackgroundColor3 = "SubText" }, Parent = grip,
+			})
+			Util.Round(line)
+			table.insert(lines, line)
+		end
+		local function shade(alpha)
+			for _, line in ipairs(lines) do Util.Tween(line, 0.15, { BackgroundTransparency = alpha }) end
+		end
+		grip.MouseEnter:Connect(function() shade(0.1) end)
+		grip.MouseLeave:Connect(function() shade(0.6) end)
+		self.ResizeGrip = grip
 		for _, c in ipairs(Util.MakeResizable(grip, main, Vector2.new(520, 340))) do table.insert(self.Connections, c) end
 	end
 
@@ -8318,13 +8328,53 @@ function Window:Toggle()
 	if self.Visible then self:Close() else self:Open() end
 end
 
+-- Minimized, only the title bar shows. The sidebar and the page keep their full height while the
+-- window closes over them (and opens again), so nothing that sits at their bottom, like the
+-- profile card, slides up over the title bar; once closed they are hidden, and so is the resize grip.
 function Window:Minimize()
 	self.Minimized = not self.Minimized
+	self._minimizeStep = (self._minimizeStep or 0) + 1
+	local step = self._minimizeStep
+	local function after(tw, fn)
+		if tw then
+			tw.Completed:Connect(function()
+				if self._minimizeStep == step then fn() end
+			end)
+		else
+			fn()
+		end
+	end
+	local function body(fixed, height)
+		self._bodyFixed = fixed
+		if fixed then
+			self.Sidebar.Size = UDim2.new(0, SIDEBAR_W, 0, height - TOPBAR_H)
+			self.Content.Size = UDim2.new(1, -(SIDEBAR_W + 10), 0, height - TOPBAR_H - 10)
+		else
+			self.Sidebar.Size = UDim2.new(0, SIDEBAR_W, 1, -TOPBAR_H)
+			self.Content.Size = UDim2.new(1, -(SIDEBAR_W + 10), 1, -(TOPBAR_H + 10))
+		end
+	end
 	if self.Minimized then
-		self._restoreSize = self.Main.Size
-		Util.Tween(self.Main, 0.3, { Size = UDim2.fromOffset(self.Main.AbsoluteSize.X / self.UIScale.Scale, TOPBAR_H) })
+		local size = self.Main.Size
+		-- remember the full size, not a half-open one (minimize pressed again while it opens)
+		if not self._bodyFixed then self._restoreSize = size end
+		body(true, (self._restoreSize or self.Size).Y.Offset)
+		if self.ResizeGrip then self.ResizeGrip.Visible = false end
+		local tw = Util.Tween(self.Main, 0.3, { Size = UDim2.fromOffset(size.X.Offset, TOPBAR_H) })
+		after(tw, function()
+			self.Sidebar.Visible = false
+			self.Content.Visible = false
+		end)
 	else
-		Util.Tween(self.Main, 0.3, { Size = self._restoreSize or self.Size })
+		local target = self._restoreSize or self.Size
+		body(true, target.Y.Offset)
+		self.Sidebar.Visible = true
+		self.Content.Visible = true
+		local tw = Util.Tween(self.Main, 0.3, { Size = target })
+		after(tw, function()
+			body(false)
+			if self.ResizeGrip then self.ResizeGrip.Visible = true end
+		end)
 	end
 end
 

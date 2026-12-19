@@ -14,6 +14,13 @@
 - The snow cap is about 60% thicker, so it reads as piled snow with the wire half buried in it
   (new picture file `assets/seasonal/atlas-2.png`; `atlas.png` stays for 1.5.1).
 
+### Fixed
+- **Minimize:** the profile card and the page no longer slide up over the title bar of a minimized
+  window. The window now closes over them like a curtain and opens the same way; the resize grip is
+  hidden while minimized, and pressing minimize again mid-animation keeps the full size.
+- **Resize grip:** the small ring in the bottom-right corner is now two faint diagonal lines inside the
+  rounded corner that brighten on hover, with a larger area to grab.
+
 ## 1.5.1
 
 ### Added
