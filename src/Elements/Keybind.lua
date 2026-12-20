@@ -1,10 +1,12 @@
 -- VeltroxUI / Elements / Keybind
 -- opts: Title, Desc, Icon, Default ("Q" | Enum.KeyCode.Q), Flag, Callback(keyName) on press,
---       ChangedCallback(keyName) on rebind, Mode ("Press" | "Toggle" | "Hold")
+--       ChangedCallback(keyName) on rebind, Mode ("Press" | "Toggle" | "Hold"),
+--       KeyList (false: leave it out of the keybind list)
 
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
+local Watch = require("Core/Watch")
 
 local UIS = game:GetService("UserInputService")
 
@@ -52,7 +54,7 @@ return function(container, opts)
 			label.Text = "..."
 			label.TextColor3 = Theme.Get("Accent")
 		else
-			label.Text = self.Value or "None"
+			label.Text = Util.ShortKey(self.Value)
 			label.TextColor3 = self.Value and Theme.Get("Text") or Theme.Get("Placeholder")
 		end
 	end
@@ -62,6 +64,7 @@ return function(container, opts)
 	function self:Set(value, silent)
 		self.Value = keyName(value)
 		render()
+		self:_changed()
 		if not silent then Util.SafeCall(self.ChangedCallback, self.Value) end
 	end
 	function self:Get() return self.Value end
@@ -101,9 +104,11 @@ return function(container, opts)
 		if matches(input) then
 			if self.Mode == "Toggle" then
 				self.Active = not self.Active
+				self:_changed()
 				Util.SafeCall(self.Callback, self.Active)
 			elseif self.Mode == "Hold" then
 				self.Active = true
+				self:_changed()
 				Util.SafeCall(self.Callback, true)
 			else
 				Util.SafeCall(self.Callback, self.Value)
@@ -113,9 +118,22 @@ return function(container, opts)
 	table.insert(self.Connections, UIS.InputEnded:Connect(function(input)
 		if self.Mode == "Hold" and self.Active and matches(input) then
 			self.Active = false
+			self:_changed()
 			Util.SafeCall(self.Callback, false)
 		end
 	end))
+
+	-- the keybind list
+	function self:_keyInfo()
+		if not self.Value then return nil end
+		local on = nil
+		if self.Mode == "Toggle" or self.Mode == "Hold" then on = self.Active end
+		return { Key = self.Value, Title = self.Title, On = on, Mode = self.Mode }
+	end
+	if opts.KeyList ~= false then
+		Watch.AddKeyed(self.Library, self)
+		self.OnDestroy = function() Watch.RemoveKeyed(self.Library, self) end
+	end
 
 	self:_flag(opts)
 	return self

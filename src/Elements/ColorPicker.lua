@@ -96,6 +96,7 @@ return function(container, opts)
 		hueKnob.Position = UDim2.new(h, 0, 0.5, 0)
 		hexBox.Text = Util.ToHex(c)
 		rgbLabel.Text = string.format("RGB %d, %d, %d", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+		self:_changed()
 		if fire then Util.SafeCall(self.Callback, c) end
 	end
 	render(false)

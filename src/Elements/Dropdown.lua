@@ -1,12 +1,19 @@
 -- VeltroxUI / Elements / Dropdown
 -- opts: Title, Desc, Icon, Values, Default (value or table), Multi, AllowNone, Search, Flag, Callback
--- Values may be strings or { Title = "...", Icon = "..." } tables.
+-- Values may be strings or { Title = "...", Icon = "...", Image = "rbxthumb://...", Color = Color3 } tables
+-- (Title is the value; Label, when given, is the text shown instead).
+-- Values = "Players": the players in the server, kept up to date as they join and leave (you are left
+-- out unless IncludeSelf = true). The value is the player's user name; :GetPlayer() gives the Player.
+-- Values = "Teams": the teams, kept up to date; :GetTeam() gives the Team.
+-- Someone who leaves (or a team removed) drops out of the selection and the Callback runs.
 
 local Util = require("Core/Util")
 local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
+
+local Players = game:GetService("Players")
 
 local function titleOf(v)
 	if type(v) == "table" then return tostring(v.Title or v.Name or v[1]) end
@@ -25,7 +32,9 @@ return function(container, opts)
 		Clickable = true,
 	}, "Dropdown")
 	self.Multi = multi
-	self.Values = opts.Values or {}
+	local special = (opts.Values == "Players" or opts.Values == "Teams") and opts.Values or nil
+	self.Special = special
+	self.Values = type(opts.Values) == "table" and opts.Values or {}
 	self.Callback = opts.Callback
 	self.Opened = false
 
@@ -70,7 +79,8 @@ return function(container, opts)
 	Util.List(panel, 6)
 
 	local searchBox
-	local showSearch = opts.Search == true or (opts.Search ~= false and #self.Values > 7)
+	local showSearch = opts.Search == true or (opts.Search ~= false and (#self.Values > 7
+		or (special == "Players" and Players.MaxPlayers > 7)))
 	if showSearch then
 		local sb = Base.Pill(panel, { Color = "Element", Size = UDim2.new(1, 0, 0, 30), Stroke = false })
 		Icons.Create("search", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = sb })
@@ -128,6 +138,7 @@ return function(container, opts)
 	end
 
 	local function fire()
+		self:_changed()
 		if multi then
 			local copy = {}
 			for i, v in ipairs(self.Value) do copy[i] = v end
@@ -166,12 +177,27 @@ return function(container, opts)
 			})
 			Util.Corner(8, frame)
 			local x = 10
-			if type(v) == "table" and v.Icon then
+			local shown = type(v) == "table" and v.Label and tostring(v.Label) or name
+			if type(v) == "table" and v.Image then
+				local pic = Util.New("ImageLabel", {
+					Image = tostring(v.Image), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0),
+					Size = UDim2.fromOffset(22, 22), ThemeTag = { BackgroundColor3 = "Element" }, Parent = frame,
+				})
+				Util.Round(pic)
+				x = 36
+			elseif type(v) == "table" and typeof(v.Color) == "Color3" then
+				local dot = Util.New("Frame", {
+					BackgroundColor3 = v.Color, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0),
+					Size = UDim2.fromOffset(10, 10), Parent = frame,
+				})
+				Util.Round(dot)
+				x = 30
+			elseif type(v) == "table" and v.Icon then
 				Icons.Create(v.Icon, { Size = 15, Color = "Icon", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = frame })
 				x = 32
 			end
 			local label = Util.Label({
-				Text = name, TextSize = 14, Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 30), 1, 0),
+				Text = shown, TextSize = 14, Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 30), 1, 0),
 				TextTruncate = Enum.TextTruncate.AtEnd, Parent = frame,
 			})
 			local check = Icons.Create("check", { Size = 14, Color = "Accent", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Parent = frame })
@@ -185,18 +211,77 @@ return function(container, opts)
 			frame.MouseLeave:Connect(function()
 				Util.Tween(frame, 0.15, { BackgroundTransparency = isSelected(name) and 0 or 1 })
 			end)
-			optionRows[name] = { Frame = frame, Label = label, Check = check }
+			optionRows[name] = { Frame = frame, Label = label, Check = check, Search = (shown .. " " .. name):lower() }
 		end
 		renderRows()
 	end
+
+	local function applySearch()
+		local q = searchBox and searchBox.Text:lower() or ""
+		for _, row in pairs(optionRows) do
+			row.Frame.Visible = q == "" or row.Search:find(q, 1, true) ~= nil
+		end
+	end
+
+	-- Players / Teams lists ------------------------------------------------------
+	local function playerValues(leaving)
+		local list = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= leaving and (opts.IncludeSelf or p ~= Players.LocalPlayer) then
+				table.insert(list, {
+					Title = p.Name,
+					Label = p.DisplayName ~= p.Name and (p.DisplayName .. " (@" .. p.Name .. ")") or p.Name,
+					Image = "rbxthumb://type=AvatarHeadShot&id=" .. p.UserId .. "&w=48&h=48",
+				})
+			end
+		end
+		table.sort(list, function(a, b) return a.Label:lower() < b.Label:lower() end)
+		return list
+	end
+	local function teamValues(leaving)
+		local list = {}
+		for _, t in ipairs(game:GetService("Teams"):GetTeams()) do
+			if t ~= leaving then table.insert(list, { Title = t.Name, Color = t.TeamColor.Color }) end
+		end
+		table.sort(list, function(a, b) return a.Title:lower() < b.Title:lower() end)
+		return list
+	end
+	local function syncSpecial(leaving)
+		if self.Destroyed then return end
+		local values = special == "Players" and playerValues(leaving) or teamValues(leaving)
+		local present = {}
+		for _, v in ipairs(values) do present[v.Title] = true end
+		local dropped = false
+		if multi then
+			for i = #self.Value, 1, -1 do
+				if not present[self.Value[i]] then table.remove(self.Value, i) dropped = true end
+			end
+		elseif self.Value ~= nil and not present[self.Value] then
+			self.Value = nil
+			dropped = true
+		end
+		self.Values = values
+		build()
+		applySearch()
+		if self.Opened then body.Size = UDim2.new(1, 0, 0, panelHeight()) end
+		if dropped then fire() end
+	end
+	if special == "Players" then
+		self.Values = playerValues()
+		table.insert(self.Connections, Players.PlayerAdded:Connect(function() syncSpecial() end))
+		table.insert(self.Connections, Players.PlayerRemoving:Connect(function(p) syncSpecial(p) end))
+	elseif special == "Teams" then
+		local Teams = game:GetService("Teams")
+		self.Values = teamValues()
+		table.insert(self.Connections, Teams.ChildAdded:Connect(function(c) if c:IsA("Team") then syncSpecial() end end))
+		table.insert(self.Connections, Teams.ChildRemoved:Connect(function(c) if c:IsA("Team") then syncSpecial(c) end end))
+	end
+
 	build()
 
 	if searchBox then
 		table.insert(self.Connections, searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-			local q = searchBox.Text:lower()
-			for name, row in pairs(optionRows) do
-				row.Frame.Visible = q == "" or name:lower():find(q, 1, true) ~= nil
-			end
+			applySearch()
 			if self.Opened then body.Size = UDim2.new(1, 0, 0, panelHeight()) end
 		end))
 	end
@@ -227,7 +312,7 @@ return function(container, opts)
 			self.Value = value ~= nil and titleOf(value) or nil
 		end
 		renderRows()
-		if not silent then fire() end
+		if silent then self:_changed() else fire() end
 	end
 	self.Select = self.Set
 	function self:Get()
@@ -239,12 +324,42 @@ return function(container, opts)
 		return self.Value
 	end
 	function self:Refresh(values, keepSelection)
+		if special then syncSpecial() return end -- player and team lists refresh themselves
 		self.Values = values or {}
 		if not keepSelection then
 			if multi then self.Value = {} else self.Value = nil end
 		end
 		build()
+		applySearch()
 		if self.Opened then body.Size = UDim2.new(1, 0, 0, panelHeight()) end
+		self:_changed()
+	end
+	-- Values = "Players": the selected Player (a list of them for Multi), nil when gone
+	function self:GetPlayer()
+		if multi then
+			local out = {}
+			for _, name in ipairs(self.Value) do
+				local p = Players:FindFirstChild(name)
+				if p and p:IsA("Player") then table.insert(out, p) end
+			end
+			return out
+		end
+		local p = self.Value and Players:FindFirstChild(self.Value)
+		return (p and p:IsA("Player")) and p or nil
+	end
+	-- Values = "Teams": the selected Team (a list of them for Multi)
+	function self:GetTeam()
+		local Teams = game:GetService("Teams")
+		if multi then
+			local out = {}
+			for _, name in ipairs(self.Value) do
+				local t = Teams:FindFirstChild(name)
+				if t and t:IsA("Team") then table.insert(out, t) end
+			end
+			return out
+		end
+		local t = self.Value and Teams:FindFirstChild(self.Value)
+		return (t and t:IsA("Team")) and t or nil
 	end
 	function self:SetCallback(fn) self.Callback = fn end
 	function self:OnLockChanged(locked) if locked then self:Close() end end

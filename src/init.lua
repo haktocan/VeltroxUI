@@ -12,7 +12,7 @@ local Sounds = require("Core/Sounds")
 local Seasonal = require("Core/Seasonal")
 
 local VeltroxUI = {
-	Version = "1.6.0",
+	Version = "1.7.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -240,16 +240,85 @@ function VeltroxUI:PlaySound(src, volume)
 	Sounds.Play(src, volume)
 end
 
+-- Cleanup --------------------------------------------------------------------
+-- The library unloads when the script runs again, when the player presses "Unload" on the settings
+-- page, or on VeltroxUI:Unload(). These stop what your script started with it:
+--   VeltroxUI:OnUnload(fn)            fn() runs on unload (put walk speed back, remove your ESP, ...)
+--   VeltroxUI:Connect(signal, fn)     a connection that is disconnected on unload
+--   VeltroxUI:Spawn(fn, ...)          a thread that is stopped on unload
+--   VeltroxUI:Loop(seconds, fn)       fn() every `seconds` until unload (an error doesn't stop it)
+--   VeltroxUI.Unloaded                true once unloaded (for loops of your own)
+local function cleanupList(self, key)
+	local list = rawget(self, key)
+	if not list then
+		list = {}
+		rawset(self, key, list)
+	end
+	return list
+end
+
+function VeltroxUI:OnUnload(fn)
+	assert(type(fn) == "function", "OnUnload expects a function")
+	local list = cleanupList(self, "_unloadFns")
+	table.insert(list, fn)
+	return {
+		Disconnect = function()
+			for i, f in ipairs(list) do if f == fn then table.remove(list, i) break end end
+		end,
+	}
+end
+
+function VeltroxUI:Connect(signal, fn)
+	local conn = signal:Connect(fn)
+	table.insert(cleanupList(self, "_unloadConns"), conn)
+	if self.Destroyed then conn:Disconnect() end
+	return conn
+end
+
+function VeltroxUI:Spawn(fn, ...)
+	local thread = task.spawn(fn, ...)
+	table.insert(cleanupList(self, "_unloadThreads"), thread)
+	return thread
+end
+
+function VeltroxUI:Loop(seconds, fn)
+	assert(type(fn) == "function", "Loop expects (seconds, function)")
+	return self:Spawn(function()
+		while not self.Destroyed do
+			local ok, err = pcall(fn)
+			if not ok then warn("[VeltroxUI] loop error: " .. tostring(err)) end
+			task.wait(tonumber(seconds) or 0)
+		end
+	end)
+end
+
 function VeltroxUI:Destroy()
+	if self.Destroyed then return end
 	self.Destroyed = true
+	self.Unloaded = true
+	-- the script's own cleanup first, while its window still exists; each in its own thread,
+	-- so one that errors or waits doesn't hold up the others
+	for _, fn in ipairs(rawget(self, "_unloadFns") or {}) do
+		task.spawn(function()
+			local ok, err = pcall(fn)
+			if not ok then warn("[VeltroxUI] OnUnload error: " .. tostring(err)) end
+		end)
+	end
+	Util.Disconnect(rawget(self, "_unloadConns"))
+	local current = coroutine.running()
+	for _, thread in ipairs(rawget(self, "_unloadThreads") or {}) do
+		if thread ~= current then pcall(task.cancel, thread) end
+	end
 	for i = #self.Windows, 1, -1 do
 		pcall(function() self.Windows[i]:Destroy() end)
 	end
 	table.clear(self.Flags)
+	self._watchItems, self._watchListeners, self._keyed = nil, nil, nil
 	pcall(self.Assets.Shutdown)
 	if self.ScreenGui then self.ScreenGui:Destroy() end
 	self.ScreenGui = nil
 end
+VeltroxUI.Unload = VeltroxUI.Destroy
 
 -- start fetching the remote icon pack early (non-blocking)
 Icons.Preload()

@@ -8,7 +8,7 @@
 
 Built-in key system · player settings page in one line · sounds · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements
 
-<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.6.0-3ED6E8?style=for-the-badge" alt="version"></a>
+<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.7.0-3ED6E8?style=for-the-badge" alt="version"></a>
 <img src="https://img.shields.io/badge/Luau-Roblox-00A2FF?style=for-the-badge&logo=roblox&logoColor=white" alt="Luau">
 <img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="platforms">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT"></a>
@@ -62,13 +62,14 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
 | 🎞 **Real GIF support** | GIFs are decoded in Luau and play anywhere an image goes: window background, banners, images, icons, notifications. Discord GIF links work too. |
 | 📱 **Responsive** | The window scales to fit any screen, re-fits on rotation, and has a draggable open button. Sliders and tooltips are touch-friendly. |
 | 🧩 **20+ elements** | Buttons, toggles, sliders, dropdowns, inputs, keybinds, color pickers, code blocks, images, progress bars, Discord cards, stat grids, music player and more. |
+| 🧰 **Hub tools** | Options that show only when needed, a key on any toggle, an on-screen keybind list, player and team lists that update themselves, and cleanup when the script unloads. |
 | 🎄 **Holiday decorations** | Christmas lights and snow, New Year fireworks with a countdown to midnight, Halloween pumpkins and bats, Valentine's hearts. On the window, key screen, loading screen, notifications and open button, picked by the date, no code needed. |
 | 🎨 **Themes** | 10 built-in themes (including Christmas, Frost, Halloween and Valentine), custom themes, theme background images, live switching. |
 | 🔔 **Rich notifications** | Sounds per type, images, buttons, click callbacks, hover-to-pause, 4 screen positions, and dialogs. |
 | 🔊 **Sounds** | 10 built-in sounds made for VeltroxUI, or any asset ID, link or file. Notification, click, toggle and tab sounds, with volume. |
 | 🔤 **Fonts and feel** | 13 fonts that switch live, window transparency, animation speed (or none). |
 | 💾 **Configs** | Add `Flag = "Name"` and the value is saved, loaded and auto-loaded. |
-| 🛡 **Safe to re-run** | Executing the script again cleanly replaces the old copy. No duplicate GUIs or stacked listeners. |
+| 🛡 **Safe to re-run** | Executing the script again cleanly replaces the old copy, and `OnUnload` / `Loop` / `Connect` stop your own code with it. No duplicate GUIs, loops or listeners. |
 
 ---
 
@@ -79,6 +80,7 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
 - [Window, tabs and categories](#-window-tabs-and-categories)
 - [Settings page (one line)](#-settings-page-one-line)
 - [Elements (buttons, toggles, menus…)](#-elements)
+- [Hub tools (show when, keys, player lists, cleanup)](#-hub-tools)
 - [Notifications and dialogs](#-notifications-and-dialogs)
 - [Sounds](#-sounds)
 - [Music player](#-music-player)
@@ -302,7 +304,7 @@ Window:SelectTab(Main)
 
 **Window methods:** `SelectTab`, `Open`, `Close`, `Toggle`, `Minimize`, `Maximize`, `SetTitle`, `SetVersion`,
 `SetToggleKey`, `SetScale(multiplier)`, `SetTransparency(value)`, `SetBackground(src, transparency)`,
-`SetBackgroundTransparency(value)`, `SetStatus`, `SetTheme`, `SettingsTab`, `Watermark`, `Dialog`, `Notify`, `Destroy`.
+`SetBackgroundTransparency(value)`, `SetStatus`, `SetTheme`, `SettingsTab`, `Watermark`, `KeybindList`, `Dialog`, `Notify`, `Destroy`.
 
 ### Watermark
 
@@ -332,7 +334,7 @@ local Settings = Window:SettingsTab()
 | --- | --- |
 | Appearance | Theme, accent color (builds a `Custom` theme), font |
 | Holiday | Season (Auto, Christmas, New Year, Halloween, Valentine's Day), decorations on/off, snowfall (off / in front / behind / whole screen), light effect |
-| Interface | UI scale, window transparency, animations (Off / Slow / Normal / Fast), toggle key, watermark |
+| Interface | UI scale, window transparency, animations (Off / Slow / Normal / Fast), toggle key, watermark, keybind list |
 | Sounds | Sounds on/off, volume, notification sound, click sounds |
 | Notifications | Position, preview buttons |
 | Background | Image or GIF link, transparency |
@@ -340,7 +342,8 @@ local Settings = Window:SettingsTab()
 
 Everything a player changes is saved to `<Config.Folder>/interface.json` and comes back the next time
 they run your script. A **Reset settings** button at the bottom returns to the defaults you set in
-`CreateWindow`.
+`CreateWindow`, and **Unload script** closes the menu and stops your script (it asks first; your
+`OnUnload` functions run). `Unload = false` leaves that button out.
 
 ```lua
 local Settings = Window:SettingsTab({
@@ -381,6 +384,9 @@ Tab:Button({
 local Fly = Tab:Toggle({ Title = "Fly", Default = false, Flag = "Fly", Callback = function(v) end })
 Tab:Checkbox({ Title = "Silent", Default = true, Callback = function(v) end })
 Fly:Set(true)
+
+-- a key that switches it without opening the menu (see Hub tools)
+Tab:Toggle({ Title = "Noclip", Keybind = "N", Flag = "Noclip", Callback = function(v) end })
 ```
 
 ### Slider
@@ -403,6 +409,9 @@ Tab:Dropdown({ Title = "Targets", Values = { "Players", "NPCs", "Bosses" }, Mult
 
 Weapon:Refresh({ "Axe", "Spear" })   -- replace the options
 Weapon:Set("Axe", true)              -- select without firing the callback
+
+-- the players in the server, kept up to date (see Hub tools)
+local Target = Tab:Dropdown({ Title = "Player", Values = "Players" })
 ```
 
 ### Input
@@ -493,6 +502,89 @@ Tab:Label("Plain text") ; Tab:Divider() ; Tab:Space(12)
 local Btn = Tab:Button({ Title = "VIP only" })
 Btn:Lock("Premium required")
 Btn:Unlock()
+```
+
+---
+
+## 🧰 Hub tools
+
+Things almost every hub needs, built in.
+
+### Show options only when they matter
+
+`ShowWhen` hides an element (or a whole section) until a condition is met, so big hubs stay tidy:
+
+```lua
+local Fly = Tab:Toggle({ Title = "Fly", Flag = "Fly" })
+local FlySpeed = Tab:Slider({ Title = "Fly speed", Min = 1, Max = 200, ShowWhen = Fly })  -- while Fly is on
+
+local Mode = Tab:Dropdown({ Title = "Mode", Values = { "Walk", "Teleport", "Spectate" } })
+Tab:Button({ Title = "Teleport now", ShowWhen = { Mode, "Teleport" } })             -- while Mode is "Teleport"
+Tab:Dropdown({ Title = "Player", Values = "Players", ShowWhen = { Mode, { "Teleport", "Spectate" } } })
+
+local Extras = Tab:Section({ Title = "Fly extras", ShowWhen = "Fly" })              -- by flag name
+Tab:Label({ Title = "Fast!", ShowWhen = function() return FlySpeed:Get() > 100 end })  -- any test
+```
+
+`{ Toggle, false }` shows it while the toggle is off; `{ Slider, function(v) return v > 50 end }`
+tests the value. Conditions are checked again whenever any element changes. `Element:ShowWhen(cond)`
+sets one later, `Element:ShowWhen(nil)` removes it.
+
+### A key on any toggle
+
+```lua
+Tab:Toggle({ Title = "Fly", Keybind = "F", Flag = "Fly", Callback = function(on) end })
+Tab:Toggle({ Title = "Sprint", Keybind = "LeftShift", KeybindMode = "Hold" })  -- on only while held
+Tab:Toggle({ Title = "Noclip", Keybind = true })                                 -- the player picks the key
+```
+
+The key shows in a small pill next to the switch. Players click it and press a key to change it
+(Esc or Backspace clears it), and configs save it with the toggle (as `"Fly/Key"`). On touch
+screens the pill is hidden. `Toggle:SetKeybind("G")`, `Toggle:GetKeybind()`, `KeybindChanged = function(key) end`.
+
+### Keybind list
+
+A small panel on screen with every bound key and whether it is on. Players can drag it anywhere and
+switch it in the settings page:
+
+```lua
+VeltroxUI:CreateWindow({ ..., KeybindList = true })
+-- or
+local List = Window:KeybindList({ Title = "Keybinds", Position = UDim2.new(0, 12, 0.36, 0) })
+Window:KeybindList(false)   -- remove it
+```
+
+Toggles with a `Keybind` and `Keybind` elements are listed (`KeyList = false` leaves one out).
+
+### Player and team lists
+
+```lua
+local Target = Tab:Dropdown({ Title = "Player", Values = "Players", Callback = function(name) end })
+Target:GetPlayer()   -- the Player (nil if they left)
+
+Tab:Dropdown({ Title = "Players", Values = "Players", Multi = true, IncludeSelf = true })
+local Team = Tab:Dropdown({ Title = "Team", Values = "Teams" })
+Team:GetTeam()
+```
+
+The list follows players joining and leaving, with their avatar, display name and user name, and a
+search box in bigger servers. The value is the user name; someone who leaves drops out of the
+selection and the callback runs. You are left out unless `IncludeSelf = true`.
+
+### Cleanup when the script unloads
+
+The library unloads when the script runs again, when a player presses **Unload script** on the
+settings page, or on `VeltroxUI:Unload()`. Hand it your own loops and connections and they stop too,
+so nothing runs twice after a re-run:
+
+```lua
+VeltroxUI:OnUnload(function()
+	Humanoid.WalkSpeed = 16   -- put things back
+end)
+VeltroxUI:Connect(RunService.Heartbeat, function() ... end)   -- disconnected on unload
+VeltroxUI:Loop(0.5, function() ... end)                       -- every 0.5 s until unload
+VeltroxUI:Spawn(function() ... end)                           -- a thread that is stopped on unload
+if VeltroxUI.Unloaded then return end                         -- for loops of your own
 ```
 
 ---
@@ -783,6 +875,11 @@ If a function is missing, that feature turns itself off. The rest of the library
     (24 Ekim - 1 Kasım: balkabağı, örümcek ağı, yapraklar, yarasalar) ve Sevgililer Günü (10 - 15 Şubat:
     kalpler). Kapatmak için `Decorations = false`, hep aynı süs için `Decorations = "Halloween"` gibi.
     Işık efekti: `Window:SetDecorations({ Mode = "Chase" })`.
+18. Bir ayar sadece gerektiğinde görünsün: `ShowWhen = Fly` (Fly açıkken), `ShowWhen = { Mod, "Teleport" }`.
+19. Toggle'a tuş: `Keybind = "F"` (basılı tutunca açık için `KeybindMode = "Hold"`). Ekranda tuş listesi:
+    `KeybindList = true`. Sunucudaki oyuncular listesi: `Values = "Players"`, seçili oyuncu: `:GetPlayer()`.
+20. Script kapanınca temizlik: `VeltroxUI:OnUnload(function() ... end)`, `VeltroxUI:Loop(0.5, fn)`,
+    `VeltroxUI:Connect(sinyal, fn)`. Script tekrar çalıştırılınca hiçbir döngü iki kez çalışmaz.
 
 Pencere varsayılan olarak **RightShift** ile gizlenip açılır. Mobilde ekrandaki butonla açılır.
 
@@ -797,8 +894,9 @@ node build.js --check  # check only
 ```
 
 Before a release, run the smoke test in an executor. It opens a test window and goes through the key
-screen (in its own folder, so your saved keys stay as they are), every element, notifications,
-minimize, the settings page, the four holidays and the dates, then prints PASS or FAIL for each check:
+screen (in its own folder, so your saved keys stay as they are), every element, the hub tools,
+notifications, minimize, the settings page, the four holidays, the dates and unloading, then prints
+PASS or FAIL for each check (105 checks):
 
 ```lua
 getgenv().VeltroxSmoke = { Source = "dist/main.lua" }  -- a file in the workspace, or a link

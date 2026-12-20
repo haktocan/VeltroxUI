@@ -88,20 +88,17 @@ local Stats = Home:StatGrid({
 	},
 })
 
-task.spawn(function()
-	local start, frames, last = os.clock(), 0, os.clock()
-	local rs = game:GetService("RunService")
-	local conn = rs.RenderStepped:Connect(function() frames = frames + 1 end)
-	while VeltroxUI.ScreenGui and VeltroxUI.ScreenGui.Parent do
-		task.wait(1)
-		local now = os.clock()
-		Stats:Set("FPS", math.floor(frames / (now - last)))
-		frames, last = 0, now
-		Stats:Set("Players", #Players:GetPlayers())
-		local t = math.floor(now - start)
-		Stats:Set("Session", string.format("%d:%02d", math.floor(t / 60), t % 60))
-	end
-	conn:Disconnect()
+-- live stats: Connect and Loop stop by themselves when the script unloads or runs again
+local start, frames, last = os.clock(), 0, os.clock()
+VeltroxUI:Connect(game:GetService("RunService").RenderStepped, function() frames = frames + 1 end)
+VeltroxUI:Loop(1, function()
+	local now = os.clock()
+	if now - last < 0.5 then return end
+	Stats:Set("FPS", math.floor(frames / (now - last)))
+	frames, last = 0, now
+	Stats:Set("Players", #Players:GetPlayers())
+	local t = math.floor(now - start)
+	Stats:Set("Session", string.format("%d:%02d", math.floor(t / 60), t % 60))
 end)
 
 Home:Paragraph({
@@ -198,6 +195,9 @@ tg:Toggle({ Title = "Toggle", Flag = "ToggleD" })
 ToggleTab:Checkbox({ Title = "Checkbox", Flag = "CheckA" })
 ToggleTab:Checkbox({ Title = "Checkbox", Desc = "Checkbox example", Flag = "CheckB", Default = true })
 ToggleTab:Toggle({ Title = "Toggle", Desc = "Locked" }):Lock("This element is locked")
+local KeyToggle = ToggleTab:Toggle({ Title = "Toggle with a key", Desc = "Press G, or click the key to change it",
+	Keybind = "G", Flag = "KeyToggle", Callback = function(v) print("KeyToggle", v) end })
+ToggleTab:Slider({ Title = "Shown while it is on", Min = 0, Max = 100, Default = 50, ShowWhen = KeyToggle })
 
 -- Sliders
 local SliderTab = Elements:Tab({ Title = "Slider", Icon = "sliders-horizontal", IconColor = Color3.fromRGB(16, 200, 130) })
@@ -207,6 +207,11 @@ SliderTab:Slider({ Title = "WalkSpeed", Desc = "Character walk speed", Icon = "z
 		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
 		if hum then hum.WalkSpeed = v end
 	end })
+-- put the walk speed back when the script unloads
+VeltroxUI:OnUnload(function()
+	local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if hum then hum.WalkSpeed = 16 end
+end)
 SliderTab:Slider({ Title = "Field of View", Min = 50, Max = 120, Default = 70, Suffix = "°", Flag = "FOV",
 	Callback = function(v) workspace.CurrentCamera.FieldOfView = v end })
 SliderTab:Slider({ Title = "Precision", Min = 0, Max = 1, Step = 0.05, Default = 0.5, Flag = "Precision" })
@@ -232,6 +237,8 @@ DropTab:Dropdown({ Title = "Region", Search = true, Values = {
 	{ Title = "Europe", Icon = "globe" }, { Title = "North America", Icon = "globe" }, { Title = "Asia", Icon = "globe" },
 	{ Title = "Oceania", Icon = "globe" }, { Title = "South America", Icon = "globe" },
 }, Default = 1, Flag = "Region" })
+DropTab:Dropdown({ Title = "Player", Desc = "Updates as players join and leave", Values = "Players", Flag = "Player",
+	Callback = function(name) print("Player:", name) end })
 DropTab:Dropdown({ Title = "Locked dropdown", Values = { "A", "B" } }):Lock("Unlock at level 10")
 
 -- Sections overview

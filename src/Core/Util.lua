@@ -239,6 +239,37 @@ function Util.IsMove(input)
 	return input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch
 end
 
+-- Keys -----------------------------------------------------------------------
+-- the key an input stands for: a KeyCode name ("F", "LeftShift") or "MB1" / "MB2" / "MB3"
+local MOUSE_KEYS = {
+	[Enum.UserInputType.MouseButton1] = "MB1",
+	[Enum.UserInputType.MouseButton2] = "MB2",
+	[Enum.UserInputType.MouseButton3] = "MB3",
+}
+function Util.InputKey(input)
+	if input.UserInputType == Enum.UserInputType.Keyboard then return input.KeyCode.Name end
+	return MOUSE_KEYS[input.UserInputType]
+end
+
+-- a short label for a key name, for small key chips ("LeftShift" -> "LShift", "One" -> "1")
+local SHORT_KEYS = {
+	LeftShift = "LShift", RightShift = "RShift", LeftControl = "LCtrl", RightControl = "RCtrl",
+	LeftAlt = "LAlt", RightAlt = "RAlt", LeftSuper = "LWin", RightSuper = "RWin", Backquote = "`",
+	CapsLock = "Caps", Return = "Enter", Backspace = "Back", Insert = "Ins", Delete = "Del",
+	PageUp = "PgUp", PageDown = "PgDn", Escape = "Esc", Space = "Space", Minus = "-", Equals = "=",
+	LeftBracket = "[", RightBracket = "]", BackSlash = "\\", Semicolon = ";", Quote = "'", Comma = ",",
+	Period = ".", Slash = "/", Up = "↑", Down = "↓", Left = "←", Right = "→",
+	Zero = "0", One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6", Seven = "7", Eight = "8", Nine = "9",
+}
+function Util.ShortKey(name)
+	if typeof(name) == "EnumItem" then name = name.Name end
+	if type(name) ~= "string" or name == "" then return "None" end
+	if SHORT_KEYS[name] then return SHORT_KEYS[name] end
+	local pad = name:match("^Keypad(.+)$")
+	if pad then return "Num" .. (SHORT_KEYS[pad] or pad) end
+	return name
+end
+
 function Util.IsMobile()
 	return UIS and UIS.TouchEnabled and not UIS.KeyboardEnabled
 end

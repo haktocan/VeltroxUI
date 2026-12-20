@@ -92,6 +92,7 @@ return function(window, opts)
 		animation = animationName(Util.AnimationSpeed),
 		toggleKey = window.ToggleKey and window.ToggleKey.Name or "RightShift",
 		watermark = window._watermark ~= nil,
+		keyList = window._keyList ~= nil,
 		sounds = Sounds.Enabled,
 		volume = math.floor(Sounds.Volume * 100 + 0.5),
 		notifySound = "Default",
@@ -196,6 +197,14 @@ return function(window, opts)
 		if window._holidayStyle == nil then window._holidayStyle = styleOf(window) end
 	end
 
+	local function setKeyList(on)
+		if on and not window._keyList then
+			window:KeybindList(opts.KeybindList)
+		elseif not on and window._keyList then
+			window:KeybindList(false)
+		end
+	end
+
 	local function setWatermark(on)
 		if on and not window._watermark then
 			window:Watermark(opts.Watermark or {})
@@ -219,6 +228,7 @@ return function(window, opts)
 		if p.animation ~= nil then lib:SetAnimationSpeed(ANIMATION_SPEED[p.animation] or 1) end
 		if p.toggleKey ~= nil then window:SetToggleKey(p.toggleKey) end
 		if p.watermark ~= nil then setWatermark(p.watermark) end
+		if p.keyList ~= nil then setKeyList(p.keyList) end
 		if p.sounds ~= nil then Sounds.Enabled = p.sounds and true or false end
 		if p.volume ~= nil then Sounds.SetVolume((tonumber(p.volume) or 50) / 100) end
 		if p.notifySound ~= nil then applyNotifySound(p.notifySound) end
@@ -366,7 +376,7 @@ return function(window, opts)
 			end,
 		})
 		ui.toggleKey = sec:Keybind({
-			Title = "Toggle UI key", Default = window.ToggleKey and window.ToggleKey.Name or "RightShift",
+			Title = "Toggle UI key", Default = window.ToggleKey and window.ToggleKey.Name or "RightShift", KeyList = false,
 			ChangedCallback = function(key)
 				if not key then return end
 				window:SetToggleKey(key)
@@ -377,6 +387,11 @@ return function(window, opts)
 			Title = "Watermark", Desc = "FPS, ping and time bar (drag it anywhere)", Default = window._watermark ~= nil,
 			FireOnStart = false,
 			Callback = function(v) setWatermark(v) set("watermark", v) end,
+		})
+		ui.keyList = sec:Toggle({
+			Title = "Keybind list", Desc = "Your keys and which are on, on screen (drag it anywhere)", Default = window._keyList ~= nil,
+			FireOnStart = false,
+			Callback = function(v) setKeyList(v) set("keyList", v) end,
 		})
 	end
 
@@ -529,6 +544,7 @@ return function(window, opts)
 		quiet(ui.animation, animationName(Util.AnimationSpeed))
 		quiet(ui.toggleKey, window.ToggleKey and window.ToggleKey.Name)
 		quiet(ui.watermark, window._watermark ~= nil)
+		quiet(ui.keyList, window._keyList ~= nil)
 		quiet(ui.sounds, Sounds.Enabled)
 		quiet(ui.volume, math.floor(Sounds.Volume * 100 + 0.5))
 		quiet(ui.notifySound, "Default")
@@ -562,6 +578,23 @@ return function(window, opts)
 			})
 		end,
 	})
+
+	if opts.Unload ~= false then
+		tab:Button({
+			Title = "Unload script", Desc = "Close the menu and stop everything the script runs", Icon = "power", Variant = "Danger",
+			Callback = function()
+				window:Dialog({
+					Title = "Unload the script?",
+					Content = "The menu closes and its features stop. Run the script again to bring it back.",
+					Icon = "power",
+					Buttons = {
+						{ Title = "Cancel" },
+						{ Title = "Unload", Variant = "Danger", Callback = function() lib:Unload() end },
+					},
+				})
+			end,
+		})
+	end
 
 	return tab
 end

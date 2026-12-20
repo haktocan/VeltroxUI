@@ -8,9 +8,13 @@ VeltroxUI smoke test. Run it in an executor before every release:
     }
     loadstring(readfile("VertoxTest/smoke.lua"))()
 
-It opens a test window, goes through the key screen, every element, notifications, minimize,
-the settings page, the holiday styles and the date logic, then prints PASS / FAIL for each check
-and returns { Passed = n, Failed = n, Failures = { ... } }.
+It opens a test window, goes through the key screen, every element, the hub tools (ShowWhen,
+toggle keys, the keybind list, player lists), notifications, minimize, the settings page, the
+holiday styles, the date logic and unloading, then prints PASS / FAIL for each check and returns
+{ Passed = n, Failed = n, Failures = { ... } }. A VeltroxUI hub that is running closes (loading
+the library again always closes the copy before it).
+
+Key presses in the test go only to the library's own listeners, never to the game.
 
 The key screen check uses its own folder (VeltroxSmokeTest) and removes it at the end; the saved
 key of a real hub is never read out or changed (the test only checks that it stays the same).
@@ -259,6 +263,99 @@ try("elements", function()
 	check("select tab", win.CurrentTab == tab)
 end)
 
+-- 4b. Hub tools ---------------------------------------------------------------------------------
+-- fake key presses for the library's own listeners only (the game never sees them)
+local UIS = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local function libraryHandlers(signal)
+	local out = {}
+	if not getconnections then return out end
+	for _, c in ipairs(getconnections(signal)) do
+		local f = c.Function
+		if f then
+			local ok, src = pcall(debug.info, f, "s")
+			if ok and src == "VeltroxUI" then table.insert(out, f) end
+		end
+	end
+	return out
+end
+local function pressKey(key, down)
+	local input = { UserInputType = Enum.UserInputType.Keyboard, KeyCode = Enum.KeyCode[key],
+		UserInputState = down and Enum.UserInputState.Begin or Enum.UserInputState.End }
+	for _, f in ipairs(libraryHandlers(down and UIS.InputBegan or UIS.InputEnded)) do pcall(f, input, false) end
+end
+local function tap(key) pressKey(key, true) pressKey(key, false) end
+
+try("hub tools", function()
+	local tab = win:Tab({ Title = "Hub", Icon = "wrench" })
+	-- ShowWhen
+	local fly = tab:Toggle({ Title = "Smoke Fly", Flag = "SmokeFly", Keybind = "F8" })
+	local speed = tab:Slider({ Title = "Smoke speed", Min = 1, Max = 10, Default = 5, ShowWhen = fly })
+	local mode = tab:Dropdown({ Title = "Smoke mode", Values = { "Walk", "Teleport" }, Default = "Walk" })
+	local tpb = tab:Button({ Title = "Smoke teleport", ShowWhen = { mode, "Teleport" } })
+	local extras = tab:Section({ Title = "Smoke extras", ShowWhen = "SmokeFly" })
+	local custom = tab:Label({ Title = "Smoke custom", ShowWhen = function() return speed:Get() > 7 end })
+	check("ShowWhen: hidden while the toggle is off", not speed.Frame.Visible and not extras.Frame.Visible)
+	check("ShowWhen: hidden until the dropdown matches", not tpb.Frame.Visible)
+	fly:Set(true)
+	check("ShowWhen: shown with the toggle (and by flag name)", waitFor(function() return speed.Frame.Visible and extras.Frame.Visible end, 1))
+	mode:Set("Teleport")
+	check("ShowWhen: shown when the dropdown matches", waitFor(function() return tpb.Frame.Visible end, 1))
+	speed:Set(9)
+	check("ShowWhen: a function", waitFor(function() return custom.Frame.Visible end, 1))
+
+	-- toggle keys
+	if UIS.KeyboardEnabled then check("toggle shows its key", fly.Frame:FindFirstChild("Key") ~= nil) end
+	tap("F8")
+	check("toggle key switches it", waitFor(function() return fly:Get() == false end, 1))
+	check("ShowWhen follows the key", waitFor(function() return not speed.Frame.Visible end, 1))
+	local hold = tab:Toggle({ Title = "Smoke hold", Keybind = "F9", KeybindMode = "Hold" })
+	pressKey("F9", true)
+	check("hold key: on while held", hold:Get() == true)
+	pressKey("F9", false)
+	check("hold key: off when released", hold:Get() == false)
+	local pick = tab:Toggle({ Title = "Smoke pick", Keybind = true })
+	check("Keybind = true starts without a key", pick:GetKeybind() == nil)
+	local pill = pick.Frame:FindFirstChild("Key")
+	if pill then
+		press(pill)
+		task.wait()
+		tap("F10")
+		check("key picked from the pill", pick:GetKeybind() == "F10", pick:GetKeybind())
+	end
+	pick:SetKeybind("F7")
+	tap("F7")
+	check("SetKeybind", pick:Get() == true)
+	local keyFlag = lib.Flags["SmokeFly/Key"]
+	check("configs keep the key", keyFlag ~= nil and keyFlag:Get() == "F8")
+
+	-- keybind list
+	local kl = win:KeybindList()
+	local function rowFor(title)
+		for _, r in ipairs(kl.Frame.Rows:GetChildren()) do
+			if r:IsA("Frame") and findText(r, "^" .. title .. "$") then return r end
+		end
+	end
+	check("keybind list shows the keys", waitFor(function() return rowFor("Smoke Fly") and rowFor("Smoke hold") and rowFor("Smoke pick") end, 1))
+	fly:Set(true)
+	check("keybind list shows the state", waitFor(function()
+		local r = rowFor("Smoke Fly")
+		return r and findText(r, "^ON$") ~= nil
+	end, 1))
+	win:KeybindList(false)
+	check("keybind list removed", win._keyList == nil and kl.Frame.Parent == nil)
+
+	-- player and team lists
+	local everyone = tab:Dropdown({ Title = "Smoke players", Values = "Players", IncludeSelf = true })
+	check("player list", #everyone.Values == #Players:GetPlayers(), #everyone.Values)
+	everyone:Set(Players.LocalPlayer.Name)
+	check("player list: GetPlayer", everyone:GetPlayer() == Players.LocalPlayer)
+	local others = tab:Dropdown({ Title = "Smoke others", Values = "Players" })
+	check("player list leaves you out", #others.Values == #Players:GetPlayers() - 1)
+	local teams = tab:Dropdown({ Title = "Smoke teams", Values = "Teams" })
+	check("team list", #teams.Values == #game:GetService("Teams"):GetTeams())
+end)
+
 -- 5. Notifications ------------------------------------------------------------------------------
 try("notifications", function()
 	local holder = lib.ScreenGui:FindFirstChild("Notifications", true)
@@ -294,8 +391,10 @@ try("settings", function()
 	lib:SetTheme("Midnight")
 	check("theme change", lib:GetCurrentTheme() == "Midnight")
 	win:SelectTab(tab)
-	-- pick "Halloween" in the Season dropdown like a player would
 	local page = tab.Page
+	check("settings: keybind list switch", page and findText(page, "^Keybind list$") ~= nil)
+	check("settings: unload button", page and findText(page, "^Unload script$") ~= nil)
+	-- pick "Halloween" in the Season dropdown like a player would
 	local label = page and findText(page, "^Season$")
 	local element = label and label.Parent
 	while element and element ~= page and not element:FindFirstChild("Hit") do element = element.Parent end
@@ -352,7 +451,33 @@ try("decorations", function()
 	check("back to the default (Auto)", (win:GetDecorations() ~= nil) == (S.Season() ~= nil))
 end)
 
--- 9. Errors -------------------------------------------------------------------------------------
+-- 9. Unload -------------------------------------------------------------------------------------
+if not cfg.Keep then
+	try("unload", function()
+		local got = { unload = 0, loops = 0, beats = 0 }
+		lib:OnUnload(function() got.unload = got.unload + 1 end)
+		lib:Loop(0.05, function() got.loops = got.loops + 1 end)
+		lib:Connect(game:GetService("RunService").Heartbeat, function() got.beats = got.beats + 1 end)
+		task.wait(0.3)
+		check("Loop and Connect run", got.loops > 0 and got.beats > 0)
+		local gui = lib.ScreenGui
+		lib:Unload()
+		local loops, beats = got.loops, got.beats
+		task.wait(0.3)
+		check("OnUnload runs", got.unload == 1)
+		check("unload stops loops and connections", got.loops == loops and got.beats == beats)
+		check("unload removes the GUI and the key listeners", gui.Parent == nil and #libraryHandlers(UIS.InputBegan) == 0)
+		-- running the script again unloads the copy before it
+		local first = loadstring(source(), "=VeltroxUI")()
+		local ran = false
+		first:OnUnload(function() ran = true end)
+		local second = loadstring(source(), "=VeltroxUI")()
+		check("running again unloads the old copy", waitFor(function() return ran end, 1) and first.Unloaded == true)
+		second:Destroy()
+	end)
+end
+
+-- 10. Errors ------------------------------------------------------------------------------------
 task.wait(0.5)
 check("no VeltroxUI errors or warnings", #logged == 0, table.concat(logged, " | "))
 logConn:Disconnect()

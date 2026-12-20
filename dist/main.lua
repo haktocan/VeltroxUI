@@ -1,6 +1,6 @@
 --[[
-  VeltroxUI v1.6.0 — modern Roblox UI library
-  Bundled 2026-12-20 from 27 modules. Do not edit; edit src/ and run `node build.js`.
+  VeltroxUI v1.7.0 — modern Roblox UI library
+  Bundled 2026-12-20 from 29 modules. Do not edit; edit src/ and run `node build.js`.
 ]]
 local __VMODULES, __VCACHE, __VLOADING = {}, {}, {}
 local function __vrequire(name)
@@ -4457,6 +4457,37 @@ function Util.IsMove(input)
 	return input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch
 end
 
+-- Keys -----------------------------------------------------------------------
+-- the key an input stands for: a KeyCode name ("F", "LeftShift") or "MB1" / "MB2" / "MB3"
+local MOUSE_KEYS = {
+	[Enum.UserInputType.MouseButton1] = "MB1",
+	[Enum.UserInputType.MouseButton2] = "MB2",
+	[Enum.UserInputType.MouseButton3] = "MB3",
+}
+function Util.InputKey(input)
+	if input.UserInputType == Enum.UserInputType.Keyboard then return input.KeyCode.Name end
+	return MOUSE_KEYS[input.UserInputType]
+end
+
+-- a short label for a key name, for small key chips ("LeftShift" -> "LShift", "One" -> "1")
+local SHORT_KEYS = {
+	LeftShift = "LShift", RightShift = "RShift", LeftControl = "LCtrl", RightControl = "RCtrl",
+	LeftAlt = "LAlt", RightAlt = "RAlt", LeftSuper = "LWin", RightSuper = "RWin", Backquote = "`",
+	CapsLock = "Caps", Return = "Enter", Backspace = "Back", Insert = "Ins", Delete = "Del",
+	PageUp = "PgUp", PageDown = "PgDn", Escape = "Esc", Space = "Space", Minus = "-", Equals = "=",
+	LeftBracket = "[", RightBracket = "]", BackSlash = "\\", Semicolon = ";", Quote = "'", Comma = ",",
+	Period = ".", Slash = "/", Up = "↑", Down = "↓", Left = "←", Right = "→",
+	Zero = "0", One = "1", Two = "2", Three = "3", Four = "4", Five = "5", Six = "6", Seven = "7", Eight = "8", Nine = "9",
+}
+function Util.ShortKey(name)
+	if typeof(name) == "EnumItem" then name = name.Name end
+	if type(name) ~= "string" or name == "" then return "None" end
+	if SHORT_KEYS[name] then return SHORT_KEYS[name] end
+	local pad = name:match("^Keypad(.+)$")
+	if pad then return "Num" .. (SHORT_KEYS[pad] or pad) end
+	return name
+end
+
 function Util.IsMobile()
 	return UIS and UIS.TouchEnabled and not UIS.KeyboardEnabled
 end
@@ -4612,6 +4643,166 @@ function Util.RandomName()
 end
 
 return Util
+end
+
+__VMODULES["Core/Watch"] = function(require)
+-- VeltroxUI / Core / Watch
+-- Reacting to element changes. Every element calls Watch.Changed(library) when its value changes;
+-- once per frame at most, the library then
+--   * shows or hides elements that have a ShowWhen condition
+--   * runs its listeners (the keybind list)
+--
+-- ShowWhen conditions:
+--   toggle                       shown while the toggle is on (any element: while it has a value)
+--   "Flag"                       the same, for the element with that Flag (it may be made later)
+--   { dropdown, "Teleport" }     shown while the value is "Teleport" (a multi dropdown: contains it)
+--   { dropdown, { "A", "B" } }   shown while the value is any of these
+--   { toggle, false }            shown while the toggle is off
+--   { slider, function(v) return v > 50 end }
+--   function() return ... end    any test of your own (checked again when an element changes)
+
+local Watch = {}
+
+local function valueOf(ref, lib)
+	if type(ref) == "string" then ref = lib and lib.Flags[ref] end
+	if type(ref) ~= "table" then return nil end
+	return ref.Value
+end
+
+local function truthy(v)
+	if type(v) == "table" then return next(v) ~= nil end
+	return v ~= nil and v ~= false and v ~= "" and v ~= 0
+end
+
+local function equals(v, expected)
+	if type(expected) == "function" then
+		local ok, r = pcall(expected, v)
+		return ok and r and true or false
+	end
+	if type(v) == "table" then
+		for _, x in ipairs(v) do if x == expected then return true end end
+		return false
+	end
+	return v == expected
+end
+
+function Watch.Met(cond, lib)
+	local t = type(cond)
+	if t == "function" then
+		local ok, r = pcall(cond)
+		return ok and r and true or false
+	elseif t == "boolean" then
+		return cond
+	elseif t == "string" then
+		return truthy(valueOf(cond, lib))
+	elseif t == "table" then
+		if cond[1] == nil then return truthy(cond.Value) end -- an element
+		local v = valueOf(cond[1], lib)
+		if #cond == 1 then return truthy(v) end
+		local expected = cond[2]
+		if type(expected) == "table" then
+			for _, e in ipairs(expected) do if equals(v, e) then return true end end
+			return false
+		end
+		return equals(v, expected)
+	end
+	return true
+end
+
+local function setShown(el, shown)
+	if el.SetVisible then
+		pcall(el.SetVisible, el, shown)
+	elseif el.Frame then
+		el.Frame.Visible = shown
+	end
+end
+
+local function apply(item, lib)
+	local shown = Watch.Met(item.Condition, lib)
+	if item.Shown == shown then return end
+	item.Shown = shown
+	setShown(item.Element, shown)
+end
+
+-- show el only while cond is met (cond nil: always shown again)
+function Watch.ShowWhen(lib, el, cond)
+	if not lib or type(el) ~= "table" then return el end
+	lib._watchItems = lib._watchItems or {}
+	for i, item in ipairs(lib._watchItems) do
+		if item.Element == el then table.remove(lib._watchItems, i) break end
+	end
+	if cond == nil then
+		setShown(el, true)
+		return el
+	end
+	local item = { Element = el, Condition = cond }
+	table.insert(lib._watchItems, item)
+	apply(item, lib)
+	return el
+end
+
+function Watch.Refresh(lib)
+	local items = lib._watchItems
+	if items then
+		for i = #items, 1, -1 do
+			local item = items[i]
+			local frame = item.Element.Frame
+			if typeof(frame) == "Instance" and not frame.Parent then
+				table.remove(items, i) -- destroyed
+			else
+				apply(item, lib)
+			end
+		end
+	end
+	if lib._watchListeners then
+		for _, fn in ipairs(table.clone(lib._watchListeners)) do
+			local ok, err = pcall(fn)
+			if not ok then warn("[VeltroxUI] " .. tostring(err)) end
+		end
+	end
+end
+
+function Watch.Changed(lib)
+	if type(lib) ~= "table" or lib.Destroyed or lib._watchQueued then return end
+	lib._watchQueued = true
+	task.defer(function()
+		lib._watchQueued = false
+		if not lib.Destroyed then Watch.Refresh(lib) end
+	end)
+end
+
+-- fn() runs after elements change; returns a handle with :Disconnect()
+function Watch.Listen(lib, fn)
+	lib._watchListeners = lib._watchListeners or {}
+	table.insert(lib._watchListeners, fn)
+	return {
+		Disconnect = function()
+			local list = lib._watchListeners
+			if not list then return end
+			for i, f in ipairs(list) do
+				if f == fn then table.remove(list, i) break end
+			end
+		end,
+	}
+end
+
+-- elements with a key (toggles with a Keybind, keybinds), for the keybind list
+function Watch.AddKeyed(lib, el)
+	if not lib then return end
+	lib._keyed = lib._keyed or {}
+	table.insert(lib._keyed, el)
+	Watch.Changed(lib)
+end
+
+function Watch.RemoveKeyed(lib, el)
+	if not lib or not lib._keyed then return end
+	for i, e in ipairs(lib._keyed) do
+		if e == el then table.remove(lib._keyed, i) break end
+	end
+	Watch.Changed(lib)
+end
+
+return Watch
 end
 
 __VMODULES["Elements/Banner"] = function(require)
@@ -4857,6 +5048,7 @@ __VMODULES["Elements/Base"] = function(require)
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
+local Watch = require("Core/Watch")
 
 local Base = {}
 Base.__index = Base
@@ -5027,6 +5219,17 @@ function Base:SetVisible(v)
 	self.Frame.Visible = v and true or false
 end
 
+-- show this element only while cond is met (see Core/Watch): a toggle, a flag name,
+-- { element, value }, or a function; nil shows it again
+function Base:ShowWhen(cond)
+	return Watch.ShowWhen(self.Library, self, cond)
+end
+
+-- elements call this when their value changes (ShowWhen conditions, the keybind list)
+function Base:_changed()
+	Watch.Changed(self.Library)
+end
+
 function Base:Lock(message)
 	if self.Locked then
 		if self.LockLabel then self.LockLabel.Text = tostring(message or "This element is locked") end
@@ -5092,6 +5295,7 @@ function Base:Unlock()
 end
 
 function Base:Destroy()
+	self.Destroyed = true
 	Util.Disconnect(self.Connections)
 	for _, c in ipairs(self.ThemeConns) do c.Disconnect() end
 	if self.Flag and self.Library and self.Library.Flags[self.Flag] == self then
@@ -5416,6 +5620,7 @@ return function(container, opts)
 		hueKnob.Position = UDim2.new(h, 0, 0.5, 0)
 		hexBox.Text = Util.ToHex(c)
 		rgbLabel.Text = string.format("RGB %d, %d, %d", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+		self:_changed()
 		if fire then Util.SafeCall(self.Callback, c) end
 	end
 	render(false)
@@ -5495,6 +5700,7 @@ local Layout = require("Elements/Section")
 local Banner = require("Elements/Banner")
 local MusicPlayer = require("Elements/MusicPlayer")
 local Extra = require("Elements/Extra")
+local Watch = require("Core/Watch")
 
 local Methods = {}
 
@@ -5505,6 +5711,13 @@ local function track(container, el, opts)
 	order = order + 1
 	if el and el.Frame then el.Frame.LayoutOrder = order end
 	if el and type(opts) == "table" and opts.Tooltip and el.SetTooltip then el:SetTooltip(opts.Tooltip) end
+	if type(el) == "table" then
+		-- sections, groups and the other layout pieces get ShowWhen too
+		if el.ShowWhen == nil then
+			el.ShowWhen = function(s, cond) return Watch.ShowWhen(container.Library, s, cond) end
+		end
+		if type(opts) == "table" and opts.ShowWhen ~= nil then Watch.ShowWhen(container.Library, el, opts.ShowWhen) end
+	end
 	return el
 end
 
@@ -5550,13 +5763,20 @@ end
 __VMODULES["Elements/Dropdown"] = function(require)
 -- VeltroxUI / Elements / Dropdown
 -- opts: Title, Desc, Icon, Values, Default (value or table), Multi, AllowNone, Search, Flag, Callback
--- Values may be strings or { Title = "...", Icon = "..." } tables.
+-- Values may be strings or { Title = "...", Icon = "...", Image = "rbxthumb://...", Color = Color3 } tables
+-- (Title is the value; Label, when given, is the text shown instead).
+-- Values = "Players": the players in the server, kept up to date as they join and leave (you are left
+-- out unless IncludeSelf = true). The value is the player's user name; :GetPlayer() gives the Player.
+-- Values = "Teams": the teams, kept up to date; :GetTeam() gives the Team.
+-- Someone who leaves (or a team removed) drops out of the selection and the Callback runs.
 
 local Util = require("Core/Util")
 local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
+
+local Players = game:GetService("Players")
 
 local function titleOf(v)
 	if type(v) == "table" then return tostring(v.Title or v.Name or v[1]) end
@@ -5575,7 +5795,9 @@ return function(container, opts)
 		Clickable = true,
 	}, "Dropdown")
 	self.Multi = multi
-	self.Values = opts.Values or {}
+	local special = (opts.Values == "Players" or opts.Values == "Teams") and opts.Values or nil
+	self.Special = special
+	self.Values = type(opts.Values) == "table" and opts.Values or {}
 	self.Callback = opts.Callback
 	self.Opened = false
 
@@ -5620,7 +5842,8 @@ return function(container, opts)
 	Util.List(panel, 6)
 
 	local searchBox
-	local showSearch = opts.Search == true or (opts.Search ~= false and #self.Values > 7)
+	local showSearch = opts.Search == true or (opts.Search ~= false and (#self.Values > 7
+		or (special == "Players" and Players.MaxPlayers > 7)))
 	if showSearch then
 		local sb = Base.Pill(panel, { Color = "Element", Size = UDim2.new(1, 0, 0, 30), Stroke = false })
 		Icons.Create("search", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = sb })
@@ -5678,6 +5901,7 @@ return function(container, opts)
 	end
 
 	local function fire()
+		self:_changed()
 		if multi then
 			local copy = {}
 			for i, v in ipairs(self.Value) do copy[i] = v end
@@ -5716,12 +5940,27 @@ return function(container, opts)
 			})
 			Util.Corner(8, frame)
 			local x = 10
-			if type(v) == "table" and v.Icon then
+			local shown = type(v) == "table" and v.Label and tostring(v.Label) or name
+			if type(v) == "table" and v.Image then
+				local pic = Util.New("ImageLabel", {
+					Image = tostring(v.Image), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0),
+					Size = UDim2.fromOffset(22, 22), ThemeTag = { BackgroundColor3 = "Element" }, Parent = frame,
+				})
+				Util.Round(pic)
+				x = 36
+			elseif type(v) == "table" and typeof(v.Color) == "Color3" then
+				local dot = Util.New("Frame", {
+					BackgroundColor3 = v.Color, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0),
+					Size = UDim2.fromOffset(10, 10), Parent = frame,
+				})
+				Util.Round(dot)
+				x = 30
+			elseif type(v) == "table" and v.Icon then
 				Icons.Create(v.Icon, { Size = 15, Color = "Icon", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = frame })
 				x = 32
 			end
 			local label = Util.Label({
-				Text = name, TextSize = 14, Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 30), 1, 0),
+				Text = shown, TextSize = 14, Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 30), 1, 0),
 				TextTruncate = Enum.TextTruncate.AtEnd, Parent = frame,
 			})
 			local check = Icons.Create("check", { Size = 14, Color = "Accent", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Parent = frame })
@@ -5735,18 +5974,77 @@ return function(container, opts)
 			frame.MouseLeave:Connect(function()
 				Util.Tween(frame, 0.15, { BackgroundTransparency = isSelected(name) and 0 or 1 })
 			end)
-			optionRows[name] = { Frame = frame, Label = label, Check = check }
+			optionRows[name] = { Frame = frame, Label = label, Check = check, Search = (shown .. " " .. name):lower() }
 		end
 		renderRows()
 	end
+
+	local function applySearch()
+		local q = searchBox and searchBox.Text:lower() or ""
+		for _, row in pairs(optionRows) do
+			row.Frame.Visible = q == "" or row.Search:find(q, 1, true) ~= nil
+		end
+	end
+
+	-- Players / Teams lists ------------------------------------------------------
+	local function playerValues(leaving)
+		local list = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= leaving and (opts.IncludeSelf or p ~= Players.LocalPlayer) then
+				table.insert(list, {
+					Title = p.Name,
+					Label = p.DisplayName ~= p.Name and (p.DisplayName .. " (@" .. p.Name .. ")") or p.Name,
+					Image = "rbxthumb://type=AvatarHeadShot&id=" .. p.UserId .. "&w=48&h=48",
+				})
+			end
+		end
+		table.sort(list, function(a, b) return a.Label:lower() < b.Label:lower() end)
+		return list
+	end
+	local function teamValues(leaving)
+		local list = {}
+		for _, t in ipairs(game:GetService("Teams"):GetTeams()) do
+			if t ~= leaving then table.insert(list, { Title = t.Name, Color = t.TeamColor.Color }) end
+		end
+		table.sort(list, function(a, b) return a.Title:lower() < b.Title:lower() end)
+		return list
+	end
+	local function syncSpecial(leaving)
+		if self.Destroyed then return end
+		local values = special == "Players" and playerValues(leaving) or teamValues(leaving)
+		local present = {}
+		for _, v in ipairs(values) do present[v.Title] = true end
+		local dropped = false
+		if multi then
+			for i = #self.Value, 1, -1 do
+				if not present[self.Value[i]] then table.remove(self.Value, i) dropped = true end
+			end
+		elseif self.Value ~= nil and not present[self.Value] then
+			self.Value = nil
+			dropped = true
+		end
+		self.Values = values
+		build()
+		applySearch()
+		if self.Opened then body.Size = UDim2.new(1, 0, 0, panelHeight()) end
+		if dropped then fire() end
+	end
+	if special == "Players" then
+		self.Values = playerValues()
+		table.insert(self.Connections, Players.PlayerAdded:Connect(function() syncSpecial() end))
+		table.insert(self.Connections, Players.PlayerRemoving:Connect(function(p) syncSpecial(p) end))
+	elseif special == "Teams" then
+		local Teams = game:GetService("Teams")
+		self.Values = teamValues()
+		table.insert(self.Connections, Teams.ChildAdded:Connect(function(c) if c:IsA("Team") then syncSpecial() end end))
+		table.insert(self.Connections, Teams.ChildRemoved:Connect(function(c) if c:IsA("Team") then syncSpecial(c) end end))
+	end
+
 	build()
 
 	if searchBox then
 		table.insert(self.Connections, searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-			local q = searchBox.Text:lower()
-			for name, row in pairs(optionRows) do
-				row.Frame.Visible = q == "" or name:lower():find(q, 1, true) ~= nil
-			end
+			applySearch()
 			if self.Opened then body.Size = UDim2.new(1, 0, 0, panelHeight()) end
 		end))
 	end
@@ -5777,7 +6075,7 @@ return function(container, opts)
 			self.Value = value ~= nil and titleOf(value) or nil
 		end
 		renderRows()
-		if not silent then fire() end
+		if silent then self:_changed() else fire() end
 	end
 	self.Select = self.Set
 	function self:Get()
@@ -5789,12 +6087,42 @@ return function(container, opts)
 		return self.Value
 	end
 	function self:Refresh(values, keepSelection)
+		if special then syncSpecial() return end -- player and team lists refresh themselves
 		self.Values = values or {}
 		if not keepSelection then
 			if multi then self.Value = {} else self.Value = nil end
 		end
 		build()
+		applySearch()
 		if self.Opened then body.Size = UDim2.new(1, 0, 0, panelHeight()) end
+		self:_changed()
+	end
+	-- Values = "Players": the selected Player (a list of them for Multi), nil when gone
+	function self:GetPlayer()
+		if multi then
+			local out = {}
+			for _, name in ipairs(self.Value) do
+				local p = Players:FindFirstChild(name)
+				if p and p:IsA("Player") then table.insert(out, p) end
+			end
+			return out
+		end
+		local p = self.Value and Players:FindFirstChild(self.Value)
+		return (p and p:IsA("Player")) and p or nil
+	end
+	-- Values = "Teams": the selected Team (a list of them for Multi)
+	function self:GetTeam()
+		local Teams = game:GetService("Teams")
+		if multi then
+			local out = {}
+			for _, name in ipairs(self.Value) do
+				local t = Teams:FindFirstChild(name)
+				if t and t:IsA("Team") then table.insert(out, t) end
+			end
+			return out
+		end
+		local t = self.Value and Teams:FindFirstChild(self.Value)
+		return (t and t:IsA("Team")) and t or nil
 	end
 	function self:SetCallback(fn) self.Callback = fn end
 	function self:OnLockChanged(locked) if locked then self:Close() end end
@@ -6241,6 +6569,7 @@ return function(container, opts)
 		if clean ~= box.Text then box.Text = clean return end
 		if opts.Live and not self.Locked then
 			self.Value = clean
+			self:_changed()
 			Util.SafeCall(self.Callback, clean)
 		end
 	end))
@@ -6258,6 +6587,7 @@ return function(container, opts)
 		if self.Locked then box.Text = self.Value return end
 		if not opts.Live then
 			self.Value = box.Text
+			self:_changed()
 			Util.SafeCall(self.Callback, self.Value, enter)
 		end
 	end))
@@ -6265,6 +6595,7 @@ return function(container, opts)
 	function self:Set(value, silent)
 		self.Value = sanitize(tostring(value or ""))
 		box.Text = self.Value
+		self:_changed()
 		if not silent and not opts.Live then Util.SafeCall(self.Callback, self.Value) end
 	end
 	function self:Get() return self.Value end
@@ -6283,11 +6614,13 @@ end
 __VMODULES["Elements/Keybind"] = function(require)
 -- VeltroxUI / Elements / Keybind
 -- opts: Title, Desc, Icon, Default ("Q" | Enum.KeyCode.Q), Flag, Callback(keyName) on press,
---       ChangedCallback(keyName) on rebind, Mode ("Press" | "Toggle" | "Hold")
+--       ChangedCallback(keyName) on rebind, Mode ("Press" | "Toggle" | "Hold"),
+--       KeyList (false: leave it out of the keybind list)
 
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
+local Watch = require("Core/Watch")
 
 local UIS = game:GetService("UserInputService")
 
@@ -6335,7 +6668,7 @@ return function(container, opts)
 			label.Text = "..."
 			label.TextColor3 = Theme.Get("Accent")
 		else
-			label.Text = self.Value or "None"
+			label.Text = Util.ShortKey(self.Value)
 			label.TextColor3 = self.Value and Theme.Get("Text") or Theme.Get("Placeholder")
 		end
 	end
@@ -6345,6 +6678,7 @@ return function(container, opts)
 	function self:Set(value, silent)
 		self.Value = keyName(value)
 		render()
+		self:_changed()
 		if not silent then Util.SafeCall(self.ChangedCallback, self.Value) end
 	end
 	function self:Get() return self.Value end
@@ -6384,9 +6718,11 @@ return function(container, opts)
 		if matches(input) then
 			if self.Mode == "Toggle" then
 				self.Active = not self.Active
+				self:_changed()
 				Util.SafeCall(self.Callback, self.Active)
 			elseif self.Mode == "Hold" then
 				self.Active = true
+				self:_changed()
 				Util.SafeCall(self.Callback, true)
 			else
 				Util.SafeCall(self.Callback, self.Value)
@@ -6396,9 +6732,22 @@ return function(container, opts)
 	table.insert(self.Connections, UIS.InputEnded:Connect(function(input)
 		if self.Mode == "Hold" and self.Active and matches(input) then
 			self.Active = false
+			self:_changed()
 			Util.SafeCall(self.Callback, false)
 		end
 	end))
+
+	-- the keybind list
+	function self:_keyInfo()
+		if not self.Value then return nil end
+		local on = nil
+		if self.Mode == "Toggle" or self.Mode == "Hold" then on = self.Active end
+		return { Key = self.Value, Title = self.Title, On = on, Mode = self.Mode }
+	end
+	if opts.KeyList ~= false then
+		Watch.AddKeyed(self.Library, self)
+		self.OnDestroy = function() Watch.RemoveKeyed(self.Library, self) end
+	end
 
 	self:_flag(opts)
 	return self
@@ -7118,17 +7467,21 @@ function Layout.Group(container, opts)
 	group.Frame = frame
 	group.Holder = frame
 
+	-- the visible children share the row (a hidden one, e.g. by ShowWhen, leaves no gap)
 	local function relayout()
 		local items = {}
 		for _, c in ipairs(frame:GetChildren()) do
-			if c:IsA("GuiObject") then table.insert(items, c) end
+			if c:IsA("GuiObject") and c.Visible then table.insert(items, c) end
 		end
 		local n = #items
 		for _, c in ipairs(items) do
 			c.Size = UDim2.new(1 / n, -gap * (n - 1) / n, c.Size.Y.Scale, c.Size.Y.Offset)
 		end
 	end
-	frame.ChildAdded:Connect(function() task.defer(relayout) end)
+	frame.ChildAdded:Connect(function(c)
+		if c:IsA("GuiObject") then c:GetPropertyChangedSignal("Visible"):Connect(relayout) end
+		task.defer(relayout)
+	end)
 	frame.ChildRemoved:Connect(function() task.defer(relayout) end)
 
 	Container.Extend(group)
@@ -7263,6 +7616,7 @@ return function(container, opts)
 		local changed = value ~= self.Value
 		self.Value = value
 		render(false)
+		if changed then self:_changed() end
 		if changed and not silent then Util.SafeCall(self.Callback, value) end
 	end
 	function self:Get() return self.Value end
@@ -7293,26 +7647,47 @@ end
 
 __VMODULES["Elements/Toggle"] = function(require)
 -- VeltroxUI / Elements / Toggle (also Checkbox via opts.Type = "Checkbox")
+-- opts: Title, Desc, Icon, Default, Flag, Callback(value), FireOnStart, Sound, SoundVolume,
+--       Keybind ("F" | Enum.KeyCode.F | true: no key yet, the player picks one) switches it from the
+--       keyboard; KeybindMode ("Toggle" | "Hold": on only while the key is held); KeybindChanged(key).
+-- The key shows in a small pill left of the switch (click it to change the key, Esc/Backspace
+-- clears it); with a Flag, configs save the key as "<Flag>/Key".
 
 local Util = require("Core/Util")
 local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
+local Watch = require("Core/Watch")
+
+local UIS = game:GetService("UserInputService")
+local KEY_ROOM = 64 -- width kept free for the key pill
+
+local function keyOf(k)
+	if typeof(k) == "EnumItem" then return k.Name end
+	if type(k) == "string" and k ~= "" then return k end
+	return nil
+end
 
 return function(container, opts)
 	opts = opts or {}
 	local isCheckbox = opts.Type == "Checkbox"
+	local trackW = isCheckbox and 26 or 46
+	local keyed = opts.Keybind ~= nil and opts.Keybind ~= false
+	-- touch screens have no keys: no pill (a keyboard plugged in later still works with the key)
+	local showKey = keyed and UIS.KeyboardEnabled
 	local self = Base.new(container, {
 		Title = opts.Title or (isCheckbox and "Checkbox" or "Toggle"),
 		Desc = opts.Desc,
 		Icon = opts.Icon,
-		RightWidth = isCheckbox and 26 or 46,
+		RightWidth = trackW + (showKey and KEY_ROOM or 0),
 		RightHeight = 26,
 		Clickable = true,
 	}, isCheckbox and "Checkbox" or "Toggle")
 	self.Type = "Toggle"
 	self.Value = opts.Default == true or opts.Value == true
 	self.Callback = opts.Callback
+	self.Keybind = keyed and keyOf(opts.Keybind) or nil
+	self.KeybindMode = opts.KeybindMode == "Hold" and "Hold" or "Toggle"
 
 	local track, knob, check
 	if isCheckbox then
@@ -7359,17 +7734,70 @@ return function(container, opts)
 		end
 	end
 	render(true)
-	self:OnTheme(function() render(false) end)
+
+	-- key pill: a child of the card above its click area, so clicking it doesn't flip the switch
+	local keyPill, keyLabel
+	local listening = false
+	local function renderKey()
+		if not keyLabel then return end
+		if listening then
+			keyLabel.Text = "..."
+			keyLabel.TextColor3 = Theme.Get("Accent")
+		else
+			keyLabel.Text = Util.ShortKey(self.Keybind)
+			keyLabel.TextColor3 = self.Keybind and Theme.Get("Text") or Theme.Get("Placeholder")
+		end
+	end
+	if showKey then
+		keyPill = Util.New("TextButton", {
+			Name = "Key", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -(14 + trackW + 8), 0.5, 0), Size = UDim2.fromOffset(0, 24),
+			AutomaticSize = Enum.AutomaticSize.X, ZIndex = 3,
+			ThemeTag = { BackgroundColor3 = "Content" }, Parent = self.Frame,
+		})
+		Util.Corner(7, keyPill)
+		Util.Stroke(keyPill, "Stroke", 0.9)
+		Util.Padding(keyPill, 0, 8, 0, 8)
+		Util.New("UISizeConstraint", { MinSize = Vector2.new(30, 24), Parent = keyPill })
+		Util.List(keyPill, 0, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
+		keyLabel = Util.Label({
+			Text = "", TextSize = 12, Weight = Enum.FontWeight.SemiBold, AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.new(0, 0, 1, 0), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 4, Parent = keyPill,
+		})
+		renderKey()
+		table.insert(self.Connections, keyPill.MouseButton1Click:Connect(function()
+			if self.Locked then return end
+			Sounds.PlayUI("Click")
+			listening = true
+			renderKey()
+		end))
+		table.insert(self.Connections, keyPill.MouseEnter:Connect(function()
+			Util.Tween(keyPill, 0.12, { BackgroundColor3 = Theme.Get("ElementHover") })
+		end))
+		table.insert(self.Connections, keyPill.MouseLeave:Connect(function()
+			Util.Tween(keyPill, 0.15, { BackgroundColor3 = Theme.Get("Content") })
+		end))
+	end
+	self:OnTheme(function() render(false) renderKey() end)
 
 	function self:Set(value, silent)
 		value = value and true or false
+		local changed = value ~= self.Value
 		self.Value = value
 		render(false)
+		if changed then self:_changed() end
 		if not silent then Util.SafeCall(self.Callback, value) end
 	end
 	function self:Get() return self.Value end
 	function self:Toggle() self:Set(not self.Value) end
 	function self:SetCallback(fn) self.Callback = fn end
+	function self:SetKeybind(key, silent)
+		self.Keybind = keyOf(key)
+		renderKey()
+		self:_changed()
+		if not silent then Util.SafeCall(opts.KeybindChanged, self.Keybind) end
+	end
+	function self:GetKeybind() return self.Keybind end
 
 	table.insert(self.Connections, self.Hit.MouseButton1Click:Connect(function()
 		if self.Locked then return end
@@ -7377,9 +7805,211 @@ return function(container, opts)
 		self:Set(not self.Value)
 	end))
 
+	if keyed then
+		local holding = false
+		table.insert(self.Connections, UIS.InputBegan:Connect(function(input)
+			if listening then
+				local name
+				if input.UserInputType == Enum.UserInputType.Keyboard then
+					if input.KeyCode ~= Enum.KeyCode.Escape and input.KeyCode ~= Enum.KeyCode.Backspace then
+						name = input.KeyCode.Name
+					end
+				elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton3 then
+					name = Util.InputKey(input)
+				elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+					listening = false -- clicked somewhere else: keep the key
+					renderKey()
+					return
+				else
+					return
+				end
+				listening = false
+				self:SetKeybind(name)
+				return
+			end
+			if not self.Keybind or self.Locked or UIS:GetFocusedTextBox() or not self.Frame.Parent then return end
+			if Util.InputKey(input) ~= self.Keybind then return end
+			if self.KeybindMode == "Hold" then
+				holding = true
+				self:Set(true)
+			else
+				self:Set(not self.Value)
+			end
+		end))
+		table.insert(self.Connections, UIS.InputEnded:Connect(function(input)
+			if holding and Util.InputKey(input) == self.Keybind then
+				holding = false
+				self:Set(false)
+			end
+		end))
+
+		-- the keybind list
+		function self:_keyInfo()
+			if not self.Keybind then return nil end
+			return { Key = self.Keybind, Title = self.Title, On = self.Value, Mode = self.KeybindMode }
+		end
+		Watch.AddKeyed(self.Library, self)
+
+		-- configs keep the key next to the value
+		local keyFlag
+		if opts.Flag and self.Library then
+			keyFlag = { Type = "Keybind", Save = opts.Save }
+			local toggle = self
+			function keyFlag:Get() return toggle.Keybind end
+			function keyFlag:Set(v) toggle:SetKeybind(v, true) end
+			self.Library.Flags[opts.Flag .. "/Key"] = keyFlag
+		end
+		self.OnDestroy = function()
+			Watch.RemoveKeyed(self.Library, self)
+			if keyFlag and self.Library.Flags[opts.Flag .. "/Key"] == keyFlag then
+				self.Library.Flags[opts.Flag .. "/Key"] = nil
+			end
+		end
+	end
+
 	self:_flag(opts)
 	if self.Value and opts.FireOnStart ~= false then Util.SafeCall(self.Callback, true) end
 	return self
+end
+end
+
+__VMODULES["Window/KeyList"] = function(require)
+-- VeltroxUI / Window / KeyList
+-- A small panel on screen with the keys that are bound: toggles with a Keybind and keybinds, with
+-- whether each is on. Made by Window:KeybindList(opts); drag it anywhere.
+-- opts: Title ("Keybinds"), Position (UDim2), Width (200)
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+local Watch = require("Core/Watch")
+
+return function(window, opts)
+	opts = opts or {}
+	local lib = window.Library
+	local gui = lib.ScreenGui
+	local frame = Util.New("Frame", {
+		Name = "VeltroxKeybinds", Size = UDim2.fromOffset(opts.Width or 200, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		Position = opts.Position or UDim2.new(0, 12, 0.36, 0),
+		BackgroundTransparency = 0.06, ThemeTag = { BackgroundColor3 = "Background" }, ZIndex = 150, Parent = gui,
+	})
+	Util.Corner(10, frame)
+	Util.Stroke(frame, "Stroke", 0.88)
+	Util.Padding(frame, 8, 10, 9, 10)
+	Util.List(frame, 6)
+
+	local header = Util.New("Frame", {
+		Name = "Header", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), ZIndex = 151, Parent = frame,
+	})
+	Util.List(header, 7, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	local accent = Util.New("Frame", { Size = UDim2.fromOffset(3, 14), ThemeTag = { BackgroundColor3 = "Accent" }, ZIndex = 151, Parent = header })
+	Util.Round(accent)
+	Icons.Create("keyboard", { Size = 15, Color = "Accent", LayoutOrder = 1, ZIndex = 151, Parent = header })
+	Util.Label({
+		Text = tostring(opts.Title or "Keybinds"), TextSize = 13, Weight = Enum.FontWeight.SemiBold,
+		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 2, ZIndex = 151, Parent = header,
+	})
+
+	local rows = Util.New("Frame", {
+		Name = "Rows", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		LayoutOrder = 2, ZIndex = 151, Parent = frame,
+	})
+	Util.List(rows, 4)
+	local made = {}
+
+	local function collect()
+		local list = {}
+		for _, el in ipairs(lib._keyed or {}) do
+			if el._keyInfo and not el.Destroyed and el.Frame and el.Frame.Parent then
+				local ok, info = pcall(el._keyInfo, el)
+				if ok and type(info) == "table" and info.Key then table.insert(list, info) end
+			end
+		end
+		return list
+	end
+
+	local function row(info, order)
+		local r = Util.New("Frame", {
+			BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = order, ZIndex = 151, Parent = rows,
+		})
+		local chip = Util.New("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(46, 18),
+			ThemeTag = { BackgroundColor3 = "Content" }, ZIndex = 151, Parent = r,
+		})
+		Util.Corner(5, chip)
+		Util.Label({
+			Text = Util.ShortKey(info.Key), TextSize = 11, Weight = Enum.FontWeight.Bold, Size = UDim2.fromScale(1, 1),
+			TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 152, Parent = chip,
+		})
+		local hasState = info.On ~= nil
+		Util.Label({
+			Text = tostring(info.Title or ""), TextSize = 13, Color = (info.On == false) and "SubText" or "Text",
+			Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, hasState and -94 or -54, 1, 0),
+			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 151, Parent = r,
+		})
+		if hasState then
+			Util.Label({
+				Text = info.On and "ON" or "OFF", TextSize = 11, Weight = Enum.FontWeight.Bold,
+				Color = info.On and "Accent" or "Placeholder", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0),
+				Size = UDim2.new(0, 36, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 151, Parent = r,
+			})
+		end
+		return r
+	end
+
+	local signature
+	local function render(force)
+		if not frame.Parent then return end
+		local list = collect()
+		local parts = {}
+		for _, info in ipairs(list) do
+			table.insert(parts, table.concat({ info.Key, tostring(info.Title), tostring(info.On) }, "\0"))
+		end
+		local sig = table.concat(parts, "\1")
+		if sig == signature and not force then return end
+		signature = sig
+		for _, r in ipairs(made) do r:Destroy() end
+		table.clear(made)
+		if #list == 0 then
+			table.insert(made, Util.Label({
+				Text = "No keys bound yet", TextSize = 12, Color = "Placeholder", Size = UDim2.new(1, 0, 0, 18),
+				ZIndex = 151, Parent = rows,
+			}))
+		else
+			for i, info in ipairs(list) do table.insert(made, row(info, i)) end
+		end
+	end
+	render(true)
+
+	local kl = { Frame = frame }
+	function kl.Decorate()
+		if kl.Decorations then kl.Decorations:Destroy() kl.Decorations = nil end
+		local cfg = window:GetDecorations()
+		if cfg and cfg.Hat and frame.Parent then
+			local Seasonal = require("Core/Seasonal")
+			kl.Decorations = Seasonal.DecorateCard(frame, nil,
+				Seasonal.CardStyle(cfg, { Hat = true, Lights = false, Holly = false, SnowCap = false }), { Scale = 0.42 })
+		end
+	end
+	pcall(kl.Decorate) -- a decoration that fails never stops the list
+
+	local listen = Watch.Listen(lib, function() render(false) end)
+	local themeConn = Theme.OnChanged(function() render(true) end) -- the rows' colours
+	local drags = Util.MakeDraggable(frame, frame)
+
+	function kl:Refresh() render(true) end
+	function kl:SetVisible(v) frame.Visible = v and true or false end
+	function kl:Destroy()
+		listen.Disconnect()
+		themeConn.Disconnect()
+		Util.Disconnect(drags)
+		if kl.Decorations then pcall(kl.Decorations.Destroy, kl.Decorations) kl.Decorations = nil end
+		frame:Destroy()
+		if window._keyList == kl then window._keyList = nil end
+	end
+	window._keyList = kl
+	table.insert(window.Connections, { Disconnect = function() if frame.Parent then kl:Destroy() end end })
+	return kl
 end
 end
 
@@ -7478,6 +8108,7 @@ return function(window, opts)
 		animation = animationName(Util.AnimationSpeed),
 		toggleKey = window.ToggleKey and window.ToggleKey.Name or "RightShift",
 		watermark = window._watermark ~= nil,
+		keyList = window._keyList ~= nil,
 		sounds = Sounds.Enabled,
 		volume = math.floor(Sounds.Volume * 100 + 0.5),
 		notifySound = "Default",
@@ -7582,6 +8213,14 @@ return function(window, opts)
 		if window._holidayStyle == nil then window._holidayStyle = styleOf(window) end
 	end
 
+	local function setKeyList(on)
+		if on and not window._keyList then
+			window:KeybindList(opts.KeybindList)
+		elseif not on and window._keyList then
+			window:KeybindList(false)
+		end
+	end
+
 	local function setWatermark(on)
 		if on and not window._watermark then
 			window:Watermark(opts.Watermark or {})
@@ -7605,6 +8244,7 @@ return function(window, opts)
 		if p.animation ~= nil then lib:SetAnimationSpeed(ANIMATION_SPEED[p.animation] or 1) end
 		if p.toggleKey ~= nil then window:SetToggleKey(p.toggleKey) end
 		if p.watermark ~= nil then setWatermark(p.watermark) end
+		if p.keyList ~= nil then setKeyList(p.keyList) end
 		if p.sounds ~= nil then Sounds.Enabled = p.sounds and true or false end
 		if p.volume ~= nil then Sounds.SetVolume((tonumber(p.volume) or 50) / 100) end
 		if p.notifySound ~= nil then applyNotifySound(p.notifySound) end
@@ -7752,7 +8392,7 @@ return function(window, opts)
 			end,
 		})
 		ui.toggleKey = sec:Keybind({
-			Title = "Toggle UI key", Default = window.ToggleKey and window.ToggleKey.Name or "RightShift",
+			Title = "Toggle UI key", Default = window.ToggleKey and window.ToggleKey.Name or "RightShift", KeyList = false,
 			ChangedCallback = function(key)
 				if not key then return end
 				window:SetToggleKey(key)
@@ -7763,6 +8403,11 @@ return function(window, opts)
 			Title = "Watermark", Desc = "FPS, ping and time bar (drag it anywhere)", Default = window._watermark ~= nil,
 			FireOnStart = false,
 			Callback = function(v) setWatermark(v) set("watermark", v) end,
+		})
+		ui.keyList = sec:Toggle({
+			Title = "Keybind list", Desc = "Your keys and which are on, on screen (drag it anywhere)", Default = window._keyList ~= nil,
+			FireOnStart = false,
+			Callback = function(v) setKeyList(v) set("keyList", v) end,
 		})
 	end
 
@@ -7915,6 +8560,7 @@ return function(window, opts)
 		quiet(ui.animation, animationName(Util.AnimationSpeed))
 		quiet(ui.toggleKey, window.ToggleKey and window.ToggleKey.Name)
 		quiet(ui.watermark, window._watermark ~= nil)
+		quiet(ui.keyList, window._keyList ~= nil)
 		quiet(ui.sounds, Sounds.Enabled)
 		quiet(ui.volume, math.floor(Sounds.Volume * 100 + 0.5))
 		quiet(ui.notifySound, "Default")
@@ -7948,6 +8594,23 @@ return function(window, opts)
 			})
 		end,
 	})
+
+	if opts.Unload ~= false then
+		tab:Button({
+			Title = "Unload script", Desc = "Close the menu and stop everything the script runs", Icon = "power", Variant = "Danger",
+			Callback = function()
+				window:Dialog({
+					Title = "Unload the script?",
+					Content = "The menu closes and its features stop. Run the script again to bring it back.",
+					Icon = "power",
+					Buttons = {
+						{ Title = "Cancel" },
+						{ Title = "Unload", Variant = "Danger", Callback = function() lib:Unload() end },
+					},
+				})
+			end,
+		})
+	end
 
 	return tab
 end
@@ -8419,6 +9082,8 @@ function Window.new(library, opts)
 	end
 	watchViewport()
 	table.insert(self.Connections, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport))
+	-- KeybindList = true (or its options): the list of bound keys on screen from the start
+	if opts.KeybindList then self:KeybindList(type(opts.KeybindList) == "table" and opts.KeybindList or nil) end
 	return self
 end
 
@@ -8883,6 +9548,7 @@ function Window:SetDecorations(spec)
 			Seasonal.CardStyle(cfg, { Hat = true, Lights = false, Holly = false, SnowCap = false }), { Scale = 0.5 })
 	end
 	if self._watermark and self._watermark.Decorate then Seasonal.Safe(self._watermark.Decorate) end
+	if self._keyList and self._keyList.Decorate then Seasonal.Safe(self._keyList.Decorate) end
 	return self._decorations
 end
 
@@ -9104,6 +9770,14 @@ function Window:Watermark(opts)
 	return wm
 end
 
+-- a small panel listing the bound keys (toggles with a Keybind, keybinds) and whether each is on;
+-- opts: Title, Position, Width. KeybindList(false) removes it.
+function Window:KeybindList(opts)
+	if self._keyList then self._keyList:Destroy() end
+	if opts == false then return nil end
+	return require("Window/KeyList")(self, opts)
+end
+
 function Window:SetTitle(t)
 	self.Title = t
 	self.TitleLabel.Text = tostring(t)
@@ -9151,7 +9825,7 @@ local Sounds = require("Core/Sounds")
 local Seasonal = require("Core/Seasonal")
 
 local VeltroxUI = {
-	Version = "1.6.0",
+	Version = "1.7.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -9379,16 +10053,85 @@ function VeltroxUI:PlaySound(src, volume)
 	Sounds.Play(src, volume)
 end
 
+-- Cleanup --------------------------------------------------------------------
+-- The library unloads when the script runs again, when the player presses "Unload" on the settings
+-- page, or on VeltroxUI:Unload(). These stop what your script started with it:
+--   VeltroxUI:OnUnload(fn)            fn() runs on unload (put walk speed back, remove your ESP, ...)
+--   VeltroxUI:Connect(signal, fn)     a connection that is disconnected on unload
+--   VeltroxUI:Spawn(fn, ...)          a thread that is stopped on unload
+--   VeltroxUI:Loop(seconds, fn)       fn() every `seconds` until unload (an error doesn't stop it)
+--   VeltroxUI.Unloaded                true once unloaded (for loops of your own)
+local function cleanupList(self, key)
+	local list = rawget(self, key)
+	if not list then
+		list = {}
+		rawset(self, key, list)
+	end
+	return list
+end
+
+function VeltroxUI:OnUnload(fn)
+	assert(type(fn) == "function", "OnUnload expects a function")
+	local list = cleanupList(self, "_unloadFns")
+	table.insert(list, fn)
+	return {
+		Disconnect = function()
+			for i, f in ipairs(list) do if f == fn then table.remove(list, i) break end end
+		end,
+	}
+end
+
+function VeltroxUI:Connect(signal, fn)
+	local conn = signal:Connect(fn)
+	table.insert(cleanupList(self, "_unloadConns"), conn)
+	if self.Destroyed then conn:Disconnect() end
+	return conn
+end
+
+function VeltroxUI:Spawn(fn, ...)
+	local thread = task.spawn(fn, ...)
+	table.insert(cleanupList(self, "_unloadThreads"), thread)
+	return thread
+end
+
+function VeltroxUI:Loop(seconds, fn)
+	assert(type(fn) == "function", "Loop expects (seconds, function)")
+	return self:Spawn(function()
+		while not self.Destroyed do
+			local ok, err = pcall(fn)
+			if not ok then warn("[VeltroxUI] loop error: " .. tostring(err)) end
+			task.wait(tonumber(seconds) or 0)
+		end
+	end)
+end
+
 function VeltroxUI:Destroy()
+	if self.Destroyed then return end
 	self.Destroyed = true
+	self.Unloaded = true
+	-- the script's own cleanup first, while its window still exists; each in its own thread,
+	-- so one that errors or waits doesn't hold up the others
+	for _, fn in ipairs(rawget(self, "_unloadFns") or {}) do
+		task.spawn(function()
+			local ok, err = pcall(fn)
+			if not ok then warn("[VeltroxUI] OnUnload error: " .. tostring(err)) end
+		end)
+	end
+	Util.Disconnect(rawget(self, "_unloadConns"))
+	local current = coroutine.running()
+	for _, thread in ipairs(rawget(self, "_unloadThreads") or {}) do
+		if thread ~= current then pcall(task.cancel, thread) end
+	end
 	for i = #self.Windows, 1, -1 do
 		pcall(function() self.Windows[i]:Destroy() end)
 	end
 	table.clear(self.Flags)
+	self._watchItems, self._watchListeners, self._keyed = nil, nil, nil
 	pcall(self.Assets.Shutdown)
 	if self.ScreenGui then self.ScreenGui:Destroy() end
 	self.ScreenGui = nil
 end
+VeltroxUI.Unload = VeltroxUI.Destroy
 
 -- start fetching the remote icon pack early (non-blocking)
 Icons.Preload()

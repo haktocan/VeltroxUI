@@ -66,6 +66,7 @@ return function(container, opts)
 		if clean ~= box.Text then box.Text = clean return end
 		if opts.Live and not self.Locked then
 			self.Value = clean
+			self:_changed()
 			Util.SafeCall(self.Callback, clean)
 		end
 	end))
@@ -83,6 +84,7 @@ return function(container, opts)
 		if self.Locked then box.Text = self.Value return end
 		if not opts.Live then
 			self.Value = box.Text
+			self:_changed()
 			Util.SafeCall(self.Callback, self.Value, enter)
 		end
 	end))
@@ -90,6 +92,7 @@ return function(container, opts)
 	function self:Set(value, silent)
 		self.Value = sanitize(tostring(value or ""))
 		box.Text = self.Value
+		self:_changed()
 		if not silent and not opts.Live then Util.SafeCall(self.Callback, self.Value) end
 	end
 	function self:Get() return self.Value end

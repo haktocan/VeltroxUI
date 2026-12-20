@@ -5,6 +5,7 @@
 local Util = require("Core/Util")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
+local Watch = require("Core/Watch")
 
 local Base = {}
 Base.__index = Base
@@ -175,6 +176,17 @@ function Base:SetVisible(v)
 	self.Frame.Visible = v and true or false
 end
 
+-- show this element only while cond is met (see Core/Watch): a toggle, a flag name,
+-- { element, value }, or a function; nil shows it again
+function Base:ShowWhen(cond)
+	return Watch.ShowWhen(self.Library, self, cond)
+end
+
+-- elements call this when their value changes (ShowWhen conditions, the keybind list)
+function Base:_changed()
+	Watch.Changed(self.Library)
+end
+
 function Base:Lock(message)
 	if self.Locked then
 		if self.LockLabel then self.LockLabel.Text = tostring(message or "This element is locked") end
@@ -240,6 +252,7 @@ function Base:Unlock()
 end
 
 function Base:Destroy()
+	self.Destroyed = true
 	Util.Disconnect(self.Connections)
 	for _, c in ipairs(self.ThemeConns) do c.Disconnect() end
 	if self.Flag and self.Library and self.Library.Flags[self.Flag] == self then

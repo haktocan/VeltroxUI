@@ -128,17 +128,21 @@ function Layout.Group(container, opts)
 	group.Frame = frame
 	group.Holder = frame
 
+	-- the visible children share the row (a hidden one, e.g. by ShowWhen, leaves no gap)
 	local function relayout()
 		local items = {}
 		for _, c in ipairs(frame:GetChildren()) do
-			if c:IsA("GuiObject") then table.insert(items, c) end
+			if c:IsA("GuiObject") and c.Visible then table.insert(items, c) end
 		end
 		local n = #items
 		for _, c in ipairs(items) do
 			c.Size = UDim2.new(1 / n, -gap * (n - 1) / n, c.Size.Y.Scale, c.Size.Y.Offset)
 		end
 	end
-	frame.ChildAdded:Connect(function() task.defer(relayout) end)
+	frame.ChildAdded:Connect(function(c)
+		if c:IsA("GuiObject") then c:GetPropertyChangedSignal("Visible"):Connect(relayout) end
+		task.defer(relayout)
+	end)
 	frame.ChildRemoved:Connect(function() task.defer(relayout) end)
 
 	Container.Extend(group)

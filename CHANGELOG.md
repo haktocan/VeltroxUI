@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.7.0
+
+### Added
+- **Hub tools:**
+  - `ShowWhen` on any element or section: shown only while a toggle is on, a dropdown has a given
+    value, a flag is set, or a function of your own returns true. Checked again whenever an element changes.
+  - **A key on any toggle:** `Keybind = "F"` switches it from the keyboard, `KeybindMode = "Hold"`
+    keeps it on only while held, `Keybind = true` lets the player pick the key. The key shows in a
+    pill next to the switch (click it to change the key) and configs save it.
+  - **Keybind list:** `Window:KeybindList()` or `KeybindList = true` shows the bound keys and
+    whether each is on, in a small panel players can drag; also a switch on the settings page.
+  - **Player and team lists:** `Values = "Players"` / `"Teams"` in a dropdown, kept up to date as
+    players join and leave, with avatars and display names. `:GetPlayer()` / `:GetTeam()`.
+  - **Cleanup:** `VeltroxUI:OnUnload(fn)`, `:Connect(signal, fn)`, `:Loop(seconds, fn)`, `:Spawn(fn)`
+    and `VeltroxUI.Unloaded`, so a hub's own loops and connections stop when it unloads or runs
+    again. `VeltroxUI:Unload()` (same as `Destroy`).
+  - Settings page: **Unload script** button (asks first; `Unload = false` hides it).
+- The smoke test covers the hub tools and unloading (105 checks).
+
+### Changed
+- Keybinds show short key names (`LShift`, `LCtrl`, `1`).
+- A group (a row of buttons) shares its width among the visible elements only.
+
 ## 1.6.0
 
 ### Added

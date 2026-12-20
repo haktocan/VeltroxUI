@@ -87,6 +87,7 @@ return function(container, opts)
 		local changed = value ~= self.Value
 		self.Value = value
 		render(false)
+		if changed then self:_changed() end
 		if changed and not silent then Util.SafeCall(self.Callback, value) end
 	end
 	function self:Get() return self.Value end

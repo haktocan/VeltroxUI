@@ -463,6 +463,8 @@ function Window.new(library, opts)
 	end
 	watchViewport()
 	table.insert(self.Connections, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport))
+	-- KeybindList = true (or its options): the list of bound keys on screen from the start
+	if opts.KeybindList then self:KeybindList(type(opts.KeybindList) == "table" and opts.KeybindList or nil) end
 	return self
 end
 
@@ -927,6 +929,7 @@ function Window:SetDecorations(spec)
 			Seasonal.CardStyle(cfg, { Hat = true, Lights = false, Holly = false, SnowCap = false }), { Scale = 0.5 })
 	end
 	if self._watermark and self._watermark.Decorate then Seasonal.Safe(self._watermark.Decorate) end
+	if self._keyList and self._keyList.Decorate then Seasonal.Safe(self._keyList.Decorate) end
 	return self._decorations
 end
 
@@ -1146,6 +1149,14 @@ function Window:Watermark(opts)
 	self._watermark = wm
 	table.insert(self.Connections, { Disconnect = function() if bar.Parent then wm:Destroy() end end })
 	return wm
+end
+
+-- a small panel listing the bound keys (toggles with a Keybind, keybinds) and whether each is on;
+-- opts: Title, Position, Width. KeybindList(false) removes it.
+function Window:KeybindList(opts)
+	if self._keyList then self._keyList:Destroy() end
+	if opts == false then return nil end
+	return require("Window/KeyList")(self, opts)
 end
 
 function Window:SetTitle(t)
