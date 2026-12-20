@@ -952,9 +952,210 @@ def snow_cap():
     return left, mid, right
 
 
+# Garlands: a band along the top edge for the holidays without snow, so the light wire always lies
+# on something. Same pieces and corner shape as the snow cap.
+GARLAND_T = 22.0    # thickness above the window edge, in cap pixels (the wire hangs 17 above it)
+
+
+def band_render(width, top_fn, bottom_fn, paint, extras, decorate, seed):
+    """Render a band piece at 4x. paint(x, y, top, bottom) -> rgb; extras(draw) adds shapes to the
+    band's outline; decorate(img) draws on top. Coordinates are in cap pixels (multiply by SS)."""
+    W, H = width * SS, CAP_H * SS
+    mask = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(mask)
+    tops, bots = [], []
+    for X in range(W):
+        x = (X + 0.5) / SS
+        top, bot = top_fn(x), bottom_fn(x)
+        tops.append(top)
+        bots.append(bot)
+        if bot > top:
+            d.line((X, top * SS, X, bot * SS), fill=255)
+    if extras:
+        extras(d)
+    mask = mask.filter(ImageFilter.GaussianBlur(SS * 0.35))
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    px = img.load()
+    for Y in range(H):
+        y = (Y + 0.5) / SS
+        for X in range(W):
+            r, g, b = paint((X + 0.5) / SS, y, tops[X], bots[X])
+            px[X, Y] = (int(max(0, min(255, r))), int(max(0, min(255, g))), int(max(0, min(255, b))), 255)
+    img.putalpha(mask)
+    if decorate:
+        decorate(img)
+    alpha = img.split()[3]
+    sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sh.putalpha(alpha.point(lambda v: v * 80 // 255))
+    sh = sh.filter(ImageFilter.GaussianBlur(SS * 1.6))
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.alpha_composite(sh, (0, int(2.5 * SS)))
+    out.alpha_composite(img)
+    return out.resize((width, CAP_H), Image.LANCZOS)
+
+
+def garland(paint, every, ornament, thickness=None, blades=None, seed=1):
+    """Left end, tiling middle and right end of one garland. every = spacing of the ornaments along
+    the band (cap pixels, divides CAP_MID); ornament(draw, x, y) draws one at 4x around (x, y)."""
+    r = 51.0
+    thick = thickness or (lambda u: GARLAND_T)
+
+    def edge(x):
+        if x >= r:
+            return CAP_EDGE
+        return CAP_EDGE + r - math.sqrt(max(0.0, r * r - (r - x) ** 2))
+
+    t0 = thick(0)
+    mid_w = CAP_MID + 2 * PAD
+
+    def mid_top(x):
+        return CAP_EDGE - thick((x - PAD) % CAP_MID)
+
+    def end_top(x):
+        if x >= CAP_END:
+            return CAP_EDGE - thick(x - CAP_END)
+        if x < 18:
+            return CAP_H + 10
+        f = max(0.0, min(1.0, (x - 18) / (CAP_END - 18))) ** 0.55
+        return edge(x) - (2.0 + (t0 - 2.0) * f)
+
+    def end_bottom(x):
+        return (CAP_EDGE if x >= CAP_END else edge(x)) + 2.2
+
+    # u = position along the band, repeating every CAP_MID; where u lands in each piece
+    def spots(kind, width):
+        out = []
+        for u0 in range(0, CAP_MID, every):
+            u = u0 + every / 2
+            for x in ((u + PAD, u + PAD - CAP_MID, u + PAD + CAP_MID) if kind == "mid" else (u + CAP_END, u + CAP_END - CAP_MID)):
+                if -8 < x < width + 8 and (kind == "mid" or x >= 34):
+                    out.append(x)
+        return out
+
+    def piece(kind, width, top_fn, bot_fn):
+        def extras(d):
+            if blades:
+                blades(d, kind, width, top_fn)
+
+        def deco(img):
+            dd = ImageDraw.Draw(img)
+            for x in spots(kind, width):
+                ornament(dd, x * SS, (CAP_EDGE - thick(0) * 0.48) * SS)
+        return band_render(width, top_fn, bot_fn, paint, extras, deco, seed)
+
+    mid = piece("mid", mid_w, mid_top, lambda x: CAP_EDGE + 2.2)
+    left = piece("end", CAP_END + PAD, end_top, end_bottom)
+    return left, mid, left.transpose(Image.FLIP_LEFT_RIGHT)
+
+
+def mix(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+
+def fabric(light, dark, trim, folds=True):
+    """Satin with gathered folds, a trim line along the top and the bottom."""
+    def paint(x, y, top, bot):
+        t = max(0.0, min(1.0, (y - top) / max(1.0, bot - top)))
+        if y - top < 2.4 or bot - y < 2.6:
+            c = mix(trim, tuple(v * 0.7 for v in trim), 0.0 if y - top < 2.4 else 0.6)
+            return c
+        k = 0.5 + 0.5 * math.cos((t - 0.35) * math.pi * 1.6)
+        c = mix(dark, light, k)
+        if folds:
+            f = 0.5 + 0.5 * math.sin(x / CAP_MID * math.tau * 12)
+            c = mix(c, tuple(v * 0.78 for v in c), f * 0.45)
+        return c
+    return paint
+
+
+def gold_coin(d, x, y):
+    R = 5.2 * SS
+    d.ellipse((x - R - SS, y - R - SS, x + R + SS, y + R + SS), fill=(120, 70, 10, 255))
+    d.ellipse((x - R, y - R, x + R, y + R), fill=(250, 200, 80, 255))
+    d.ellipse((x - R * 0.6, y - R * 0.7, x + R * 0.1, y - R * 0.05), fill=(255, 236, 160, 255))
+    h = 1.5 * SS
+    d.rectangle((x - h, y - h, x + h, y + h), fill=(150, 30, 26, 255))
+
+
+def gold_star(d, x, y):
+    d.polygon(star_points(x, y + 0.4 * SS, 6.6 * SS, 2.8 * SS), fill=(120, 76, 14, 255))
+    d.polygon(star_points(x, y, 5.6 * SS, 2.3 * SS), fill=(252, 214, 110, 255))
+
+
+def small_heart(d, x, y):
+    pts = heart_points(x, y - 0.6 * SS, 5.4 * SS) if "heart_points" in globals() else None
+    if pts:
+        d.polygon(pts, fill=(150, 20, 50, 255))
+        d.polygon(heart_points(x, y - 0.9 * SS, 4.4 * SS), fill=(235, 40, 80, 255))
+    else:
+        d.ellipse((x - 4 * SS, y - 4 * SS, x + 4 * SS, y + 4 * SS), fill=(235, 40, 80, 255))
+
+
+def candy_dot(d, x, y):
+    R = 3.6 * SS
+    d.ellipse((x - R - SS, y - R - SS, x + R + SS, y + R + SS), fill=(40, 10, 30, 255))
+    d.ellipse((x - R, y - R, x + R, y + R), fill=(255, 140, 30, 255))
+    d.ellipse((x - R * 0.5, y - R * 0.6, x, y - R * 0.1), fill=(255, 214, 150, 255))
+
+
+FLOWER_COLORS = [(255, 176, 214), (255, 232, 120), (196, 170, 255), (255, 255, 255), (150, 214, 255)]
+
+
+def grass_flower(d, x, y, i=[0]):
+    c = FLOWER_COLORS[i[0] % len(FLOWER_COLORS)]
+    i[0] += 1
+    y = y - 3.5 * SS
+    for k in range(5):
+        a = k / 5 * math.tau - math.pi / 2
+        px, py = x + math.cos(a) * 2.6 * SS, y + math.sin(a) * 2.6 * SS
+        d.ellipse((px - 2.2 * SS, py - 2.2 * SS, px + 2.2 * SS, py + 2.2 * SS), fill=c + (255,))
+    d.ellipse((x - 1.5 * SS, y - 1.5 * SS, x + 1.5 * SS, y + 1.5 * SS), fill=(250, 190, 60, 255))
+
+
+def grass_blades(d, kind, width, top_fn):
+    rng = random.Random(41)
+    period = []
+    u = 0.0
+    while u < CAP_MID:
+        period.append((u, rng.uniform(4, 11), rng.uniform(-3, 3)))
+        u += rng.uniform(3.2, 5.2)
+    for (u, h, lean) in period:
+        for x in ((u + PAD, u + PAD - CAP_MID, u + PAD + CAP_MID) if kind == "mid" else (u + CAP_END, u + CAP_END - CAP_MID)):
+            if -6 < x < width + 6 and (kind == "mid" or x >= 26):
+                base = top_fn(min(max(x, 0.0), width - 0.01)) + 1.5
+                if base > CAP_H:
+                    continue
+                d.polygon([((x - 1.7) * SS, base * SS), ((x + 1.7) * SS, base * SS), ((x + lean) * SS, (base - h) * SS)], fill=255)
+
+
+def grass_paint(x, y, top, bot):
+    t = max(0.0, min(1.0, (y - (CAP_EDGE - GARLAND_T - 8)) / (GARLAND_T + 10)))
+    c = mix((150, 222, 110), (46, 116, 52), t ** 0.9)
+    stripe = 0.5 + 0.5 * math.sin(x * 2.7 + math.sin(x * 0.7) * 2)
+    return mix(c, tuple(v * 0.85 for v in c), stripe * 0.25)
+
+
+GARLANDS = {
+    # name: (paint, ornament spacing, ornament, extra shapes)
+    "grass": (grass_paint, 40, grass_flower, grass_blades),
+    "silk": (fabric((236, 52, 46), (128, 12, 18), (246, 196, 72)), 60, gold_coin, None),
+    "gold": (fabric((30, 132, 108), (8, 62, 52), (240, 196, 90)), 45, gold_star, None),
+    "ribbon": (fabric((255, 164, 200), (214, 70, 124), (255, 236, 244)), 45, small_heart, None),
+    "night": (fabric((96, 46, 128), (34, 14, 48), (255, 140, 30)), 40, candy_dot, None),
+}
+
+
+def garlands():
+    out = {}
+    for name, (paint, every, ornament, blades) in GARLANDS.items():
+        thick = (lambda u: GARLAND_T - 2) if blades else None
+        out[name] = garland(paint, every, ornament, thickness=thick, blades=blades, seed=len(name))
+    return out
+
+
 # Atlas: every picture in one file, so a hub downloads one small image ----------------------------
 # Keep in step with ATLAS and AtlasFile in src/Core/Seasonal.lua.
-ATLAS_FILE = "atlas-4.png"
+ATLAS_FILE = "atlas-5.png"
 ATLAS = {
     "santa-hat": (4, 4, 128, 128),
     "holly": (140, 4, 128, 128),
@@ -981,10 +1182,16 @@ ATLAS = {
     "crescent": (140, 540, 128, 128),
     "fanoos": (276, 540, 128, 128),
 }
+# the garlands: one row each, laid out like the snow cap
+for _i, _name in enumerate(("grass", "silk", "gold", "ribbon", "night")):
+    _y = 676 + _i * 52
+    ATLAS[_name + "-left"] = (4, _y, CAP_END, CAP_H)
+    ATLAS[_name + "-middle"] = (68 + PAD, _y, CAP_MID, CAP_H)
+    ATLAS[_name + "-right"] = (440 + PAD, _y, CAP_END, CAP_H)
 
 
 def atlas():
-    sheet = Image.new("RGBA", (512, 672), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (512, 936), (0, 0, 0, 0))
 
     def put(name, img):
         x, y, w, h = ATLAS[name]
@@ -998,6 +1205,10 @@ def atlas():
     sheet.alpha_composite(left, (ATLAS["cap-left"][0], ATLAS["cap-left"][1]))
     sheet.alpha_composite(mid, (ATLAS["cap-middle"][0] - PAD, ATLAS["cap-middle"][1]))
     sheet.alpha_composite(right, (ATLAS["cap-right"][0] - PAD, ATLAS["cap-right"][1]))
+    for name, (left, mid, right) in garlands().items():
+        sheet.alpha_composite(left, (ATLAS[name + "-left"][0], ATLAS[name + "-left"][1]))
+        sheet.alpha_composite(mid, (ATLAS[name + "-middle"][0] - PAD, ATLAS[name + "-middle"][1]))
+        sheet.alpha_composite(right, (ATLAS[name + "-right"][0] - PAD, ATLAS[name + "-right"][1]))
     # a new name whenever the art changes: players keep a cached copy of the old file
     sheet.save(os.path.join(OUT, ATLAS_FILE), optimize=True)
     print(ATLAS_FILE, sheet.size, os.path.getsize(os.path.join(OUT, ATLAS_FILE)), "bytes")

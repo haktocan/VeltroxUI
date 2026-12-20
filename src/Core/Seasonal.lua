@@ -27,6 +27,8 @@
 --       Glow = true,               -- coloured light from the bulbs falls on the window
 --       Sparkles = true,           -- tiny glints around the bulbs
 --       SnowCap = true,            -- snow piled up along the top edge
+--       Garland = "grass",         -- without snow, the band the lights hang on: "grass" | "silk" |
+--                                  -- "gold" | "ribbon" | "night" | false
 --       Swing = true,              -- bulbs and hat swing when the window moves or the mouse brushes them
 --       Bats = true,               -- (Halloween) bats fly past now and then
 --       Fireworks = true,          -- (NewYear) fireworks behind the window
@@ -38,7 +40,7 @@
 --   VeltroxUI.Seasonal.Calendar          -- the dates above; remove an entry to skip that season
 --   VeltroxUI.Seasonal.TimeOffset = 3600 -- seconds added to the clock (try a season or the countdown)
 --
--- All the pictures are in one small file (assets/seasonal/atlas-4.png), downloaded once while the
+-- All the pictures are in one small file (assets/seasonal/atlas-5.png), downloaded once while the
 -- library loads and then read from disk. It needs getcustomasset; without it the bulbs are drawn
 -- with frames and the snowflakes are round. A decoration that fails never stops the hub.
 
@@ -69,32 +71,32 @@ Seasonal.Presets = {
 	NewYear = newYear,
 	Halloween = {
 		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 18,
-		Mode = "Twinkle", Glow = true, Sparkles = false, SnowCap = false, Bats = true,
+		Mode = "Twinkle", Glow = true, Sparkles = false, SnowCap = false, Garland = "night", Bats = true,
 		Left = "pumpkin", Right = "web", Bulbs = { 5, 6, 3 }, Falling = "leaves", Theme = "Halloween",
 		WireColor = Color3.fromRGB(28, 20, 30),
 	},
 	Valentine = {
 		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 20,
 		Mode = "Fade", Glow = true, Sparkles = true, SnowCap = false,
-		Left = "heart-bow", Right = "hearts", Bulbs = { 2, 7, 8, 7 }, Falling = "hearts", Theme = "Valentine",
+		Left = "heart-bow", Right = "hearts", Bulbs = { 2, 7, 8, 7 }, Falling = "hearts", Theme = "Valentine", Garland = "ribbon",
 		WireColor = Color3.fromRGB(58, 24, 36),
 	},
 	Easter = {
 		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 18,
 		Mode = "Fade", Glow = true, Sparkles = true, SnowCap = false,
-		Left = "egg", Right = "bunny", Bulbs = { 1, 7, 3, 4, 6 }, Falling = "petals", Theme = "Spring",
+		Left = "egg", Right = "bunny", Bulbs = { 1, 7, 3, 4, 6 }, Falling = "petals", Theme = "Spring", Garland = "grass",
 		WireColor = Color3.fromRGB(46, 70, 44),
 	},
 	LunarNewYear = {
 		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 16,
 		Mode = "Chase", Glow = true, Sparkles = true, SnowCap = false, Fireworks = true,
-		Left = "lantern", Right = "blossom", Bulbs = { 2, 1, 2, 5 }, Falling = "blossoms", Theme = "Lunar",
+		Left = "lantern", Right = "blossom", Bulbs = { 2, 1, 2, 5 }, Falling = "blossoms", Theme = "Lunar", Garland = "silk",
 		WireColor = Color3.fromRGB(70, 22, 16),
 	},
 	EidFitr = {
 		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 16,
 		Mode = "Twinkle", Glow = true, Sparkles = true, SnowCap = false,
-		Left = "crescent", Right = "fanoos", Bulbs = { 1, 3, 8, 1 }, Falling = "stars", Theme = "Eid",
+		Left = "crescent", Right = "fanoos", Bulbs = { 1, 3, 8, 1 }, Falling = "stars", Theme = "Eid", Garland = "gold",
 		WireColor = Color3.fromRGB(70, 56, 24),
 	},
 }
@@ -246,6 +248,7 @@ function Seasonal.Normalize(spec)
 	if out.Snow ~= false and not table.find(Seasonal.SnowLayers, out.Snow) then out.Snow = false end
 	if out.Twinkle == false then out.Mode = "Steady" end -- 1.5 beta option
 	if not table.find(Seasonal.Modes, out.Mode) then out.Mode = "Twinkle" end
+	if out.Garland ~= nil and not Seasonal.Garlands[out.Garland] then out.Garland = false end
 	if not (out.Lights or out.Hat or out.Holly or out.Snow or out.SnowCap or out.Fireworks or out.Countdown) then return nil end
 	return out
 end
@@ -345,10 +348,20 @@ local ATLAS = {
 	["cap-middle"] = { 72, 348, 360, 48 },
 	["cap-right"] = { 444, 348, 52, 48 },
 }
+-- garlands, laid out like the snow cap, one row each (the band the lights hang on when there is
+-- no snow): Easter grass, Lunar New Year silk, the Eids' green and gold, a Valentine ribbon, Halloween
+Seasonal.Garlands = {}
+for i, name in ipairs({ "grass", "silk", "gold", "ribbon", "night" }) do
+	local y = 676 + (i - 1) * 52
+	ATLAS[name .. "-left"] = { 4, y, 52, 48 }
+	ATLAS[name .. "-middle"] = { 72, y, 360, 48 }
+	ATLAS[name .. "-right"] = { 444, y, 52, 48 }
+	Seasonal.Garlands[name] = true
+end
 Seasonal.Atlas = ATLAS
 
 -- players keep a downloaded copy: give the file a new name when the art changes
-Seasonal.AtlasFile = "atlas-4.png"
+Seasonal.AtlasFile = "atlas-5.png"
 
 local atlasId, atlasFor          -- content id of the atlas, and the URL it came from
 local waiting, loading, failedAt = {}, false, nil
@@ -748,11 +761,16 @@ end
 -- middle piece repeated along the edge and a right end. `corner` is the corner radius.
 local CAP_RADIUS = 51 -- corner radius drawn in the end pieces, in atlas pixels
 
-local function newCap(holder, corner)
+-- kind: "snow" (the snow cap) or the name of a garland; both use the same three pieces
+local function newCap(holder, corner, kind)
 	local C = {}
+	local prefix = (kind == nil or kind == "snow") and "cap" or kind
 	local k = corner / CAP_RADIUS          -- shown pixels per atlas pixel
 	local h, top, endW = 48 * k, -34 * k, 52 * k
-	local layer = frame({ Name = "SnowCap", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0), ZIndex = 1, Parent = holder })
+	local layer = frame({
+		Name = prefix == "cap" and "SnowCap" or "Garland", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 0),
+		ZIndex = 1, Parent = holder,
+	})
 	local pieces = 0
 	local id
 
@@ -771,10 +789,10 @@ local function newCap(holder, corner)
 		if n == pieces then return end
 		pieces = n
 		layer:ClearAllChildren()
-		piece("cap-left", UDim2.fromOffset(0, top), UDim2.fromOffset(endW, h))
-		piece("cap-right", UDim2.new(1, -endW, 0, top), UDim2.fromOffset(endW, h))
+		piece(prefix .. "-left", UDim2.fromOffset(0, top), UDim2.fromOffset(endW, h))
+		piece(prefix .. "-right", UDim2.new(1, -endW, 0, top), UDim2.fromOffset(endW, h))
 		for i = 0, n - 1 do
-			piece("cap-middle", UDim2.new(i / n, endW - 2 * endW * i / n, 0, top), UDim2.new(1 / n, -2 * endW / n + 1, 0, h))
+			piece(prefix .. "-middle", UDim2.new(i / n, endW - 2 * endW * i / n, 0, top), UDim2.new(1 / n, -2 * endW / n + 1, 0, h))
 		end
 	end
 	function C.Destroy()
@@ -815,8 +833,10 @@ local function decorateBox(holder, cfg, getWidth, o)
 	local s = o.Scale or 1
 	local box = {}
 	local cap
-	if cfg.SnowCap then
-		cap = newCap(holder, o.Corner or 18 * s)
+	-- snow along the top, or else (with the lights) the style's garland for the wire to lie on
+	local capKind = cfg.SnowCap and "snow" or (cfg.Lights and cfg.Garland and Seasonal.Garlands[cfg.Garland] and cfg.Garland) or nil
+	if capKind then
+		cap = newCap(holder, o.Corner or 18 * s, capKind)
 		cap.Width = getWidth()
 		cap.Build(cap.Width)
 	end

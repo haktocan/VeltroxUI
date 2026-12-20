@@ -20,6 +20,10 @@
     gold and green lights and falling stars (`Eid` theme).
   - `Seasonal.Dates` holds the dates of the holidays that move, to 2035. When two holidays meet the
     shorter one wins.
+- **Garlands:** without snow, the light wire now lies on a band along the top edge instead of over the
+  game behind the window: grass with flowers (Easter), red silk with gold coins (Lunar New Year), green
+  and gold with stars (the Eids), a pink ribbon with hearts (Valentine's Day), dark purple (Halloween).
+  `Garland = false` (or another name) in `SetDecorations` changes it.
 - **Small build:** `dist/main.min.lua`, the same code without comments and spaces (about 20% smaller,
   faster to download and compile). `dist/main.lua` stays the readable one.
 - **Docs site and theme builder** (`docs/`, for GitHub Pages): quick start, elements, a theme builder
@@ -27,15 +31,15 @@
 - **Roblox's own soft shadow** (`UIShadow`) under the window, dialogs, the key screen and notifications
   where the client has it (it follows the rounded corners and fades with them); the picture shadow
   stays for older clients. `Util.NativeEffects = false` turns it off.
-- The smoke test covers languages, saved positions, the shadow and the new holidays (147 checks), and
-  runs on both builds.
+- The smoke test covers languages, saved positions, the shadow, the new holidays and what the light
+  wire lies on (155 checks), and runs on both builds.
 
 ### Changed
 - The keybind list stays hidden on phones and tablets (no keyboard to press); `Mobile = true` shows it.
 - Spots players drag the open button, the watermark and the keybind list to are remembered in
   `<Config.Folder>/positions.json`; a spot that would be off screen on a smaller screen goes back to the usual place.
 - The keybind list shows a hub's translated titles and its own text in the player's language.
-- The holiday pictures moved to `assets/seasonal/atlas-4.png` (220 KB).
+- The holiday pictures moved to `assets/seasonal/atlas-5.png` (270 KB).
 
 ## 1.7.0
 

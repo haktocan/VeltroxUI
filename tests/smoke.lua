@@ -524,6 +524,9 @@ try("decorations", function()
 		if ctl then
 			check(style .. ": corner pictures", ctl.Hat and ctl.Hat.Parent and ctl.Holly and ctl.Holly.Parent)
 			check(style .. ": snowfall", ctl.Snow ~= nil and ctl.Snow.Parent ~= nil)
+			local under = S.Presets[style].SnowCap and "SnowCap" or "Garland"
+			check(style .. ": the light wire lies on the " .. (under == "SnowCap" and "snow" or "garland"),
+				waitFor(function() return win.Main:FindFirstChild(under, true) end, 2) ~= nil)
 			local bulbs = waitFor(function()
 				local n = 0
 				for _, x in ipairs(ctl.Root:GetDescendants()) do

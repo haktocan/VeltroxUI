@@ -777,6 +777,9 @@ version (nothing to change). The date picks the style:
 - the holiday's theme (`Christmas`, `Halloween`, `Valentine`, `Spring`, `Lunar`, `Eid`) if your script
   doesn't pick a `Theme`
 - the countdown speaks the player's [language](#-languages) and counts to the player's own midnight
+- the lights hang on snow at Christmas, and on a garland of their own the rest of the year: grass and
+  little flowers at Easter, red silk with gold coins at Lunar New Year, green and gold with stars for
+  the Eids, a pink ribbon with hearts on Valentine's Day, a dark purple band at Halloween
 - when two holidays meet, the shorter one wins (the Eids and Lunar New Year before the weeks of Christmas)
 
 All of the artwork is original and drawn by `tools/make_seasonal.py` (MIT, like the rest of the repo).
@@ -800,6 +803,8 @@ Window:SetDecorations({
 	Glow = true,                 -- the bulbs light up the window
 	Sparkles = true,
 	SnowCap = true,              -- snow along the top edge
+	Garland = "grass",           -- without snow, the band the lights hang on: "grass" | "silk" | "gold"
+	                             -- | "ribbon" | "night" | false (each holiday has its own)
 	Swing = true,                -- bulbs and hat swing when the window moves or the mouse brushes them
 	Fireworks = true,            -- (NewYear, LunarNewYear) fireworks behind the window
 	Countdown = true,            -- (NewYear) time left to midnight in the title bar
@@ -821,7 +826,7 @@ VeltroxUI.Seasonal.TimeOffset = 3600 -- seconds added to the clock, to try a hol
 Players can pick the holiday (or Auto), switch the decorations, the snowfall and the light effect in
 `Window:SettingsTab()` (Holiday section), and their choice is saved. Animations off
 (`SetAnimationSpeed(0)`) keeps the lights on but still and hides the snow and fireworks. All the pictures
-are in one file (220 KB) that starts downloading as soon as the library loads and is kept on disk for the
+are in one file (270 KB) that starts downloading as soon as the library loads and is kept on disk for the
 next run. It needs `getcustomasset`; without it the bulbs are drawn with frames and the snowflakes are
 round. A decoration that fails only prints a warning: the window, key screen and notifications always open.
 
@@ -961,7 +966,7 @@ node build.js --check  # check only
 Before a release, run the smoke test in an executor. It opens a test window and goes through the key
 screen (in its own folder, so your saved keys stay as they are), every element, the hub tools,
 notifications, minimize, the settings page, languages, saved positions, all eight holidays, the dates
-and unloading, then prints PASS or FAIL for each check (147 checks). Run it on both builds:
+and unloading, then prints PASS or FAIL for each check (155 checks). Run it on both builds:
 
 ```lua
 getgenv().VeltroxSmoke = { Source = "dist/main.min.lua" }  -- a file in the workspace, or a link
@@ -981,7 +986,7 @@ assets/               Veltrox brand images and screenshots
 assets/sounds/       built-in sounds (made by tools/make_sounds.py)
 tools/gif2sheet.py    GIF → spritesheet converter
 tools/make_sounds.py  generates the built-in sounds (numpy + ffmpeg)
-tools/make_seasonal.py draws the holiday pictures and packs them into assets/seasonal/atlas-4.png
+tools/make_seasonal.py draws the holiday pictures and packs them into assets/seasonal/atlas-5.png
 tests/smoke.lua       the release smoke test (run it in an executor)
 ```
 
