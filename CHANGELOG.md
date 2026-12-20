@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.6.0
+
+### Added
+- **Holidays all year:** the decorations now follow the calendar. `Decorations = "Auto"` (the default)
+  picks the style of the day, so existing scripts get them without changes:
+  - **New Year** (31 December - 1 January): the Christmas decorations plus small fireworks around the
+    window and a countdown to midnight in the title bar that turns into "Happy New Year 2027!" with a
+    bigger fireworks show when the clock passes midnight. The text follows the player's language
+    (English, Turkish, Spanish, Portuguese, German, French, Russian; `Seasonal.Text` sets your own).
+  - **Halloween** (24 October - 1 November): orange, purple and green bulbs, a jack-o'-lantern, a spider
+    web, falling leaves and bats flying past.
+  - **Valentine's Day** (10 - 15 February): red and pink bulbs, a heart with a bow, hearts floating up.
+- `Halloween` and `Valentine` themes, used in their season when the script picks no theme.
+- Settings page: a **Season** choice (Auto, Christmas, New Year, Halloween, Valentine's Day).
+- `VeltroxUI:Season()`, `Window:Celebrate(seconds)`, `Seasonal.Calendar`, `Seasonal.TimeOffset` (try a
+  holiday on any day) and `Seasonal.Speed` (slow motion, for recording).
+- `tests/smoke.lua`: a release test that runs in an executor and checks the key screen, every element,
+  notifications, minimize, the settings page, the holidays and the dates (76 checks).
+- An animated GIF in the README: the lights swinging while the window is dragged.
+
+### Changed
+- All the holiday pictures are in `assets/seasonal/atlas-3.png` (140 KB, with three new bulb colours);
+  `atlas.png` and `atlas-2.png` stay for 1.5.1 and 1.5.2.
+- Cards with a close button in the corner (key screen) leave out pictures that would hang over it.
+
+### Fixed
+- The New Year countdown counts to the player's own midnight (Roblox reads `os.time{...}` as UTC, which
+  would have put midnight hours off).
+
 ## 1.5.2
 
 ### Added

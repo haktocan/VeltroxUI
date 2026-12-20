@@ -269,6 +269,7 @@ function Window.new(library, opts)
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(92, 0), Size = UDim2.new(1, -110, 1, 0), Parent = topbar,
 	})
 	Util.List(titleRow, 10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
+	self.TitleRow = titleRow
 	if opts.Icon then
 		Icons.Create(opts.Icon, { Size = 20, Color = "Accent", LayoutOrder = 1, Parent = titleRow })
 	end
@@ -604,18 +605,19 @@ function Window:_intro(intro, opts)
 		})
 	end
 
-	-- Christmas: a Santa hat on the logo and snow behind the splash
+	-- holidays: the season's picture on the logo (a Santa hat, a pumpkin...) and snow behind the splash
 	local festive = self:GetDecorations()
 	if festive then
 		local Seasonal = require("Core/Seasonal")
 		Seasonal.Safe(function()
 			if festive.Hat then
-				Seasonal.Picture("santa-hat", {
-					AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -42, 0, LOGO_Y - 46), Size = UDim2.fromOffset(62, 62),
-					Rotation = -22, ZIndex = 5, Parent = group,
+				local c = Seasonal.Corners[festive.Left or "santa-hat"] or Seasonal.Corners["santa-hat"]
+				Seasonal.Picture(festive.Left or "santa-hat", {
+					AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -42, 0, LOGO_Y - 46), Size = UDim2.fromOffset(c.Size, c.Size),
+					Rotation = c.Tilt + 2, ZIndex = 5, Parent = group,
 				})
 			end
-			if festive.Snow then Seasonal.Snowfall(root, 46, 1) end
+			if festive.Snow then Seasonal.Snowfall(root, 46, 1, festive.Falling) end
 		end)
 	end
 
@@ -905,11 +907,13 @@ function Window:SettingsTab(opts)
 	return require("Window/Settings")(self, opts)
 end
 
--- Christmas decorations: string lights, Santa hat, holly and snow (see Core/Seasonal.lua).
--- SetDecorations("Christmas" | "Auto" | { Lights, Hat, Holly, Snow, Mode, ... } | false); nil = the default
+-- Holiday decorations: string lights, corner pictures and snow (see Core/Seasonal.lua).
+-- SetDecorations("Auto" | "Christmas" | "NewYear" | "Halloween" | "Valentine" | { Style, Lights, Snow, ... } | false)
+-- nil = the default
 function Window:SetDecorations(spec)
 	local Seasonal = require("Core/Seasonal")
 	if spec == nil then spec = Seasonal.Default end
+	self._decorationSpec = spec
 	if self._decorations then Seasonal.Safe(self._decorations.Destroy, self._decorations) end
 	if self._openerDecorations then Seasonal.Safe(self._openerDecorations.Destroy, self._openerDecorations) self._openerDecorations = nil end
 	-- a decoration that fails only warns: the window itself always opens
@@ -920,7 +924,7 @@ function Window:SetDecorations(spec)
 	-- a little hat on the open button too
 	if cfg and cfg.Hat and self.Opener then
 		self._openerDecorations = Seasonal.Safe(Seasonal.DecorateCard, self.Opener, nil,
-			{ Hat = true, Lights = false, Holly = false, Snow = false, SnowCap = false }, { Scale = 0.5 })
+			Seasonal.CardStyle(cfg, { Hat = true, Lights = false, Holly = false, SnowCap = false }), { Scale = 0.5 })
 	end
 	if self._watermark and self._watermark.Decorate then Seasonal.Safe(self._watermark.Decorate) end
 	return self._decorations
@@ -929,6 +933,11 @@ end
 -- the active decoration settings, or nil when none are showing
 function Window:GetDecorations()
 	return self._decorations and self._decorations.Config or nil
+end
+
+-- the midnight fireworks show, any time (when the New Year decorations are on)
+function Window:Celebrate(seconds)
+	if self._decorations and self._decorations.Celebrate then self._decorations:Celebrate(seconds) end
 end
 
 function Window:SelectTab(tab)
@@ -1096,8 +1105,9 @@ function Window:Watermark(opts)
 		if wm.Decorations then wm.Decorations:Destroy() wm.Decorations = nil end
 		local cfg = self:GetDecorations()
 		if cfg and cfg.Hat and bar.Parent then
-			wm.Decorations = require("Core/Seasonal").DecorateCard(bar, nil,
-				{ Hat = true, Lights = false, Holly = false, Snow = false, SnowCap = false }, { Scale = 0.42 })
+			local Seasonal = require("Core/Seasonal")
+			wm.Decorations = Seasonal.DecorateCard(bar, nil,
+				Seasonal.CardStyle(cfg, { Hat = true, Lights = false, Holly = false, SnowCap = false }), { Scale = 0.42 })
 		end
 	end
 	pcall(wm.Decorate) -- a decoration that fails never stops the watermark

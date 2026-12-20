@@ -12,7 +12,7 @@ local Sounds = require("Core/Sounds")
 local Seasonal = require("Core/Seasonal")
 
 local VeltroxUI = {
-	Version = "1.5.2",
+	Version = "1.6.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -24,7 +24,7 @@ local VeltroxUI = {
 	Gif = require("Core/Gif"), -- .Decode(data, opts, onFrame), .EncodePNG(...)
 	NotifyConfig = Notify, -- .Max, .Width, .Position
 	Sounds = Sounds, -- .Volume, .Notify, .UI, .Presets, .Play(src)
-	Seasonal = Seasonal, -- .IsChristmas(), .Presets, .BulbColors
+	Seasonal = Seasonal, -- .Season(), .Calendar, .Presets, .BulbColors, .TimeOffset
 	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
 }
 
@@ -78,12 +78,12 @@ function VeltroxUI:CreateWindow(opts)
 	opts = opts or {}
 	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
-	-- Christmas: decorations everywhere in season, and the Christmas theme when the script picked none
+	-- holidays: decorations everywhere in season, and the season's theme when the script picked none
 	local festive = Seasonal.Safe(Seasonal.Resolve, opts.Decorations)
 	if opts.Theme then
 		Theme.Set(opts.Theme, true)
-	elseif festive and not self._themeChosen and Theme.Themes.Christmas then
-		Theme.Set("Christmas", true)
+	elseif festive and not self._themeChosen and Theme.Themes[festive.Theme or "Christmas"] then
+		Theme.Set(festive.Theme or "Christmas", true)
 	end
 	if opts.IconType then Icons.SetType(opts.IconType) end
 	if opts.Font then Util.FontFamily = Util.ResolveFont(opts.Font) or Util.FontFamily end
@@ -214,6 +214,11 @@ end
 -- true from 1 December to 6 January (handy for seasonal content of your own)
 function VeltroxUI:IsChristmas()
 	return Seasonal.IsChristmas()
+end
+
+-- the holiday today: "Christmas", "NewYear", "Halloween", "Valentine" or nil (see Seasonal.Calendar)
+function VeltroxUI:Season()
+	return Seasonal.Season()
 end
 
 -- master volume: 0 - 1 (or 0 - 100)

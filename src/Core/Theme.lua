@@ -75,6 +75,22 @@ Theme.Themes = {
 		Placeholder = rgb(104, 122, 152), Toggle = rgb(44, 58, 84), Icon = rgb(206, 226, 255),
 		Overlay = rgb(7, 10, 17), Notification = rgb(16, 22, 35),
 	},
+	Halloween = {
+		Accent = rgb(255, 128, 32), AccentText = rgb(22, 12, 4),
+		Background = rgb(16, 11, 20), Topbar = rgb(16, 11, 20), Sidebar = rgb(16, 11, 20),
+		Content = rgb(23, 16, 29), Element = rgb(34, 24, 42), ElementHover = rgb(44, 31, 54),
+		Section = rgb(28, 20, 35), Text = rgb(248, 240, 232), SubText = rgb(178, 158, 176),
+		Placeholder = rgb(128, 110, 128), Toggle = rgb(52, 38, 62), Icon = rgb(255, 196, 140),
+		Highlight = rgb(176, 112, 255), Overlay = rgb(8, 5, 10), Notification = rgb(21, 15, 27),
+	},
+	Valentine = {
+		Accent = rgb(255, 84, 140), AccentText = rgb(255, 255, 255),
+		Background = rgb(22, 11, 17), Topbar = rgb(22, 11, 17), Sidebar = rgb(22, 11, 17),
+		Content = rgb(31, 16, 24), Element = rgb(44, 23, 34), ElementHover = rgb(56, 30, 44),
+		Section = rgb(37, 19, 29), Text = rgb(255, 242, 246), SubText = rgb(206, 160, 178),
+		Placeholder = rgb(150, 112, 128), Toggle = rgb(66, 36, 51), Icon = rgb(255, 196, 214),
+		Highlight = rgb(255, 196, 92), Overlay = rgb(10, 5, 8), Notification = rgb(28, 14, 22),
+	},
 	Light = {
 		Accent = rgb(37, 99, 235), AccentText = rgb(255, 255, 255),
 		Background = rgb(236, 237, 241), Topbar = rgb(236, 237, 241), Sidebar = rgb(236, 237, 241),
@@ -85,7 +101,7 @@ Theme.Themes = {
 	},
 }
 
-Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Christmas", "Frost", "Light" }
+Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Christmas", "Frost", "Halloween", "Valentine", "Light" }
 Theme.CurrentName = "Dark"
 Theme.Current = Theme.Themes.Dark
 Theme.StrokeTransparency = { Dark = 0.93, Light = 0.9 }

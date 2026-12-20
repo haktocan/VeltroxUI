@@ -451,12 +451,12 @@ function KeySystem.Prompt(gui, opts)
 	closeBtn.MouseButton1Click:Connect(function() finish(false) end)
 	Util.MakeDraggable(header, card)
 
-	-- Christmas: lights, hat and holly on the card, snow behind it (Decorations = false turns them off)
+	-- holidays: lights and the corner pictures on the card, snow behind it (Decorations = false turns them off)
 	local Seasonal = require("Core/Seasonal")
 	local festive = Seasonal.Resolve(opts.Decorations)
 	if festive then
-		Seasonal.Safe(Seasonal.DecorateCard, card, scale, festive, { Corner = 20 })
-		if festive.Snow then Seasonal.Safe(Seasonal.Snowfall, overlay, 50, 0) end
+		Seasonal.Safe(Seasonal.DecorateCard, card, scale, Seasonal.CardStyle(festive), { Corner = 20 })
+		if festive.Snow then Seasonal.Safe(Seasonal.Snowfall, overlay, 50, 0, festive.Falling) end
 	end
 
 	-- open animation

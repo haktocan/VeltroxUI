@@ -2,9 +2,10 @@
 
     python tools/make_seasonal.py
 
-Writes assets/seasonal/: santa-hat.png, holly.png, snowflake.png, bulbs.png (five lit glass
-bulbs side by side), glow.png and sparkle.png. Every shape is drawn at 4x size and scaled down,
-which gives clean anti-aliased edges.
+Writes assets/seasonal/: santa-hat.png, holly.png, snowflake.png, bulbs.png (eight lit glass
+bulbs side by side), glow.png, sparkle.png, pumpkin.png, web.png, heart-bow.png, hearts.png,
+heart.png, leaf.png and bat.png, then packs them all into one atlas file. Every shape is drawn at
+4x size and scaled down, which gives clean anti-aliased edges.
 """
 import math
 import os
@@ -252,12 +253,15 @@ BULBS = [
     ((28, 184, 78), (200, 255, 196)),    # green
     ((36, 112, 250), (176, 224, 255)),   # blue
     ((255, 116, 22), (255, 222, 150)),   # orange
+    ((150, 56, 235), (226, 196, 255)),   # purple (Halloween)
+    ((255, 70, 160), (255, 204, 232)),   # pink (Valentine's)
+    ((236, 230, 214), (255, 255, 248)),  # warm white
 ]
 BULB_W, BULB_H = 40, 64
 
 
 def bulbs():
-    """Five C9 Christmas bulbs (socket + lit glass) in one strip, 40 x 64 each."""
+    """C9 bulbs (socket + lit glass) in one strip, 40 x 64 each, in the order of BULBS."""
     W, H = BULB_W * SS, BULB_H * SS
     sheet = Image.new("RGBA", (W * len(BULBS), H), (0, 0, 0, 0))
     cx = W / 2
@@ -341,6 +345,227 @@ def glow():
     os.makedirs(OUT, exist_ok=True)
     img.save(os.path.join(OUT, "glow.png"), optimize=True)
     print("glow.png", img.size)
+
+
+# Halloween and Valentine's ---------------------------------------------------------------------
+def heart_points(cx, cy, size, steps=160):
+    """Classic heart curve, `size` = half its width."""
+    pts = []
+    for i in range(steps):
+        t = i / steps * math.tau
+        x = 16 * math.sin(t) ** 3
+        y = -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))
+        pts.append((cx + x / 16 * size, cy + y / 16 * size))
+    return pts
+
+
+def glossy_heart(img, cx, cy, size, base, dark, angle=0.0):
+    """A shaded, glossy heart drawn onto img (4x canvas)."""
+    pts = transform([(x - cx, y - cy) for x, y in heart_points(cx, cy, size)], angle, cx, cy)
+    m = mask_of(img.size, lambda d: d.polygon(pts, fill=255))
+    fill(img, m.filter(ImageFilter.MaxFilter(5)), tuple(int(c * 0.45) for c in dark[:3]) + (255,))
+    fill(img, m, base)
+    fill(img, ImageChops.multiply(m, gradient(img.size, (0.6, 1), 0, 170)), dark)
+    hx, hy = transform([(-size * 0.45, -size * 0.38)], angle, cx, cy)[0]
+    r = size * 0.2
+    hl = mask_of(img.size, lambda d: d.ellipse((hx - r, hy - r * 0.7, hx + r, hy + r * 0.7), fill=230))
+    fill(img, ImageChops.multiply(m, hl.filter(ImageFilter.GaussianBlur(size * 0.08))), (255, 240, 244, 255))
+    return m
+
+
+def pumpkin():
+    """A carved jack-o'-lantern with a glowing face (sits on the top-left corner)."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    cx, cy = 512 * k, 600 * k
+    body = Image.new("L", img.size, 0)
+    ribs = [(-250, 205), (-130, 250), (0, 270), (130, 250), (250, 205)]
+    for dx, rw in ribs:
+        ImageDraw.Draw(body).ellipse((cx + (dx - rw) * k, cy - 300 * k, cx + (dx + rw) * k, cy + 290 * k), fill=255)
+    fill(img, body.filter(ImageFilter.MaxFilter(7)), (110, 40, 4, 255))
+    fill(img, body, (246, 128, 28, 255))
+    # ribs: darker grooves between the lobes and a rounded shade
+    for dx, rw in ribs[1:-1]:
+        for side in (-1, 1):
+            gx = cx + (dx + side * rw * 0.86) * k
+            groove = mask_of(img.size, lambda d: d.ellipse((gx - 26 * k, cy - 280 * k, gx + 26 * k, cy + 270 * k), fill=120))
+            fill(img, ImageChops.multiply(body, groove.filter(ImageFilter.GaussianBlur(18 * k))), (150, 58, 6, 255))
+    fill(img, ImageChops.multiply(body, gradient(img.size, (0.4, 1), 0, 160)), (140, 50, 4, 255))
+    hl = mask_of(img.size, lambda d: d.ellipse((cx - 330 * k, cy - 250 * k, cx - 170 * k, cy - 40 * k), fill=120))
+    fill(img, ImageChops.multiply(body, hl.filter(ImageFilter.GaussianBlur(40 * k))), (255, 214, 150, 255))
+    # carved face, glowing from inside
+    face = Image.new("L", img.size, 0)
+    fd = ImageDraw.Draw(face)
+    for ex in (-150, 150):
+        fd.polygon([(cx + (ex - 80) * k, cy - 40 * k), (cx + (ex + 80) * k, cy - 40 * k), (cx + ex * k, cy - 170 * k)], fill=255)
+    fd.polygon([(cx - 40 * k, cy + 30 * k), (cx + 40 * k, cy + 30 * k), (cx, cy - 40 * k)], fill=255)
+    mouth = [(cx - 250 * k, cy + 80 * k)]
+    for i, (mx, my) in enumerate([(-170, 130), (-120, 90), (-60, 150), (0, 100), (60, 150), (120, 90), (170, 130), (250, 80)]):
+        mouth.append((cx + mx * k, cy + my * k))
+    mouth += [(cx + 200 * k, cy + 200 * k), (cx + 90 * k, cy + 250 * k), (cx - 90 * k, cy + 250 * k), (cx - 200 * k, cy + 200 * k)]
+    fd.polygon(mouth, fill=255)
+    glow_mask = face.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(30 * k))
+    fill(img, ImageChops.multiply(body, glow_mask), (255, 200, 60, 255))
+    fill(img, face, (255, 214, 64, 255))
+    fill(img, ImageChops.multiply(face, gradient(img.size, (0, 1), 160, 0)), (255, 250, 200, 255))
+    # stem
+    stem = [(cx - 40 * k, cy - 280 * k), (cx + 40 * k, cy - 280 * k), (cx + 90 * k, cy - 410 * k), (cx + 40 * k, cy - 430 * k)]
+    sm = mask_of(img.size, lambda d: d.polygon(stem, fill=255))
+    fill(img, sm.filter(ImageFilter.MaxFilter(5)), (30, 40, 10, 255))
+    fill(img, sm, (96, 120, 40, 255))
+    fill(img, ImageChops.multiply(sm, gradient(img.size, (1, 0), 0, 150)), (50, 66, 18, 255))
+    curl = bezier((cx + 60 * k, cy - 380 * k), (cx + 200 * k, cy - 470 * k), (cx + 290 * k, cy - 330 * k), (cx + 200 * k, cy - 300 * k))
+    ImageDraw.Draw(img).line(curl, fill=(70, 110, 34, 255), width=int(14 * k))
+    finish(img, 256, "pumpkin.png")
+
+
+def web():
+    """A spider web in the top-right corner of the picture, with a small spider."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    ox, oy = S - 20 * k, 20 * k                 # the corner the web hangs from
+    angles = [math.pi / 2 + i * (math.pi / 2) / 6 for i in range(7)]   # straight down .. straight left
+    lines = Image.new("L", img.size, 0)
+    d = ImageDraw.Draw(lines)
+    w = int(7 * k)
+    for a in angles:
+        d.line((ox, oy, ox + math.cos(a) * 980 * k, oy + math.sin(a) * 980 * k), fill=235, width=w)
+    for r in (170, 320, 470, 620, 770, 900):
+        for a0, a1 in zip(angles, angles[1:]):
+            p0 = (ox + math.cos(a0) * r * k, oy + math.sin(a0) * r * k)
+            p1 = (ox + math.cos(a1) * r * k, oy + math.sin(a1) * r * k)
+            mid_a = (a0 + a1) / 2
+            sag = r * 0.82
+            pm = (ox + math.cos(mid_a) * sag * k, oy + math.sin(mid_a) * sag * k)
+            d.line(bezier(p0, pm, pm, p1, 20), fill=200, width=max(2, int(5 * k)))
+    # spider on a thread from the third ring
+    sx, sy = ox + math.cos(angles[3]) * 470 * k, oy + math.sin(angles[3]) * 470 * k
+    d.line((sx, sy, sx, sy + 230 * k), fill=220, width=max(2, int(4 * k)))
+    lines = lines.filter(ImageFilter.GaussianBlur(1.2 * k))
+    img.alpha_composite(Image.merge("RGBA", (Image.new("L", img.size, 236), Image.new("L", img.size, 238), Image.new("L", img.size, 245), lines)))
+    by = sy + 280 * k
+    spider = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    sd = ImageDraw.Draw(spider)
+    for side in (-1, 1):
+        for j, (lx, ly) in enumerate([(70, -50), (85, -10), (85, 30), (70, 70)]):
+            knee = (sx + side * lx * 0.6 * k, by + (ly - 40) * k)
+            foot = (sx + side * lx * 1.15 * k, by + (ly + 25) * k)
+            sd.line((sx, by, knee[0], knee[1], foot[0], foot[1]), fill=(26, 18, 30, 255), width=int(9 * k), joint="curve")
+    sd.ellipse((sx - 46 * k, by - 40 * k, sx + 46 * k, by + 60 * k), fill=(30, 20, 36, 255))
+    sd.ellipse((sx - 28 * k, by - 80 * k, sx + 28 * k, by - 24 * k), fill=(30, 20, 36, 255))
+    for ex in (-11, 11):
+        sd.ellipse((sx + (ex - 6) * k, by - 62 * k, sx + (ex + 6) * k, by - 50 * k), fill=(255, 90, 60, 255))
+    img.alpha_composite(spider)
+    finish(img, 256, "web.png")
+
+
+def heart_bow():
+    """A glossy red heart with a pink ribbon bow (sits on the top-left corner)."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    glossy_heart(img, 520 * k, 560 * k, 380 * k, (226, 34, 72, 255), (120, 8, 34, 255), angle=-0.12)
+    bx, by = 300 * k, 300 * k
+    for dx, dy, a in ((-120, -40, -0.5), (110, -70, 0.5)):
+        loop = [(x, y) for x, y in transform([(math.cos(t) * 120 * k, math.sin(t) * 60 * k) for t in [i / 40 * math.tau for i in range(40)]], a, bx + dx * k, by + dy * k)]
+        lm = mask_of(img.size, lambda d: d.polygon(loop, fill=255))
+        fill(img, lm.filter(ImageFilter.MaxFilter(5)), (140, 30, 80, 255))
+        fill(img, lm, (255, 120, 180, 255))
+        fill(img, ImageChops.multiply(lm, gradient(img.size, (0.3, 1), 0, 140)), (190, 50, 120, 255))
+    for tx, a in ((-60, 0.35), (70, -0.25)):
+        tail = transform([(-24 * k, 0), (24 * k, 0), (34 * k, 210 * k), (0, 180 * k), (-30 * k, 215 * k)], a, bx + tx * k, by + 10 * k)
+        tm = mask_of(img.size, lambda d: d.polygon(tail, fill=255))
+        fill(img, tm.filter(ImageFilter.MaxFilter(5)), (140, 30, 80, 255))
+        fill(img, tm, (242, 96, 160, 255))
+    km = mask_of(img.size, lambda d: d.ellipse((bx - 50 * k, by - 80 * k, bx + 50 * k, by + 20 * k), fill=255))
+    fill(img, km.filter(ImageFilter.MaxFilter(5)), (140, 30, 80, 255))
+    fill(img, km, (255, 140, 196, 255))
+    finish(img, 256, "heart-bow.png")
+
+
+def hearts():
+    """Three small hearts together (sits on the top-right corner)."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    glossy_heart(img, 600 * k, 380 * k, 230 * k, (255, 110, 170, 255), (170, 40, 100, 255), angle=0.35)
+    glossy_heart(img, 360 * k, 560 * k, 260 * k, (226, 34, 72, 255), (120, 8, 34, 255), angle=-0.2)
+    glossy_heart(img, 640 * k, 700 * k, 170 * k, (255, 196, 214, 255), (200, 110, 140, 255), angle=0.15)
+    finish(img, 256, "hearts.png")
+
+
+def tintable(img, name, size):
+    """Save a white picture (tinted in Roblox with ImageColor3)."""
+    img = img.resize(size, Image.LANCZOS)
+    os.makedirs(OUT, exist_ok=True)
+    img.save(os.path.join(OUT, name), optimize=True)
+    print(name, img.size)
+
+
+def heart_small():
+    S = 64 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    glossy_heart(img, S / 2, S * 0.52, S * 0.42, (255, 255, 255, 255), (196, 196, 196, 255))
+    tintable(img, "heart.png", (64, 64))
+
+
+def leaf():
+    """An autumn leaf, white with grey veins (tinted orange, red or brown)."""
+    S = 64 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    c = S / 2
+    pts = []
+    for i in range(121):
+        t = i / 120 * math.pi
+        r = S * 0.4 * math.sin(t) ** 0.9 * (1 + 0.06 * math.sin(t * 14))
+        pts.append((c + math.cos(t) * S * 0.44, c - r * 0.55))
+    for i in range(121):
+        t = math.pi - i / 120 * math.pi
+        r = S * 0.4 * math.sin(t) ** 0.9 * (1 + 0.06 * math.sin(t * 14 + 1))
+        pts.append((c + math.cos(t) * S * 0.44, c + r * 0.55))
+    pts = transform([(x - c, y - c) for x, y in pts], -0.6, c, c)
+    m = mask_of(img.size, lambda d: d.polygon(pts, fill=255))
+    fill(img, m, (255, 255, 255, 255))
+    fill(img, ImageChops.multiply(m, gradient(img.size, (0.5, 1), 0, 90)), (150, 150, 150, 255))
+    vein = transform([(-S * 0.5, 0), (S * 0.42, 0)], -0.6, c, c)
+    d = ImageDraw.Draw(img)
+    d.line(vein, fill=(170, 170, 170, 255), width=max(2, SS))
+    for f in (-0.2, 0.05, 0.25):
+        for side in (-1, 1):
+            a = transform([(S * f, 0), (S * (f + 0.12), side * S * 0.13)], -0.6, c, c)
+            d.line(a, fill=(185, 185, 185, 255), width=max(1, SS // 2))
+    tintable(img, "leaf.png", (64, 64))
+
+
+def bat():
+    """A bat with its wings spread (64 x 40)."""
+    W, H = 64 * SS, 40 * SS
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    c = W / 2
+    col = 255
+    sil = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(sil)
+    for side in (-1, 1):
+        wing = [(c, H * 0.42), (c + side * W * 0.18, H * 0.12), (c + side * W * 0.34, H * 0.18), (c + side * W * 0.49, H * 0.3)]
+        tips = [(0.49, 0.3), (0.42, 0.62), (0.33, 0.5), (0.25, 0.72), (0.15, 0.56), (0.06, 0.66)]
+        wing += [(c + side * W * x, H * y) for x, y in tips]
+        d.polygon(wing, fill=col)
+    d.ellipse((c - W * 0.07, H * 0.3, c + W * 0.07, H * 0.8), fill=col)
+    d.ellipse((c - W * 0.06, H * 0.16, c + W * 0.06, H * 0.42), fill=col)
+    for side in (-1, 1):
+        d.polygon([(c + side * W * 0.02, H * 0.2), (c + side * W * 0.055, H * 0.04), (c + side * W * 0.06, H * 0.24)], fill=col)
+    # a faint purple rim keeps the bat visible on dark windows
+    fill(img, sil.filter(ImageFilter.MaxFilter(7)).point(lambda v: v * 235 // 255), (168, 128, 214, 255))
+    fill(img, sil, (34, 22, 46, 255))
+    fill(img, ImageChops.multiply(sil, gradient((W, H), (0, 1), 110, 0)), (110, 80, 150, 255))
+    ed = ImageDraw.Draw(img)
+    for side in (-1, 1):
+        ed.ellipse((c + side * W * 0.025 - SS, H * 0.26 - SS, c + side * W * 0.025 + SS, H * 0.26 + SS), fill=(255, 120, 60, 255))
+    img = img.resize((64, 40), Image.LANCZOS)
+    img.save(os.path.join(OUT, "bat.png"), optimize=True)
+    print("bat.png", img.size)
 
 
 # Snow cap ---------------------------------------------------------------------------------------
@@ -446,28 +671,36 @@ def snow_cap():
 
 # Atlas: every picture in one file, so a hub downloads one small image ----------------------------
 # Keep in step with ATLAS and AtlasFile in src/Core/Seasonal.lua.
-ATLAS_FILE = "atlas-2.png"
+ATLAS_FILE = "atlas-3.png"
 ATLAS = {
     "santa-hat": (4, 4, 128, 128),
     "holly": (140, 4, 128, 128),
-    "bulbs": (276, 4, 200, 64),
-    "glow": (276, 76, 64, 64),
-    "sparkle": (348, 76, 32, 32),
-    "snowflake": (388, 76, 32, 32),
-    "cap-left": (4, 140, CAP_END, CAP_H),
-    "cap-middle": (68 + PAD, 140, CAP_MID, CAP_H),
-    "cap-right": (440 + PAD, 140, CAP_END, CAP_H),
+    "pumpkin": (276, 4, 128, 128),
+    "glow": (412, 4, 64, 64),
+    "sparkle": (412, 72, 32, 32),
+    "snowflake": (448, 72, 32, 32),
+    "leaf": (412, 108, 32, 32),
+    "heart": (448, 108, 32, 32),
+    "web": (4, 140, 128, 128),
+    "heart-bow": (140, 140, 128, 128),
+    "hearts": (276, 140, 128, 128),
+    "bat": (412, 144, 64, 40),
+    "bulbs": (4, 276, BULB_W * 8, BULB_H),
+    "cap-left": (4, 348, CAP_END, CAP_H),
+    "cap-middle": (68 + PAD, 348, CAP_MID, CAP_H),
+    "cap-right": (440 + PAD, 348, CAP_END, CAP_H),
 }
 
 
 def atlas():
-    sheet = Image.new("RGBA", (512, 188), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (512, 400), (0, 0, 0, 0))
 
     def put(name, img):
         x, y, w, h = ATLAS[name]
         sheet.alpha_composite(img.resize((w, h), Image.LANCZOS) if img.size != (w, h) else img, (x, y))
 
-    for name in ("santa-hat", "holly", "bulbs", "glow", "sparkle", "snowflake"):
+    for name in ("santa-hat", "holly", "bulbs", "glow", "sparkle", "snowflake", "pumpkin", "web",
+                 "heart-bow", "hearts", "heart", "leaf", "bat"):
         put(name, Image.open(os.path.join(OUT, name + ".png")).convert("RGBA"))
     left, mid, right = snow_cap()
     sheet.alpha_composite(left, (ATLAS["cap-left"][0], ATLAS["cap-left"][1]))
@@ -485,4 +718,11 @@ if __name__ == "__main__":
     bulbs()
     sparkle()
     glow()
+    pumpkin()
+    web()
+    heart_bow()
+    hearts()
+    heart_small()
+    leaf()
+    bat()
     atlas()

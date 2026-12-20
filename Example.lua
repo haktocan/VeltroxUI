@@ -40,12 +40,12 @@ local Window = VeltroxUI:CreateWindow({
 	Author = "VeltroxUI",
 	Icon = EMBLEM,
 	Logo = LOGO,
-	Theme = VeltroxUI:IsChristmas() and "Christmas" or "Veltrox", -- the Christmas theme in season
+	Theme = not VeltroxUI:Season() and "Veltrox" or nil, -- on holidays the library picks the holiday's theme
 	Size = UDim2.fromOffset(720, 480),
 	ToggleKey = Enum.KeyCode.RightShift,
 	Intro = { Title = "Veltrox Hub", Subtitle = "Loading your scripts...", Duration = 2 },
 	Profile = { Status = "Premium", StatusColor = "Accent" },
-	Decorations = "Auto", -- string lights, Santa hat, holly and snow from 1 December to 6 January
+	Decorations = "Auto", -- Christmas, New Year fireworks, Halloween and Valentine's Day, by the date
 	Config = { Folder = "VeltroxHub" },
 
 	-- Key system: the window is only built after a valid key.

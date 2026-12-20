@@ -30,8 +30,30 @@ local function snowLabel(layer)
 	return "Off"
 end
 
+local STYLE_LABELS = { "Auto (by date)", "Christmas", "New Year", "Halloween", "Valentine's Day" }
+local STYLE_VALUE = {
+	["Auto (by date)"] = "Auto", Christmas = "Christmas", ["New Year"] = "NewYear",
+	Halloween = "Halloween", ["Valentine's Day"] = "Valentine",
+}
+
 local function decorated(cfg)
 	return cfg ~= nil and (cfg.Lights or cfg.Hat or cfg.Holly) and true or false
+end
+
+local function styleLabel(style)
+	for label, v in pairs(STYLE_VALUE) do
+		if v == style then return label end
+	end
+	return STYLE_LABELS[1]
+end
+
+-- the holiday style the window follows: "Auto" (the date decides) or a style name
+local function styleOf(window)
+	if window._holidayStyle then return window._holidayStyle end
+	local spec = window._decorationSpec
+	if spec == nil or spec == "Auto" or spec == "auto" or (type(spec) == "table" and spec.Auto) then return "Auto" end
+	local base = window._decorationBase
+	return base and base.Style or "Auto"
 end
 
 local function animationName(speed)
@@ -78,6 +100,7 @@ return function(window, opts)
 		background = type(window._userBackground) == "string" and window._userBackground or "",
 		backgroundTransparency = window._backgroundTransparency or 0.35,
 		decorations = decorated(window:GetDecorations()),
+		holidayStyle = styleLabel(styleOf(window)),
 		snow = snowLabel(window:GetDecorations() and window:GetDecorations().Snow),
 		lightMode = window:GetDecorations() and window:GetDecorations().Mode or "Twinkle",
 	}
@@ -134,18 +157,43 @@ return function(window, opts)
 		end
 	end
 
-	-- decorations: true/false, snow: a SNOW_LABELS entry, mode: a light effect (nil keeps each)
-	local function applyHoliday(decorations, snow, mode)
+	-- decorations: true/false, snow: a SNOW_LABELS entry, mode: a light effect, styleName: a
+	-- STYLE_LABELS entry (nil keeps each)
+	local function applyHoliday(decorations, snow, mode, styleName)
 		local current = window:GetDecorations()
 		if decorations == nil then decorations = decorated(current) end
 		if snow == nil then snow = snowLabel(current and current.Snow) end
+		local base = window._decorationBase or {}
+		local style = styleName and STYLE_VALUE[styleName]
+		if style then
+			local oldTheme = Seasonal.Presets[base.Style or "Christmas"] and Seasonal.Presets[base.Style or "Christmas"].Theme
+			window._holidayStyle = style
+			local resolved = style == "Auto" and Seasonal.Season() or style
+			if not resolved then
+				window:SetDecorations(false) -- "Auto" on a day without a holiday
+				window._holidayStyle = style
+				return
+			end
+			base = Seasonal.Normalize({ Style = resolved }) or base
+			-- the theme came with the old holiday: switch it to the new one's
+			if oldTheme and Theme.CurrentName == oldTheme and base.Theme and Theme.Themes[base.Theme] and base.Theme ~= oldTheme then
+				lib:SetTheme(base.Theme)
+			end
+		end
+		local preset = Seasonal.Presets[base.Style or "Christmas"] or {}
 		local spec = {}
-		for k, v in pairs(window._decorationBase or {}) do spec[k] = v end
-		spec.Lights, spec.Hat, spec.Holly, spec.SnowCap = decorations, decorations, decorations, decorations
+		for k, v in pairs(base) do spec[k] = v end
+		spec.Lights, spec.Hat, spec.Holly = decorations, decorations, decorations
+		-- the extras of the style come and go with the decorations
+		spec.SnowCap = decorations and preset.SnowCap or false
+		spec.Fireworks = decorations and preset.Fireworks or false
+		spec.Countdown = decorations and preset.Countdown or false
+		spec.Bats = decorations and preset.Bats or false
 		spec.Snow = SNOW_LAYER[snow] or false
 		if mode then spec.Mode = mode end
 		spec.Auto = nil
 		window:SetDecorations(spec)
+		if window._holidayStyle == nil then window._holidayStyle = styleOf(window) end
 	end
 
 	local function setWatermark(on)
@@ -184,7 +232,9 @@ return function(window, opts)
 			end
 		end
 		if p.backgroundTransparency ~= nil then window:SetBackgroundTransparency(p.backgroundTransparency) end
-		if p.decorations ~= nil or p.snow ~= nil or p.lightMode ~= nil then applyHoliday(p.decorations, p.snow, p.lightMode) end
+		if p.decorations ~= nil or p.snow ~= nil or p.lightMode ~= nil or p.holidayStyle ~= nil then
+			applyHoliday(p.decorations, p.snow, p.lightMode, p.holidayStyle)
+		end
 		Sounds.Preload()
 	end
 	local function apply(p)
@@ -258,8 +308,17 @@ return function(window, opts)
 	if on("Holiday") then
 		local sec = tab:Section({ Title = "Holiday", Icon = "snowflake" })
 		local cfg = window:GetDecorations()
+		ui.holidayStyle = sec:Dropdown({
+			Title = "Season", Desc = "Auto follows the date: Christmas, New Year, Halloween, Valentine's Day",
+			Values = STYLE_LABELS, Default = styleLabel(styleOf(window)),
+			Callback = function(label)
+				if not label then return end
+				applyHoliday(nil, nil, nil, label)
+				set("holidayStyle", label)
+			end,
+		})
 		ui.decorations = sec:Toggle({
-			Title = "Christmas decorations", Desc = "String lights, a Santa hat and holly",
+			Title = "Decorations", Desc = "String lights and the holiday's pictures on the corners",
 			Default = decorated(cfg), FireOnStart = false,
 			Callback = function(v)
 				applyHoliday(v, nil)
@@ -267,7 +326,7 @@ return function(window, opts)
 			end,
 		})
 		ui.snow = sec:Dropdown({
-			Title = "Snow", Desc = "In front of the menu, behind it or over the whole screen",
+			Title = "Snowfall", Desc = "Snow, leaves or hearts: in front of the menu, behind it or over the whole screen",
 			Values = SNOW_LABELS, Default = snowLabel(cfg and cfg.Snow),
 			Callback = function(label)
 				if not label then return end
@@ -477,6 +536,7 @@ return function(window, opts)
 		quiet(ui.notifyPosition, spaced(Notify.Position))
 		quiet(ui.background, defaults.background)
 		quiet(ui.backgroundTransparency, defaults.backgroundTransparency)
+		quiet(ui.holidayStyle, defaults.holidayStyle)
 		quiet(ui.decorations, decorated(window:GetDecorations()))
 		quiet(ui.snow, snowLabel(window:GetDecorations() and window:GetDecorations().Snow))
 		quiet(ui.lightMode, window:GetDecorations() and window:GetDecorations().Mode or "Twinkle")

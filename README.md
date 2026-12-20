@@ -8,7 +8,7 @@
 
 Built-in key system · player settings page in one line · sounds · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements
 
-<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.5.2-3ED6E8?style=for-the-badge" alt="version"></a>
+<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.6.0-3ED6E8?style=for-the-badge" alt="version"></a>
 <img src="https://img.shields.io/badge/Luau-Roblox-00A2FF?style=for-the-badge&logo=roblox&logoColor=white" alt="Luau">
 <img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="platforms">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT"></a>
@@ -25,6 +25,13 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
 <table>
   <tr>
     <td colspan="2"><img src="assets/screenshots/christmas.png" alt="Christmas decorations"><p align="center"><b>🎄 Christmas: glowing string lights, a Santa hat, holly and snow on every screen</b></p></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="assets/screenshots/holiday-swing.gif" alt="Lights swinging while the window is dragged"><p align="center"><b>Drag the window and the lights swing, then settle</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="assets/screenshots/halloween.png" alt="Halloween decorations"><p align="center"><b>🎃 Halloween: a pumpkin, a web, falling leaves and bats</b></p></td>
+    <td width="50%"><img src="assets/screenshots/new-year.png" alt="New Year decorations"><p align="center"><b>🎆 New Year: fireworks and a countdown to midnight</b></p></td>
   </tr>
   <tr>
     <td width="50%"><img src="assets/screenshots/home.png" alt="Home tab"><p align="center"><b>Banner, stat cards and sections</b></p></td>
@@ -55,8 +62,8 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
 | 🎞 **Real GIF support** | GIFs are decoded in Luau and play anywhere an image goes: window background, banners, images, icons, notifications. Discord GIF links work too. |
 | 📱 **Responsive** | The window scales to fit any screen, re-fits on rotation, and has a draggable open button. Sliders and tooltips are touch-friendly. |
 | 🧩 **20+ elements** | Buttons, toggles, sliders, dropdowns, inputs, keybinds, color pickers, code blocks, images, progress bars, Discord cards, stat grids, music player and more. |
-| 🎄 **Christmas decorations** | Glass bulbs that twinkle and light up the window, a Santa hat, holly, sparkles and snow on the window, key screen, loading screen, notifications and open button. On by default in December, no code needed. |
-| 🎨 **Themes** | 8 built-in themes (including Christmas and Frost), custom themes, theme background images, live switching. |
+| 🎄 **Holiday decorations** | Christmas lights and snow, New Year fireworks with a countdown to midnight, Halloween pumpkins and bats, Valentine's hearts. On the window, key screen, loading screen, notifications and open button, picked by the date, no code needed. |
+| 🎨 **Themes** | 10 built-in themes (including Christmas, Frost, Halloween and Valentine), custom themes, theme background images, live switching. |
 | 🔔 **Rich notifications** | Sounds per type, images, buttons, click callbacks, hover-to-pause, 4 screen positions, and dialogs. |
 | 🔊 **Sounds** | 10 built-in sounds made for VeltroxUI, or any asset ID, link or file. Notification, click, toggle and tab sounds, with volume. |
 | 🔤 **Fonts and feel** | 13 fonts that switch live, window transparency, animation speed (or none). |
@@ -76,7 +83,7 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
 - [Sounds](#-sounds)
 - [Music player](#-music-player)
 - [Themes, fonts and backgrounds](#-themes-fonts-and-backgrounds)
-- [Christmas decorations](#-christmas-decorations)
+- [Holiday decorations](#-holiday-decorations)
 - [Configs](#-configs)
 - [GIFs, images and audio](#-gifs-images-and-audio)
 - [PC, mobile and tablet](#-pc-mobile-and-tablet)
@@ -324,7 +331,7 @@ local Settings = Window:SettingsTab()
 | Section | What players can change |
 | --- | --- |
 | Appearance | Theme, accent color (builds a `Custom` theme), font |
-| Holiday | Christmas decorations on/off, snow (off / in front / behind / whole screen), light effect |
+| Holiday | Season (Auto, Christmas, New Year, Halloween, Valentine's Day), decorations on/off, snowfall (off / in front / behind / whole screen), light effect |
 | Interface | UI scale, window transparency, animations (Off / Slow / Normal / Fast), toggle key, watermark |
 | Sounds | Sounds on/off, volume, notification sound, click sounds |
 | Notifications | Position, preview buttons |
@@ -581,7 +588,7 @@ about a day, so use GitHub raw links for tracks that should stay.
 
 ## 🎨 Themes, fonts and backgrounds
 
-Built-in themes: `Dark`, `Midnight`, `Vanta Red`, `Emerald`, `Violet`, `Christmas`, `Frost`, `Light`.
+Built-in themes: `Dark`, `Midnight`, `Vanta Red`, `Emerald`, `Violet`, `Christmas`, `Frost`, `Halloween`, `Valentine`, `Light`.
 
 ```lua
 VeltroxUI:AddTheme("Mine", {
@@ -608,55 +615,70 @@ Notification`. Keys you leave out are taken from `Dark`.
 
 ---
 
-## 🎄 Christmas decorations
+## 🎄 Holiday decorations
 
-From **1 December to 6 January** every VeltroxUI hub is decorated automatically, including scripts
-written before this version (nothing to change):
+Every VeltroxUI hub dresses up for the holidays by itself, including scripts written before this
+version (nothing to change). The date picks the style:
 
-- a string of glass bulbs along the top of the window; they twinkle, sway a little and their light
-  falls on the window, with tiny sparkles around them
-- the bulbs swing like real ones when you drag the window (and settle again), and sway when the mouse
-  brushes past them; the hat tips back when the window moves
-- a Santa hat on the top-left corner and holly on the top-right corner
-- snow piled up along the top edge, following the rounded corners
-- snow falling over the menu
-- the same lights, hat and snow on the **key screen**, a hat on the **loading screen** logo,
-  lights and a hat on **notifications** and a hat on the **open button** and watermark
-- the `Christmas` theme, if your script doesn't pick a `Theme`
+| Holiday | Dates | What shows |
+|---|---|---|
+| 🎄 **Christmas** | 1 December - 6 January | glass bulbs, a Santa hat, holly, snow falling and snow piled on top |
+| 🎆 **New Year** | 31 December - 1 January | Christmas, plus fireworks around the window and a countdown to midnight in the title bar that turns into "Happy New Year 2027!" |
+| 🎃 **Halloween** | 24 October - 1 November | orange, purple and green bulbs, a jack-o'-lantern, a spider web, falling leaves and bats flying past |
+| 💝 **Valentine's Day** | 10 - 15 February | red and pink bulbs, a heart with a bow, hearts floating up |
+
+<p align="center"><img src="assets/screenshots/holiday-swing.gif" alt="The lights swing when the window is dragged" width="760"></p>
+
+- the bulbs twinkle and their light falls on the window; they swing like real ones when you drag the
+  window and settle again, and sway when the mouse brushes past them
+- the same decorations on the **key screen**, the **loading screen**, **notifications**, the **open
+  button** and the watermark
+- the holiday's theme (`Christmas`, `Halloween`, `Valentine`) if your script doesn't pick a `Theme`
+- the countdown speaks the player's language (English, Turkish, Spanish, Portuguese, German, French,
+  Russian) and counts to the player's own midnight
 
 All of the artwork is original and drawn by `tools/make_seasonal.py` (MIT, like the rest of the repo).
 
 ```lua
 VeltroxUI:CreateWindow({
-	Decorations = "Auto",        -- the default: Christmas in season, nothing the rest of the year
-	-- Decorations = "Christmas",  -- always on
+	Decorations = "Auto",          -- the default: the holiday of the day, nothing the rest of the year
+	-- Decorations = "Halloween",  -- always this style: "Christmas" | "NewYear" | "Halloween" | "Valentine"
 	-- Decorations = false,        -- never
 })
 
 -- or choose every part
 Window:SetDecorations({
-	Lights = true, Hat = true, Holly = true,
-	Snow = "Front",              -- "Front" (over the menu) | "Back" (behind it) | "Screen" | false
+	Style = "Christmas",         -- the base the other options change
+	Lights = true,
+	Hat = true, Holly = true,    -- the left and right corner pictures
+	Snow = "Front",              -- snow, leaves or hearts: "Front" | "Back" | "Screen" | false
 	SnowAmount = 26,
 	Mode = "Twinkle",            -- "Twinkle" | "Chase" | "Fade" | "Steady"
 	Glow = true,                 -- the bulbs light up the window
 	Sparkles = true,
 	SnowCap = true,              -- snow along the top edge
 	Swing = true,                -- bulbs and hat swing when the window moves or the mouse brushes them
+	Fireworks = true,            -- (NewYear) fireworks behind the window
+	Countdown = true,            -- (NewYear) time left to midnight in the title bar
+	Bats = true,                 -- (Halloween) bats fly past now and then
 	Colors = { Color3.fromRGB(255, 80, 80), Color3.fromRGB(80, 255, 140) },  -- your own bulb colors
 })
 Window:GetDecorations()          -- the settings that are showing, or nil
-VeltroxUI:IsChristmas()          -- true from 1 December to 6 January
+Window:Celebrate(10)             -- the midnight fireworks show, any time (New Year style)
+VeltroxUI:Season()               -- "Christmas", "NewYear", "Halloween", "Valentine" or nil
 VeltroxUI.Seasonal.Default = false   -- before CreateWindow: no decorations unless a window asks for them
 VeltroxUI.Seasonal.Lite = true       -- fewer snowflakes and light updates (the default on phones and tablets)
+VeltroxUI.Seasonal.Calendar          -- the dates; remove an entry to skip that holiday
+VeltroxUI.Seasonal.Text = { Countdown = "New Year in %s", Greeting = "Happy New Year %d!" }  -- your own words
+VeltroxUI.Seasonal.TimeOffset = 3600 -- seconds added to the clock, to try a holiday or the countdown today
 ```
 
-Players can switch the decorations, the snow and the light effect in `Window:SettingsTab()` (Holiday
-section), and their choice is saved. Animations off (`SetAnimationSpeed(0)`) keeps the lights on but
-still and hides the snow. All the pictures are in one small file (61 KB) that starts downloading as soon
-as the library loads and is kept on disk for the next run. It needs `getcustomasset`; without it the
-bulbs are drawn with frames and the snowflakes are round. A decoration that fails only prints a
-warning: the window, key screen and notifications always open.
+Players can pick the holiday (or Auto), switch the decorations, the snowfall and the light effect in
+`Window:SettingsTab()` (Holiday section), and their choice is saved. Animations off
+(`SetAnimationSpeed(0)`) keeps the lights on but still and hides the snow and fireworks. All the pictures
+are in one file (140 KB) that starts downloading as soon as the library loads and is kept on disk for the
+next run. It needs `getcustomasset`; without it the bulbs are drawn with frames and the snowflakes are
+round. A decoration that fails only prints a warning: the window, key screen and notifications always open.
 
 ---
 
@@ -755,9 +777,12 @@ If a function is missing, that feature turns itself off. The rest of the library
     Success, Warning, Error, Click, Toggle, Tick, None. Kapatmak için `VeltroxUI:SetNotifySound(false)`.
 15. Tıklama sesleri: `VeltroxUI:SetUISounds(true)`. Ses seviyesi: `VeltroxUI:SetSoundVolume(0.5)`.
 16. Yazı tipi: `VeltroxUI:SetFont("Montserrat")`. Şeffaflık: `Window:SetTransparency(0.3)`.
-17. Yılbaşı süsleri: 1 Aralık - 6 Ocak arası her hub'da kendiliğinden çıkar (ışıklar, Noel Baba şapkası,
-    çobanpüskülü, kar). Eski scriptler de değiştirmeden çalışır. Kapatmak için `Decorations = false`,
-    her zaman açık için `Decorations = "Christmas"`. Işık efekti: `Window:SetDecorations({ Mode = "Chase" })`.
+17. Bayram süsleri tarihe göre kendiliğinden çıkar, eski scriptler de değiştirmeden çalışır:
+    Yılbaşı (1 Aralık - 6 Ocak: ışıklar, Noel Baba şapkası, kar), yılbaşı gecesi (31 Aralık - 1 Ocak:
+    havai fişekler ve başlıkta gece yarısına geri sayım, sonra "Mutlu Yıllar 2027!"), Cadılar Bayramı
+    (24 Ekim - 1 Kasım: balkabağı, örümcek ağı, yapraklar, yarasalar) ve Sevgililer Günü (10 - 15 Şubat:
+    kalpler). Kapatmak için `Decorations = false`, hep aynı süs için `Decorations = "Halloween"` gibi.
+    Işık efekti: `Window:SetDecorations({ Mode = "Chase" })`.
 
 Pencere varsayılan olarak **RightShift** ile gizlenip açılır. Mobilde ekrandaki butonla açılır.
 
@@ -771,6 +796,15 @@ node build.js          # bundles src/ into dist/main.lua and syntax-checks it an
 node build.js --check  # check only
 ```
 
+Before a release, run the smoke test in an executor. It opens a test window and goes through the key
+screen (in its own folder, so your saved keys stay as they are), every element, notifications,
+minimize, the settings page, the four holidays and the dates, then prints PASS or FAIL for each check:
+
+```lua
+getgenv().VeltroxSmoke = { Source = "dist/main.lua" }  -- a file in the workspace, or a link
+loadstring(readfile("tests/smoke.lua"))()
+```
+
 ```
 src/
   init.lua            library entry
@@ -782,6 +816,8 @@ assets/               Veltrox brand images and screenshots
 assets/sounds/       built-in sounds (made by tools/make_sounds.py)
 tools/gif2sheet.py    GIF → spritesheet converter
 tools/make_sounds.py  generates the built-in sounds (numpy + ffmpeg)
+tools/make_seasonal.py draws the holiday pictures and packs them into assets/seasonal/atlas-3.png
+tests/smoke.lua       the release smoke test (run it in an executor)
 ```
 
 Found a bug or want a feature? [Open an issue](https://github.com/haktocan/VeltroxUI/issues/new/choose).
