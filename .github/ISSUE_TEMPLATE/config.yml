@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 README
+    url: https://github.com/haktocan/VeltroxUI#readme
+    about: Quick start, every element and every option.
+  - name: ❓ README and FAQ
+    url: https://github.com/haktocan/VeltroxUI#-faq
+    about: Common questions are answered here.

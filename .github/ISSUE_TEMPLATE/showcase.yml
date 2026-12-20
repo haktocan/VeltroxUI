@@ -1,0 +1,32 @@
+name: 🌟 Show your hub
+description: Made something with VeltroxUI? Show it off
+title: "[Showcase] "
+labels: [showcase]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hubs shown here may get a spot in the README. Please don't post anything that breaks Roblox's rules or someone else's game.
+  - type: input
+    id: name
+    attributes:
+      label: Hub name
+    validations:
+      required: true
+  - type: textarea
+    id: shots
+    attributes:
+      label: Screenshots or a video
+      description: Drag files here. Hide names and avatars you don't want to share.
+    validations:
+      required: true
+  - type: textarea
+    id: about
+    attributes:
+      label: A few words about it
+      description: Which VeltroxUI features you used, anything you would like to see added.
+  - type: input
+    id: link
+    attributes:
+      label: Link (optional)
+      placeholder: https://...

@@ -6,6 +6,16 @@
 <title>VeltroxUI: Roblox UI library docs and theme builder</title>
 <meta name="description" content="VeltroxUI is a modern UI library for Roblox scripts: windows, tabs, every element, a key system, themes, 11 languages and holiday decorations. Docs and a live theme builder.">
 <link rel="icon" href="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/veltrox-emblem.png">
+<meta name="theme-color" content="#3ed6e8">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="VeltroxUI">
+<meta property="og:title" content="VeltroxUI: a modern UI library for Roblox script hubs">
+<meta property="og:description" content="Key system, one-line settings page, search that jumps to the setting, 11 languages, 25+ elements, PC, phone and tablet. Docs and a live theme builder.">
+<meta property="og:url" content="https://github.com/haktocan/VeltroxUI">
+<meta property="og:image" content="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 :root {
 	--bg: #0d0d10; --panel: #15151a; --panel2: #1c1c22; --line: rgba(255,255,255,.08);
@@ -17,7 +27,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 72px; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, "Segoe UI", Roboto, sans-serif; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-code { font-family: var(--mono); font-size: .92em; background: var(--panel2); padding: 1px 6px; border-radius: 6px; }
+code { font-family: var(--mono); font-size: .92em; background: var(--panel2); padding: 1px 6px; border-radius: 6px; overflow-wrap: anywhere; }
 h2 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
 h3 { font-size: 17px; margin: 22px 0 8px; }
 p { margin: 0 0 12px; color: var(--sub); }
@@ -58,6 +68,16 @@ section { padding: 56px 0 8px; }
 .tabs button { font: 600 13px system-ui, sans-serif; color: var(--sub); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
 .tabs button.on { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 .k { color: #c792ea; } .s { color: #a5e075; } .c { color: #6b6b7b; } .n { color: #f78c6c; } .f { color: #82aaff; }
+
+/* what's new */
+.newgif { display: block; width: 100%; max-width: 820px; margin: 18px auto 6px; border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.cap { text-align: center; font-size: 14px; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 22px; }
+.shots figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.shots img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line); }
+.shots figcaption { padding: 10px 14px 12px; font-size: 13.5px; color: var(--sub); }
+.shots figcaption b { display: block; color: var(--text); font-size: 14.5px; margin-bottom: 2px; }
+.shots figcaption code { font-size: 12px; }
 
 /* elements */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 18px; }
@@ -152,6 +172,7 @@ footer { border-top: 1px solid var(--line); padding: 24px 28px; color: var(--sub
 <nav class="nav">
 	<a class="brand" href="#top"><img src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/veltrox-emblem.png" alt="">VeltroxUI</a>
 	<div class="links">
+		<a href="#new">New in 1.8</a>
 		<a href="#start">Quick start</a>
 		<a href="#elements">Elements</a>
 		<a href="#themes">Theme builder</a>
@@ -166,8 +187,8 @@ footer { border-top: 1px solid var(--line); padding: 24px 28px; color: var(--sub
 		<div>
 			<span class="badge" id="ver">v1</span>
 			<h1>A clean, fast <span>Roblox UI</span> for your script hub</h1>
-			<p class="lead">Windows, tabs and every element you need, a key system, 13 themes, 11 languages and holiday
-				decorations. One line to load, works on PC, phone and tablet.</p>
+			<p class="lead">Windows, tabs and 25+ elements, a key system, search that jumps to the setting, 13 themes,
+				11 languages and holiday decorations. One line to load, works on PC, phone and tablet.</p>
 			<div class="facts">
 				<div><b id="nThemes">13</b>themes</div>
 				<div><b id="nLangs">11</b>languages</div>
@@ -177,6 +198,22 @@ footer { border-top: 1px solid var(--line); padding: 24px 28px; color: var(--sub
 		</div>
 		<img class="shot" src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/screenshots/home.png" alt="A VeltroxUI window">
 	</div>
+
+	<section id="new">
+		<h2>New in 1.8</h2>
+		<p class="lead">Search now finds the setting itself: type, click, and the window opens the right tab, section or
+			sub-tab and scrolls to it. Plus screen buttons for phones, a compact sidebar, columns, tables, a 3D preview and
+			more. <a href="https://github.com/haktocan/VeltroxUI/releases/tag/v1.8.0">Release notes</a></p>
+		<img class="newgif" src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/screenshots/search.gif" alt="Typing in the search box lists settings from every tab, and a click jumps to the one picked" loading="lazy">
+		<p class="cap">Search finds settings in every tab, section and sub-tab</p>
+		<div class="shots">
+			<figure><img src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/screenshots/compact.png" alt="Compact sidebar and screen buttons" loading="lazy"><figcaption><b>Compact sidebar and screen buttons</b>Fold the sidebar to icons; put toggles and live labels on the screen for phones. <code>ScreenButton = true</code></figcaption></figure>
+			<figure><img src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/screenshots/layout.png" alt="Columns and a Tabbox" loading="lazy"><figcaption><b>Columns and a Tabbox</b>Side-by-side columns that stack on phones, and cards with their own tabs. <code>Tab:Columns()</code></figcaption></figure>
+			<figure><img src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/screenshots/colorpicker.png" alt="See-through colours" loading="lazy"><figcaption><b>See-through colours</b>A transparency slider over a checkerboard, saved in configs. <code>Transparency = 0.3</code></figcaption></figure>
+			<figure><img src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/screenshots/confirm.png" alt="Buttons that ask first" loading="lazy"><figcaption><b>Buttons that ask first</b>An “Are you sure?” dialog whose button can be pressed after a wait. <code>Confirm = { Wait = 3 }</code></figcaption></figure>
+			<figure><img src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/screenshots/table-preview.png" alt="Tables and a 3D preview" loading="lazy"><figcaption><b>Tables and a 3D preview</b>Sortable tables, and a model or avatar you can turn and zoom. <code>Tab:Viewport({ ... })</code></figcaption></figure>
+		</div>
+	</section>
 
 	<section id="start">
 		<h2>Quick start</h2>
@@ -207,8 +244,8 @@ Main:<span class="f">Slider</span>({ Title = <span class="s">"WalkSpeed"</span>,
 	Callback = <span class="k">function</span>(v) <span class="k">end</span> })
 
 Window:<span class="f">SettingsTab</span>()               <span class="c">-- themes, language, configs, keybinds: one line</span></pre></div>
-		<p>Want to see everything at once? Run the showcase hub:
-			<code>loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/Example.lua"))()</code></p>
+		<p>Want to see everything at once? Run the showcase hub (demo key <code>VELTROX-DEMO</code>):</p>
+		<div class="code"><button class="copy">Copy</button><pre><span class="f">loadstring</span>(game:<span class="f">HttpGet</span>(<span class="s">"https://raw.githubusercontent.com/haktocan/VeltroxUI/main/Example.lua"</span>))()</pre></div>
 	</section>
 
 	<section id="elements">
@@ -300,6 +337,7 @@ VeltroxUI:<span class="f">SetLanguage</span>(<span class="s">"tr"</span>)
 
 <footer>
 	VeltroxUI is free and open source (MIT). <a href="https://github.com/haktocan/VeltroxUI">Source on GitHub</a> ·
+	<a href="https://github.com/haktocan/VeltroxUI/releases">Releases</a> ·
 	<a href="https://github.com/haktocan/VeltroxUI/blob/main/CHANGELOG.md">Changelog</a> ·
 	<a href="https://github.com/haktocan/VeltroxUI/issues">Report a bug</a>
 </footer>

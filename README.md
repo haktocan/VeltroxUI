@@ -4,19 +4,59 @@
 
 # VeltroxUI
 
-**A modern, fast and themeable UI library for Roblox script hubs.**
+### A modern, fast and themeable UI library for Roblox script hubs
 
-Built-in key system · player settings page in one line · 11 languages · sounds · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements
+Key system built in · player settings page in one line · search that jumps to the setting · 11 languages<br>
+25+ elements · screen buttons for phones · sounds · GIFs anywhere · holiday decorations all year
 
-<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.8.0-3ED6E8?style=for-the-badge" alt="version"></a>
+<a href="https://github.com/haktocan/VeltroxUI/releases/latest"><img src="https://img.shields.io/github/v/release/haktocan/VeltroxUI?style=for-the-badge&color=3ED6E8&label=version" alt="latest version"></a>
 <img src="https://img.shields.io/badge/Luau-Roblox-00A2FF?style=for-the-badge&logo=roblox&logoColor=white" alt="Luau">
-<img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="platforms">
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT"></a>
+<img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="PC, mobile and tablet">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT license"></a>
 <a href="https://github.com/haktocan/VeltroxUI/stargazers"><img src="https://img.shields.io/github/stars/haktocan/VeltroxUI?style=for-the-badge&color=F5A623" alt="stars"></a>
 
-[**Website**](https://veltroxtr.vercel.app/) · [**Docs & theme builder**](https://haktocan.github.io/VeltroxUI/) · [**Quick start**](#-quick-start) · [**Key System**](#-key-system) · [**Settings page**](#-settings-page-one-line) · [**Elements**](#-elements) · [**Sounds**](#-sounds) · [**Changelog**](CHANGELOG.md)
+[**Quick start**](#-quick-start) · [**Elements**](#-elements) · [**Key System**](#-key-system) · [**Settings page**](#-settings-page-one-line) · [**FAQ**](#-faq) · [**Releases**](https://github.com/haktocan/VeltroxUI/releases) · [**Changelog**](CHANGELOG.md)
 
 </div>
+
+```lua
+local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.min.lua"))()
+```
+
+---
+
+## 🚀 New in 1.8
+
+<p align="center"><img src="assets/screenshots/search.gif" alt="Typing in the search box lists settings from every tab, and a click jumps to the one picked" width="760"></p>
+<p align="center"><b>🔍 Search finds the setting itself, in any tab, section or sub-tab, and jumps to it</b></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="assets/screenshots/compact.png" alt="Compact sidebar with a screen button and a live label"><p align="center"><b>Compact sidebar, screen buttons for phones and live labels</b></p></td>
+    <td width="50%"><img src="assets/screenshots/layout.png" alt="Two columns and a Tabbox"><p align="center"><b>Columns and a Tabbox (a card with its own tabs)</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="assets/screenshots/colorpicker.png" alt="Colour picker with a transparency slider"><p align="center"><b>See-through colours, saved in configs</b></p></td>
+    <td width="50%"><img src="assets/screenshots/confirm.png" alt="Are you sure dialog with a countdown"><p align="center"><b>Buttons that ask first and make you wait</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="assets/screenshots/table-preview.png" alt="Table and a 3D preview"><p align="center"><b>Tables and a 3D preview you can turn and zoom</b></p></td>
+    <td width="50%">
+
+**Also in 1.8**
+
+- 🌍 11 languages, picked from the player's Roblox language
+- 🐣 Easter, 🏮 Lunar New Year and 🌙 both Eids, with their own art
+- 🖱 The mouse is free while the menu is open, even in first person
+- 🧲 The window snaps to screen edges; the sidebar resizes
+- ✋ `Hold` buttons, `Ghost` and `Outline` styles, `Video`
+- ⚡ A small build (`main.min.lua`), about 20% smaller
+
+[Release notes](https://github.com/haktocan/VeltroxUI/releases/tag/v1.8.0) · [Changelog](CHANGELOG.md)
+
+</td>
+  </tr>
+</table>
 
 ---
 
@@ -27,32 +67,39 @@ Built-in key system · player settings page in one line · 11 languages · sound
     <td colspan="2"><img src="assets/screenshots/christmas.png" alt="Christmas decorations"><p align="center"><b>🎄 Christmas: glowing string lights, a Santa hat, holly and snow on every screen</b></p></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="assets/screenshots/holiday-swing.gif" alt="Lights swinging while the window is dragged"><p align="center"><b>Drag the window and the lights swing, then settle</b></p></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="assets/screenshots/halloween.png" alt="Halloween decorations"><p align="center"><b>🎃 Halloween: a pumpkin, a web, falling leaves and bats</b></p></td>
-    <td width="50%"><img src="assets/screenshots/new-year.png" alt="New Year decorations"><p align="center"><b>🎆 New Year: fireworks and a countdown to midnight</b></p></td>
-  </tr>
-  <tr>
     <td width="50%"><img src="assets/screenshots/home.png" alt="Home tab"><p align="center"><b>Banner, stat cards and sections</b></p></td>
-    <td width="50%"><img src="assets/screenshots/key-system.png" alt="Key system"><p align="center"><b>Key system</b></p></td>
-  </tr>
-  <tr>
-    <td><img src="assets/screenshots/loading.png" alt="Loading screen"><p align="center"><b>Loading screen</b></p></td>
-    <td><img src="assets/screenshots/extras.png" alt="Extras"><p align="center"><b>Code blocks, GIFs, progress bars</b></p></td>
+    <td width="50%"><img src="assets/screenshots/hub-tools.png" alt="Hub tools"><p align="center"><b>A key on any toggle and the keybind list</b></p></td>
   </tr>
   <tr>
     <td><img src="assets/screenshots/settings.png" alt="Settings page"><p align="center"><b>Player settings page in one line</b></p></td>
+    <td><img src="assets/screenshots/themes.png" alt="Themes"><p align="center"><b>Themes, live fonts and custom accents</b></p></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More screenshots</b> (key system, loading screen, sounds, music, holidays)</summary>
+<br>
+
+<table>
+  <tr>
+    <td width="50%"><img src="assets/screenshots/key-system.png" alt="Key system"><p align="center"><b>Key system</b></p></td>
+    <td width="50%"><img src="assets/screenshots/loading.png" alt="Loading screen"><p align="center"><b>Loading screen</b></p></td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/extras.png" alt="Extras"><p align="center"><b>Code blocks, GIFs, progress bars</b></p></td>
     <td><img src="assets/screenshots/sounds.png" alt="Sounds"><p align="center"><b>Notification and click sounds</b></p></td>
   </tr>
   <tr>
     <td><img src="assets/screenshots/music.png" alt="Music player"><p align="center"><b>Music player</b></p></td>
-    <td><img src="assets/screenshots/themes.png" alt="Themes"><p align="center"><b>Themes, live fonts and custom accents</b></p></td>
+    <td><img src="assets/screenshots/halloween.png" alt="Halloween decorations"><p align="center"><b>🎃 Halloween: a pumpkin, a web, falling leaves and bats</b></p></td>
   </tr>
   <tr>
-    <td colspan="2"><img src="assets/screenshots/hub-tools.png" alt="Hub tools"><p align="center"><b>🧰 Hub tools: a key on any toggle, options that show only when they matter, and the keybind list</b></p></td>
+    <td><img src="assets/screenshots/new-year.png" alt="New Year decorations"><p align="center"><b>🎆 New Year: fireworks and a countdown to midnight</b></p></td>
+    <td><img src="assets/screenshots/holiday-swing.gif" alt="Lights swinging while the window is dragged"><p align="center"><b>Drag the window and the lights swing</b></p></td>
   </tr>
 </table>
+
+</details>
 
 ---
 
@@ -69,7 +116,7 @@ Built-in key system · player settings page in one line · 11 languages · sound
 | 🧰 **Hub tools** | Options that show only when needed, a key on any toggle, screen buttons for phones, an on-screen keybind list and labels, player and team lists that update themselves, and cleanup when the script unloads. |
 | 🌍 **11 languages** | The library's own text follows the player's Roblox language (English, Türkçe, Español, Português, Français, Deutsch, Русский, Italiano, Polski, Bahasa Indonesia, Tiếng Việt), and your hub's text can too with `AddTranslations`. |
 | 🎄 **Holiday decorations** | Christmas lights and snow, New Year fireworks with a countdown to midnight, Halloween pumpkins and bats, Valentine's hearts, Easter eggs, Lunar New Year lanterns, and a crescent and lantern for Ramazan and Kurban Bayramı. Picked by the date, no code needed. |
-| 🎨 **Themes** | 13 built-in themes (including Christmas, Halloween, Valentine, Spring, Lunar and Eid), custom themes made in the [theme builder](https://haktocan.github.io/VeltroxUI/#themes), theme background images, live switching. |
+| 🎨 **Themes** | 13 built-in themes (including Christmas, Halloween, Valentine, Spring, Lunar and Eid), custom themes made in the theme builder (`docs/index.html`), theme background images, live switching. |
 | 🔔 **Rich notifications** | Sounds per type, images, buttons, click callbacks, hover-to-pause, 4 screen positions, and dialogs. |
 | 🔊 **Sounds** | 10 built-in sounds made for VeltroxUI, or any asset ID, link or file. Notification, click, toggle and tab sounds, with volume. |
 | 🔤 **Fonts and feel** | 13 fonts that switch live, window transparency, animation speed (or none). |
@@ -98,7 +145,9 @@ Built-in key system · player settings page in one line · 11 languages · sound
 - [PC, mobile and tablet](#-pc-mobile-and-tablet)
 - [Executor support](#-executor-support)
 - [Türkçe hızlı rehber](#-türkçe-hızlı-rehber)
+- [FAQ](#-faq)
 - [Building from source](#-building-from-source)
+- [Contributing](#-contributing)
 
 ---
 
@@ -789,8 +838,8 @@ about a day, so use GitHub raw links for tracks that should stay.
 Built-in themes: `Dark`, `Midnight`, `Vanta Red`, `Emerald`, `Violet`, `Christmas`, `Frost`, `Halloween`, `Valentine`,
 `Spring`, `Lunar`, `Eid`, `Light`.
 
-> 🎨 **[Theme builder](https://haktocan.github.io/VeltroxUI/#themes):** pick colours (or make a whole
-> palette from one), see a live preview and copy the `AddTheme` code. A share link keeps your theme.
+> 🎨 **Theme builder:** download the repo (**Code → Download ZIP**) and open `docs/index.html` in your
+> browser. Pick colours (or make a whole palette from one), see a live preview and copy the `AddTheme` code.
 
 ```lua
 VeltroxUI:AddTheme("Mine", {
@@ -1045,8 +1094,8 @@ If a function is missing, that feature turns itself off. The rest of the library
 21. Dil: kütüphanenin kendi yazıları oyuncunun Roblox diline göre çıkar (Türkçe dahil 11 dil), ayarlar
     sayfasından değişir. Kendi yazıların için: `VeltroxUI:AddTranslations("tr", { ["Main"] = "Ana Sayfa" })`.
     Hep aynı dil için: `CreateWindow({ Language = "tr" })` ya da `VeltroxUI:SetLanguage("tr")`.
-22. Kendi temanı yap: [tema oluşturucu](https://haktocan.github.io/VeltroxUI/#themes) sayfasında renkleri
-    seç, önizlemeye bak, çıkan `AddTheme` kodunu kopyala.
+22. Kendi temanı yap: repoyu indir (**Code → Download ZIP**), `docs/index.html` dosyasını tarayıcıda aç,
+    renkleri seç, önizlemeye bak, çıkan `AddTheme` kodunu kopyala.
 23. Arama: arama kutusuna yazınca bütün sekmelerdeki ayarlar listelenir; birine tıkla (ya da Enter),
     pencere o ayara gider. Koddan: `Window:Reveal("FlagAdı")`.
 24. Kenar çubuğu: sağ üstteki düğme onu simgelere küçültür; kenarını sürükleyerek genişlet ya da daralt.
@@ -1061,12 +1110,75 @@ Pencere varsayılan olarak **RightShift** ile gizlenip açılır. Mobilde ekrand
 
 ---
 
+## ❓ FAQ
+
+<details>
+<summary><b>How do I get updates?</b></summary>
+
+The `main` link always loads the newest release. To stay on one version, load it from its tag instead:
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/v1.8.0/dist/main.min.lua"))()
+```
+</details>
+
+<details>
+<summary><b>Which build should I use?</b></summary>
+
+`dist/main.min.lua` for your hub: it is the same code without comments and spaces, so it downloads and
+compiles faster. `dist/main.lua` is the readable one, for reading the code or debugging.
+</details>
+
+<details>
+<summary><b>Does it work on phones and tablets?</b></summary>
+
+Yes. The window scales to fit the screen, there is an open button when it is hidden, tooltips open with a
+long press, and toggles with a key get a pin that puts a button for them on the screen. See
+[PC, mobile and tablet](#-pc-mobile-and-tablet).
+</details>
+
+<details>
+<summary><b>Where are settings, keys and configs saved?</b></summary>
+
+In the executor's workspace folder, under `Config.Folder` (for example `MyHub/`): the player's settings,
+the saved key, `positions.json` for things they dragged, and `configs/` for configs.
+</details>
+
+<details>
+<summary><b>How do I turn off the holiday decorations?</b></summary>
+
+`Decorations = false` in `CreateWindow`, or `Decorations = "Halloween"` to always use one. Players can also
+switch them on the settings page. See [Holiday decorations](#-holiday-decorations).
+</details>
+
+<details>
+<summary><b>My executor is missing a function. Will the library break?</b></summary>
+
+No. A feature that needs a missing function turns itself off and the rest keeps working. The table under
+[Executor support](#-executor-support) lists what each feature needs.
+</details>
+
+<details>
+<summary><b>I ran my script twice. Do I get two windows?</b></summary>
+
+No. Running the script again unloads the old copy first, and whatever you started with `VeltroxUI:Loop`,
+`VeltroxUI:Connect` or `VeltroxUI:OnUnload` stops with it.
+</details>
+
+<details>
+<summary><b>Can I use it in my paid hub?</b></summary>
+
+Yes. VeltroxUI is MIT licensed: use it, change it and ship it, also in paid hubs. Keep the license notice.
+</details>
+
+---
+
 ## 🛠 Building from source
 
 ```
 npm install
 node build.js          # bundles src/ into dist/main.lua and dist/main.min.lua, syntax-checks them and
-                       # Example.lua, and writes docs/data.js (themes, languages) for the docs site
+                       # Example.lua, and writes docs/data.js (themes, languages) for the theme builder
 node build.js --check  # check only
 ```
 
@@ -1084,11 +1196,12 @@ loadstring(readfile("tests/smoke.lua"))()
 src/
   init.lua            library entry
   Core/               Util, Theme, Icons, Assets, Gif, Sounds, Config, Notify, KeySystem, Locale
-  Window/Window.lua   window, sidebar, loading screen, watermark, dialogs
+  Window/Window.lua   window, sidebar, search, loading screen, watermark, dialogs
   Window/Settings.lua the one-line settings page
+  Window/Screen.lua   screen buttons and labels
   Elements/           every element
 locales/              the library's phrases in each language (one JSON file per language)
-docs/                 the docs site and theme builder (GitHub Pages)
+docs/                 the theme builder (open docs/index.html in a browser)
 assets/               Veltrox brand images and screenshots
 assets/sounds/       built-in sounds (made by tools/make_sounds.py)
 tools/gif2sheet.py    GIF → spritesheet converter
@@ -1097,7 +1210,16 @@ tools/make_seasonal.py draws the holiday pictures and packs them into assets/sea
 tests/smoke.lua       the release smoke test (run it in an executor)
 ```
 
-Found a bug or want a feature? [Open an issue](https://github.com/haktocan/VeltroxUI/issues/new/choose).
+---
+
+## 🤝 Contributing
+
+Bug reports, ideas and pull requests are welcome.
+
+- Found a bug or want a feature? [Open an issue](https://github.com/haktocan/VeltroxUI/issues/new/choose).
+- Want to add something yourself? Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers the build,
+  the smoke test and how new text gets translated.
+- Made a hub with VeltroxUI? Open an issue with a screenshot and it may get a spot here.
 
 ---
 
@@ -1105,6 +1227,8 @@ Found a bug or want a feature? [Open an issue](https://github.com/haktocan/Veltr
 
 **If VeltroxUI helps you, leave a ⭐. It helps other people find it.**
 
-[MIT License](LICENSE) · made for the Roblox scripting community
+[Releases](https://github.com/haktocan/VeltroxUI/releases) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
+
+<sub>Made for the Roblox scripting community · <a href="#veltroxui">Back to top ↑</a></sub>
 
 </div>

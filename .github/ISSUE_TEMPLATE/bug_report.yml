@@ -1,0 +1,74 @@
+name: 🐞 Bug report
+description: Something in VeltroxUI does not work as expected
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. The smaller the script that shows the problem, the faster it gets fixed.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+      placeholder: The dropdown closes as soon as I pick a value on my phone...
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code to reproduce
+      description: The smallest script that shows the problem.
+      render: lua
+      placeholder: |
+        local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.min.lua"))()
+        local Window = VeltroxUI:CreateWindow({ Title = "Test" })
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console output
+      description: Any `[VeltroxUI]` warnings or errors from the developer console (F9).
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: VeltroxUI version
+      description: "`print(VeltroxUI.Version)`"
+      placeholder: "1.8.0"
+    validations:
+      required: true
+  - type: input
+    id: executor
+    attributes:
+      label: Executor
+      placeholder: "Name and version"
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - PC
+        - Phone
+        - Tablet
+        - Console
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or a video
+      description: Drag files here if they help show the problem. Hide names and avatars you don't want to share.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open and closed issues and this is not reported yet.
+          required: true
+        - label: It still happens with the newest version from the `main` link.
+          required: true

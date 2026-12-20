@@ -1,0 +1,32 @@
+name: ✨ Feature request
+description: Suggest an element, an option or an improvement
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like?
+      description: Describe the feature and what you would use it for in your hub.
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: How would you write it?
+      description: How you imagine the code looking.
+      render: lua
+      placeholder: |
+        Tab:Toggle({ Title = "Fly", ... })
+  - type: textarea
+    id: where
+    attributes:
+      label: Seen it somewhere else?
+      description: A link or a screenshot of something similar, if you have one.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the issues and the README, and this is not there yet.
+          required: true

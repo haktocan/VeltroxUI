@@ -52,8 +52,8 @@
   `Garland = false` (or another name) in `SetDecorations` changes it.
 - **Small build:** `dist/main.min.lua`, the same code without comments and spaces (about 20% smaller,
   faster to download and compile). `dist/main.lua` stays the readable one.
-- **Docs site and theme builder** (`docs/`, for GitHub Pages): quick start, elements, a theme builder
-  with a live preview that writes the `AddTheme` code and makes share links, languages and the holiday dates.
+- **Theme builder** (`docs/index.html`, opens in any browser): pick colours or make a palette from one,
+  see a live preview and copy the `AddTheme` code. The page also lists the elements, languages and holiday dates.
 - **Roblox's own soft shadow** (`UIShadow`) under the window, dialogs, the key screen and notifications
   where the client has it (it follows the rounded corners and fades with them); the picture shadow
   stays for older clients. `Util.NativeEffects = false` turns it off.
