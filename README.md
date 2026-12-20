@@ -189,6 +189,19 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/ma
 
 > Demo key for the showcase: `VELTROX-DEMO`
 
+Every element and hub tool in it works, so you can try them before you use them:
+
+- **Elements:** every button variant, confirm and hold buttons, toggles with keys, `ShowWhen`, sliders,
+  inputs, keybinds, dropdowns (player and team lists too), colour pickers, columns, a Tabbox, a table you
+  can sort and edit, progress bars, a 3D preview, code blocks, GIFs, a Discord card, music and video
+- **Hub tools:** notifications, dialogs and sounds, screen labels and buttons, holidays with a fireworks
+  show, and languages (pick Türkçe in Settings and the hub's own tab names change too)
+- **Game › Player:** walk speed, jump power, infinite jump, fly, noclip, field of view, teleport to and
+  spectate a player. Unloading the script puts all of it back
+- **Home › Jump to a feature:** buttons that open the page, section or sub-tab of a feature and mark it
+
+[`Example.lua`](Example.lua) is short and commented: copy any part of it into your own hub.
+
 `dist/main.min.lua` is the small build: the same code with comments and spaces taken out, so it
 downloads faster. `dist/main.lua` is the readable one, for reading or debugging. Both work the same.
 

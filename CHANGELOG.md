@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **The showcase (`Example.lua`) is rebuilt** so every element and hub tool can be tried: all button
+  variants, keys on toggles, `ShowWhen`, player and team lists, colour pickers, columns, a Tabbox, an
+  editable table, a 3D preview (your avatar or a sword), video, notifications, dialogs, screen labels and
+  buttons, holidays with a fireworks show, translated tab names, and a Player tab (walk speed, jump
+  power, infinite jump, fly, noclip, field of view, teleport, spectate) that puts everything back on unload.
+  Home has buttons that jump to a feature.
+
+### Fixed
+- The showcase ran an old copy of the library when `VeltroxUI/main.lua` was in the executor folder, and
+  stopped with errors on everything newer. It now always loads the newest library from GitHub
+  (`getgenv().VeltroxSource = "path"` still runs a build of your own) and says so if a copy is too old.
+- Sidebar category titles follow the language too (`VeltroxUI:AddTranslations`), like tab titles.
+
 ## 1.8.0
 
 ### Added

@@ -1384,9 +1384,11 @@ function Window:Category(opts)
 	})
 	cat.Header = header
 	cat.Label = Util.Label({
-		Text = tostring(cat.Title), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "Placeholder",
+		Text = Locale.U(cat.Title), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "Placeholder",
 		Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -36, 1, 0), Parent = header,
 	})
+	cat.TitleLabel = cat.Label -- follows the language like tab titles (VeltroxUI:AddTranslations)
+	Locale.Track(cat)
 	cat.Line = Util.New("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -12, 0, 1),
 		BorderSizePixel = 0, BackgroundTransparency = 0.85, Visible = false, ThemeTag = { BackgroundColor3 = "SubText" }, Parent = header,
