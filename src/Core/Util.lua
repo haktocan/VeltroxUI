@@ -303,19 +303,23 @@ function Util.IsMobile()
 end
 
 -- Drag a target by a handle with light smoothing. Returns a connection bag.
-function Util.MakeDraggable(handle, target, onDrag)
+-- onDrag(position) runs while it moves, onEnd(position) once when it is let go after moving.
+function Util.MakeDraggable(handle, target, onDrag, onEnd)
 	local dragging, dragStart, startPos, dragInput = false, nil, nil, nil
+	local lastPos = nil
 	local conns = {}
 	table.insert(conns, handle.InputBegan:Connect(function(input)
 		if Util.IsClick(input) then
 			dragging = true
 			dragStart = input.Position
 			startPos = target.Position
+			lastPos = nil
 			local c
 			c = input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
 					if c then c:Disconnect() end
+					if onEnd and lastPos then onEnd(lastPos) end
 				end
 			end)
 		end
@@ -328,6 +332,7 @@ function Util.MakeDraggable(handle, target, onDrag)
 			local delta = input.Position - dragStart
 			local pos = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 			Util.Tween(target, 0.08, { Position = pos }, Enum.EasingStyle.Quad)
+			lastPos = pos
 			if onDrag then onDrag(pos) end
 		end
 	end))
@@ -373,21 +378,10 @@ function Util.MakeSlider(hitbox, callback, onEnd)
 		callback(ax, ay)
 	end
 	-- while dragging on touch screens, stop the page from scrolling with the finger
-	local frozen = {}
+	local thaw = nil
 	local function freezeScroll(on)
-		if on then
-			local p = hitbox.Parent
-			while p do
-				if p:IsA("ScrollingFrame") and p.ScrollingEnabled then
-					p.ScrollingEnabled = false
-					table.insert(frozen, p)
-				end
-				p = p.Parent
-			end
-		else
-			for _, f in ipairs(frozen) do f.ScrollingEnabled = true end
-			table.clear(frozen)
-		end
+		if thaw then thaw() thaw = nil end
+		if on then thaw = Util.FreezeScroll(hitbox) end
 	end
 	table.insert(conns, hitbox.InputBegan:Connect(function(input)
 		if Util.IsClick(input) then
@@ -410,6 +404,50 @@ function Util.MakeSlider(hitbox, callback, onEnd)
 	end))
 	table.insert(conns, { Disconnect = function() freezeScroll(false) end })
 	return conns
+end
+
+-- stops every scrolling frame around gui from scrolling (a finger dragging a slider or turning a
+-- 3D view would scroll the page too); returns the function that lets them scroll again
+function Util.FreezeScroll(gui)
+	local frozen = {}
+	local p = gui.Parent
+	while p do
+		if p:IsA("ScrollingFrame") and p.ScrollingEnabled then
+			p.ScrollingEnabled = false
+			table.insert(frozen, p)
+		end
+		p = p.Parent
+	end
+	return function()
+		for _, f in ipairs(frozen) do f.ScrollingEnabled = true end
+		table.clear(frozen)
+	end
+end
+
+-- a light and dark checkerboard (behind see-through colours): rows of hard-edged stripes,
+-- every other row shifted by one square
+function Util.Checker(parent, cols, rows, zindex)
+	cols, rows = math.clamp(cols or 6, 1, 9), rows or 2
+	local light, dark = Color3.fromRGB(236, 236, 236), Color3.fromRGB(186, 186, 186)
+	local holder = Util.New("Frame", {
+		Name = "Checker", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = zindex or 1,
+		ClipsDescendants = true, Parent = parent,
+	})
+	for r = 0, rows - 1 do
+		local row = Util.New("Frame", {
+			BorderSizePixel = 0, BackgroundColor3 = Color3.new(1, 1, 1), Position = UDim2.fromScale(0, r / rows),
+			Size = UDim2.fromScale(1, 1 / rows), ZIndex = zindex or 1, Parent = holder,
+		})
+		local keys = {}
+		for c = 0, cols - 1 do
+			local col = ((c + r) % 2 == 0) and light or dark
+			local a, b = c / cols, (c + 1) / cols
+			table.insert(keys, ColorSequenceKeypoint.new(c == 0 and 0 or a + 0.0005, col))
+			table.insert(keys, ColorSequenceKeypoint.new(c == cols - 1 and 1 or b, col))
+		end
+		Util.New("UIGradient", { Color = ColorSequence.new(keys), Parent = row })
+	end
+	return holder
 end
 
 function Util.Disconnect(list)

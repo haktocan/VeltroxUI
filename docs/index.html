@@ -343,14 +343,18 @@ VeltroxUI:<span class="f">SetLanguage</span>(<span class="s">"tr"</span>)
 
 	// elements
 	const ELEMENTS = [
-		["Button", "Runs a function on click.", 'Tab:Button({ Title = "Rejoin", Callback = function() end })'],
-		["Toggle / Checkbox", "On or off, with an optional key.", 'Tab:Toggle({ Title = "Fly", Keybind = "F", Flag = "Fly", Callback = function(on) end })'],
+		["Button", "Runs a function on click. Can ask first, or run only when held.", 'Tab:Button({ Title = "Reset", Variant = "Danger", Confirm = { Wait = 3 } })'],
+		["Toggle / Checkbox", "On or off, with an optional key, and a screen button on phones.", 'Tab:Toggle({ Title = "Fly", Keybind = "F", ScreenButton = true, Flag = "Fly" })'],
 		["Slider", "A number in a range.", 'Tab:Slider({ Title = "Speed", Min = 16, Max = 200, Default = 16, Suffix = " studs" })'],
 		["Dropdown", "One or many choices, with search. \"Players\" and \"Teams\" fill themselves.", 'Tab:Dropdown({ Title = "Weapon", Values = { "Sword", "Bow" }, Multi = false })'],
 		["Input", "Text or numbers.", 'Tab:Input({ Title = "Amount", Numeric = true, Callback = function(text) end })'],
 		["Keybind", "A key that fires, toggles or holds.", 'Tab:Keybind({ Title = "Dash", Default = "Q", Mode = "Press" })'],
-		["Colorpicker", "A colour with hex input.", 'Tab:Colorpicker({ Title = "ESP colour", Default = "#3ED6E8" })'],
+		["Colorpicker", "A colour with hex input, and a see-through slider if you want one.", 'Tab:Colorpicker({ Title = "Glow", Default = "#3ED6E8", Transparency = 0.3 })'],
 		["Section / Group", "A box that folds, or elements side by side.", 'local S = Tab:Section({ Title = "Movement", Icon = "move" })'],
+		["Columns / Tabbox", "Two to four columns that stack on phones, or a card with its own tabs.", 'local Left, Right = Tab:Columns()'],
+		["Table", "Rows and columns, sorted by a click on a column title.", 'Tab:Table({ Columns = { "Name", "Level" }, Rows = { { "Alex", 12 } } })'],
+		["Viewport / Video", "A 3D preview that turns and zooms, or a Roblox video.", 'Tab:Viewport({ Title = "You", Object = "Character", AutoRotate = 20 })'],
+		["Screen buttons", "Buttons and live labels that stay on the screen while the window is closed.", 'Window:ScreenLabel({ Text = "{fps} fps | {ping} ms" })'],
 		["Paragraph / Banner", "Text, notes and a picture header.", 'Tab:Paragraph({ Title = "Info", Desc = "Some text", Color = "Success" })'],
 		["StatGrid / Progress", "Live numbers and bars.", 'Tab:Progress({ Title = "Quest", Value = 35, Max = 100 })'],
 		["Code / Image", "A code block with copy, or any picture.", 'Tab:Code({ Title = "Snippet", Code = [[print("hi")]] })'],

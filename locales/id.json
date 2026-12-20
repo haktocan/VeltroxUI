@@ -166,5 +166,9 @@
   "Custom": "Kustom",
   "Track": "Lagu",
   "New Year in %s": "Tahun Baru dalam %s",
-  "Happy New Year %d!": "Selamat Tahun Baru %d!"
+  "Happy New Year %d!": "Selamat Tahun Baru %d!",
+  "No results": "Tidak ada hasil",
+  "Pinned to the screen": "Disematkan ke layar",
+  "Removed from the screen": "Dihapus dari layar",
+  "Nothing to show": "Tidak ada yang ditampilkan"
 }

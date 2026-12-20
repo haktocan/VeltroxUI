@@ -166,5 +166,9 @@
   "Custom": "Своя",
   "Track": "Трек",
   "New Year in %s": "До Нового года %s",
-  "Happy New Year %d!": "С Новым %d годом!"
+  "Happy New Year %d!": "С Новым %d годом!",
+  "No results": "Ничего не найдено",
+  "Pinned to the screen": "Закреплено на экране",
+  "Removed from the screen": "Убрано с экрана",
+  "Nothing to show": "Пока пусто"
 }

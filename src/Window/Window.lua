@@ -9,6 +9,7 @@ local Icons = require("Core/Icons")
 local Config = require("Core/Config")
 local Assets = require("Core/Assets")
 local Container = require("Elements/Container")
+local Base = require("Elements/Base")
 local Locale = require("Core/Locale")
 local HttpService = game:GetService("HttpService")
 
@@ -21,6 +22,16 @@ Window.__index = Window
 
 local TOPBAR_H = 50
 local SIDEBAR_W = 214
+local COMPACT_W = 66 -- the sidebar with icons only
+
+-- set at once (time 0) or tween
+local function put(inst, t, props)
+	if t <= 0 then
+		for k, v in pairs(props) do inst[k] = v end
+	else
+		Util.Tween(inst, t, props)
+	end
+end
 
 -- Tab ----------------------------------------------------------------------
 local Tab = {}
@@ -123,6 +134,31 @@ local function createTab(window, parentList, opts, category)
 	tab.Stroke = stroke
 	Locale.Track(tab)
 
+	-- compact sidebar: only the icon (or the first letter), centred; the name shows on hover
+	local iconHolder = tab.IconInstance and (opts.IconColor and tab.IconInstance.Parent or tab.IconInstance) or nil
+	local iconX = iconHolder and iconHolder.Position.X.Offset or 0
+	local letter
+	function tab._compact(on)
+		tab.TitleLabel.Visible = not on
+		if iconHolder then
+			local w = iconHolder.Size.X.Offset
+			if w <= 0 then w = 18 end
+			iconHolder.Position = UDim2.new(0, on and math.floor((COMPACT_W - 20 - w) / 2) or iconX, 0.5, 0)
+		elseif on and not letter then
+			local title = tostring(tab.Title)
+			local ok, stop = pcall(utf8.offset, title, 2)
+			letter = Util.Label({
+				Text = title:sub(1, ok and stop and stop - 1 or 1):upper(), TextSize = 16,
+				Weight = Enum.FontWeight.Bold, Color = "SubText", Size = UDim2.fromScale(1, 1),
+				TextXAlignment = Enum.TextXAlignment.Center, Parent = btn,
+			})
+		end
+		if letter then letter.Visible = on end
+	end
+	Base.AttachTooltip(window.Library.ScreenGui, btn, function()
+		return window.Compact and tab.TitleLabel.Text or nil
+	end, window.Connections)
+
 	-- page
 	local page = Util.New("ScrollingFrame", {
 		Name = tab.Title, BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1),
@@ -162,6 +198,7 @@ local function createTab(window, parentList, opts, category)
 	end)
 
 	table.insert(window.Tabs, tab)
+	if window.Compact then tab._compact(true) end
 	if not window.CurrentTab and not tab.Locked then window:SelectTab(tab) end
 	return tab
 end
@@ -185,6 +222,14 @@ function Category:Close()
 	self.List.Visible = false
 	Util.Tween(self.Chevron, 0.2, { Rotation = 0 })
 end
+-- compact sidebar: the heading becomes a thin line and every tab shows
+function Category:_compact(on)
+	self.Header.Size = UDim2.new(1, 0, 0, on and 11 or 32)
+	self.Label.Visible = not on
+	self.Chevron.Visible = not on
+	self.Line.Visible = on
+	self.List.Visible = on or self.Opened
+end
 
 -- Window -------------------------------------------------------------------
 function Window.new(library, opts)
@@ -200,6 +245,11 @@ function Window.new(library, opts)
 	self.Visible = true
 	self.Minimized = false
 	self.ToggleKey = opts.ToggleKey or Enum.KeyCode.RightShift
+	self.SidebarWidth = math.clamp(tonumber(opts.SidebarWidth) or SIDEBAR_W, 150, 340)
+	self.Compact = false
+	self.Snapping = opts.Snapping ~= false
+	self.UnlockMouse = opts.UnlockMouse ~= false
+	self.GlobalSearch = opts.GlobalSearch ~= false
 
 	local size = opts.Size or UDim2.fromOffset(700, 470)
 	self.Size = UDim2.fromOffset(math.max(size.X.Offset, 420), math.max(size.Y.Offset, 300))
@@ -279,7 +329,7 @@ function Window.new(library, opts)
 	dot(Color3.fromRGB(40, 200, 64), "+", 3, function() self:Maximize() end)
 
 	local titleRow = Util.New("Frame", {
-		BackgroundTransparency = 1, Position = UDim2.fromOffset(92, 0), Size = UDim2.new(1, -110, 1, 0), Parent = topbar,
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(92, 0), Size = UDim2.new(1, -140, 1, 0), Parent = topbar,
 	})
 	Util.List(titleRow, 10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
 	self.TitleRow = titleRow
@@ -313,12 +363,35 @@ function Window.new(library, opts)
 		})
 	end
 
-	for _, c in ipairs(Util.MakeDraggable(topbar, main)) do table.insert(self.Connections, c) end
+	-- let go near a screen edge or the middle: it snaps there
+	for _, c in ipairs(Util.MakeDraggable(topbar, main, nil, function()
+		task.delay(0.1, function() self:_snap() end)
+	end)) do table.insert(self.Connections, c) end
+
+	-- the button that folds the sidebar to icons (and back)
+	if opts.CompactButton ~= false then
+		local fold = Util.New("TextButton", {
+			Name = "Compact", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 1,
+			ThemeTag = { BackgroundColor3 = "Element" }, Parent = topbar,
+		})
+		Util.Corner(9, fold)
+		self.CompactIcon = Icons.Create("chevrons-left", {
+			Size = 17, Color = "SubText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = fold,
+		})
+		fold.MouseEnter:Connect(function() Util.Tween(fold, 0.12, { BackgroundTransparency = 0 }) end)
+		fold.MouseLeave:Connect(function() Util.Tween(fold, 0.15, { BackgroundTransparency = 1 }) end)
+		fold.MouseButton1Click:Connect(function()
+			Sounds.PlayUI("Click")
+			self:SetCompact(not self.Compact)
+		end)
+		self.CompactButton = fold
+	end
 
 	-- Sidebar ------------------------------------------------------------------
 	local sidebar = Util.New("Frame", {
 		Name = "Sidebar", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, TOPBAR_H),
-		Size = UDim2.new(0, SIDEBAR_W, 1, -TOPBAR_H), Parent = clip,
+		Size = UDim2.new(0, self.SidebarWidth, 1, -TOPBAR_H), ClipsDescendants = true, Parent = clip,
 	})
 	self.Sidebar = sidebar
 
@@ -330,12 +403,31 @@ function Window.new(library, opts)
 	Util.Stroke(search, "Stroke", 0.95)
 	Icons.Create("search", { Size = 18, Color = "SubText", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), Parent = search })
 	local searchBox = Util.New("TextBox", {
-		BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -48, 1, 0), Text = "",
+		BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -70, 1, 0), Text = "",
 		ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 15,
-		TextXAlignment = Enum.TextXAlignment.Left,
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 		ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "SubText" }, Parent = search,
 	})
 	self.SearchBox = searchBox
+	self.SearchFrame = search
+	-- x clears the search
+	local clear = Util.New("TextButton", {
+		Name = "Clear", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(24, 24), Visible = false, Parent = search,
+	})
+	Icons.Create("x", { Size = 15, Color = "SubText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = clear })
+	clear.MouseButton1Click:Connect(function() searchBox.Text = "" end)
+	self.SearchClear = clear
+	-- compact: the search box is a button that opens the sidebar and starts a search
+	local searchHit = Util.New("TextButton", {
+		Name = "Open", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+		Visible = false, ZIndex = 3, Parent = search,
+	})
+	searchHit.MouseButton1Click:Connect(function()
+		self:SetCompact(false)
+		task.delay(0.05, function() searchBox:CaptureFocus() end)
+	end)
+	self.SearchHit = searchHit
 
 	local profileEnabled = not (type(opts.Profile) == "table" and opts.Profile.Enabled == false) and opts.Profile ~= false
 	local bottomInset = profileEnabled and 76 or 8
@@ -356,14 +448,58 @@ function Window.new(library, opts)
 
 	-- Content ------------------------------------------------------------------
 	local content = Util.New("Frame", {
-		Name = "Content", Position = UDim2.fromOffset(SIDEBAR_W, TOPBAR_H),
-		Size = UDim2.new(1, -(SIDEBAR_W + 10), 1, -(TOPBAR_H + 10)), ClipsDescendants = true,
+		Name = "Content", Position = UDim2.fromOffset(self.SidebarWidth, TOPBAR_H),
+		Size = UDim2.new(1, -(self.SidebarWidth + 10), 1, -(TOPBAR_H + 10)), ClipsDescendants = true,
 		ThemeTag = { BackgroundColor3 = "Content" }, Parent = clip,
 	})
 	Util.Corner(14, content)
 	self.Content = content
 	local pages = Util.New("Frame", { Name = "Pages", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = content })
 	self.Pages = pages
+
+	-- drag the line between the sidebar and the page to make the sidebar wider or narrower;
+	-- dragged far enough left it folds to icons
+	if opts.SidebarResize ~= false then
+		local grip = Util.New("TextButton", {
+			Name = "SidebarGrip", Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
+			Position = UDim2.fromOffset(self.SidebarWidth - 5, TOPBAR_H), Size = UDim2.new(0, 10, 1, -(TOPBAR_H + 10)),
+			ZIndex = 6, Parent = clip,
+		})
+		local line = Util.New("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 2, 0.3, 0),
+			BackgroundTransparency = 1, ZIndex = 6, ThemeTag = { BackgroundColor3 = "Accent" }, Parent = grip,
+		})
+		Util.Round(line)
+		local dragging, startX, startW = false, 0, 0
+		grip.MouseEnter:Connect(function() Util.Tween(line, 0.15, { BackgroundTransparency = 0.35 }) end)
+		grip.MouseLeave:Connect(function() if not dragging then Util.Tween(line, 0.2, { BackgroundTransparency = 1 }) end end)
+		table.insert(self.Connections, grip.InputBegan:Connect(function(input)
+			if not Util.IsClick(input) then return end
+			dragging, startX, startW = true, input.Position.X, self:_sidebarW()
+			local c
+			c = input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					c:Disconnect()
+					Util.Tween(line, 0.2, { BackgroundTransparency = 1 })
+					self:_saveSidebar()
+				end
+			end)
+		end))
+		table.insert(self.Connections, UIS.InputChanged:Connect(function(input)
+			if not dragging or not Util.IsMove(input) then return end
+			local scale = math.max(self.UIScale.Scale, 0.1)
+			local w = startW + (input.Position.X - startX) / scale
+			if w < 118 then
+				if not self.Compact then self:SetCompact(true, false, true) end
+			else
+				local most = math.clamp(self.Main.AbsoluteSize.X / scale - 320, 150, 340)
+				self.SidebarWidth = math.clamp(w, 150, most)
+				if self.Compact then self:SetCompact(false, true, true) else self:_layoutSidebar(true) end
+			end
+		end))
+		self.SidebarGrip = grip
+	end
 
 	-- Resize grip: two short diagonal lines tucked inside the rounded corner, faint until hovered
 	if opts.Resizable ~= false then
@@ -419,9 +555,16 @@ function Window.new(library, opts)
 	end)
 	self.Opener = opener
 
-	-- Search behaviour
+	-- Search behaviour: the tabs that match stay in the sidebar, and the page lists every setting
+	-- that matches (click one, or press Enter for the first, to jump to it)
 	table.insert(self.Connections, searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-		self:_filter(searchBox.Text:lower())
+		local q = searchBox.Text:lower()
+		clear.Visible = q ~= "" and not self.Compact
+		self:_filter(q)
+		if self.GlobalSearch then self:_showResults(q) end
+	end))
+	table.insert(self.Connections, searchBox.FocusLost:Connect(function(enter)
+		if enter and self._firstResult then self:Reveal(self._firstResult) end
 	end))
 
 	-- Toggle key
@@ -484,8 +627,138 @@ function Window.new(library, opts)
 	table.insert(self.Connections, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchViewport))
 	-- KeybindList = true (or its options): the list of bound keys on screen from the start
 	if opts.KeybindList then self:KeybindList(type(opts.KeybindList) == "table" and opts.KeybindList or nil) end
+
+	-- the sidebar as the player left it (width, folded), else Compact = true folds it from the start
+	local saved = self:_loadSpot("Sidebar")
+	if type(saved) == "table" and tonumber(saved[1]) then
+		self.SidebarWidth = math.clamp(tonumber(saved[1]), 150, 340)
+		self:_layoutSidebar(true)
+		if saved[2] == 1 then self:SetCompact(true, true, true) end
+	elseif opts.Compact then
+		self:SetCompact(true, true, true)
+	end
+
+	self:_watchMouse()
 	return self
 end
+
+-- First-person games and shift lock keep the mouse locked in the middle of the screen, so the window
+-- can't be clicked. While it is open the mouse is free (UnlockMouse = false leaves it to the game).
+-- Only a mouse locked in the middle is freed: holding the right button to turn the camera still works.
+function Window:_watchMouse()
+	local name = "VeltroxMouse" .. tostring(math.random(1, 1e9))
+	local modal = Util.New("TextButton", {
+		Name = "MouseUnlock", Text = "", BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 0), Parent = self.Main,
+	})
+	local shown = false -- we turned the game's hidden mouse icon on
+	local function step()
+		local want = self.UnlockMouse and self.Visible and self.Main.Visible and self.Main.Parent ~= nil
+		modal.Modal = want and true or false
+		if want then
+			if UIS.MouseBehavior == Enum.MouseBehavior.LockCenter then UIS.MouseBehavior = Enum.MouseBehavior.Default end
+			if not UIS.MouseIconEnabled then
+				UIS.MouseIconEnabled = true
+				shown = true
+			end
+		elseif shown then
+			shown = false
+			UIS.MouseIconEnabled = false
+		end
+	end
+	local ok = pcall(function()
+		RunService:BindToRenderStep(name, Enum.RenderPriority.Camera.Value + 1, step)
+	end)
+	if not ok then
+		local c = RunService.RenderStepped:Connect(step)
+		table.insert(self.Connections, c)
+	end
+	table.insert(self.Connections, { Disconnect = function()
+		pcall(function() RunService:UnbindFromRenderStep(name) end)
+		if shown then pcall(function() UIS.MouseIconEnabled = false end) end
+	end })
+end
+
+function Window:SetUnlockMouse(on)
+	self.UnlockMouse = on and true or false
+end
+
+-- Sidebar --------------------------------------------------------------------
+function Window:_sidebarW()
+	return self.Compact and COMPACT_W or self.SidebarWidth
+end
+
+function Window:_layoutSidebar(instant)
+	local w = self:_sidebarW()
+	local t = instant and 0 or 0.22
+	local sb, cs = self.Sidebar.Size, self.Content.Size
+	put(self.Sidebar, t, { Size = UDim2.new(0, w, sb.Y.Scale, sb.Y.Offset) })
+	put(self.Content, t, { Position = UDim2.fromOffset(w, TOPBAR_H), Size = UDim2.new(1, -(w + 10), cs.Y.Scale, cs.Y.Offset) })
+	if self.SidebarGrip then put(self.SidebarGrip, t, { Position = UDim2.fromOffset(w - 5, TOPBAR_H) }) end
+end
+
+function Window:_saveSidebar()
+	self:_saveSpot("Sidebar", { math.floor(self.SidebarWidth + 0.5), self.Compact and 1 or 0 })
+end
+
+-- SetCompact(true): the sidebar shows only the tab icons (their names on hover); false: back to full
+function Window:SetCompact(on, instant, nosave)
+	on = on and true or false
+	self.Compact = on
+	for _, tab in ipairs(self.Tabs) do if tab._compact then tab._compact(on) end end
+	for _, cat in ipairs(self.Categories) do cat:_compact(on) end
+	self.SearchBox.Visible = not on
+	self.SearchHit.Visible = on
+	self.SearchClear.Visible = not on and self.SearchBox.Text ~= ""
+	if on and self.SearchBox.Text ~= "" then self.SearchBox.Text = "" end
+	if self.ProfileTexts then
+		self.ProfileTexts.Visible = not on
+		self.ProfileAvatar.Position = UDim2.new(0, on and 4 or 10, 0.5, 0)
+	end
+	if self.CompactIcon then Util.Tween(self.CompactIcon, instant and 0 or 0.25, { Rotation = on and 180 or 0 }) end
+	self:_layoutSidebar(instant)
+	if not nosave then self:_saveSidebar() end
+end
+
+function Window:IsCompact() return self.Compact end
+
+-- SetSidebarWidth(150 - 340): the sidebar's width when it isn't folded
+function Window:SetSidebarWidth(w)
+	self.SidebarWidth = math.clamp(tonumber(w) or SIDEBAR_W, 150, 340)
+	self:_layoutSidebar()
+	self:_saveSidebar()
+end
+function Window:GetSidebarWidth() return self:_sidebarW() end
+
+-- Snapping -------------------------------------------------------------------
+-- let go of the window near a screen edge: it lines up with that edge; near the middle: it centres
+function Window:_snap()
+	if not self.Snapping or self._maximized or not self.Main.Parent then return end
+	local gui = self.Library.ScreenGui
+	local gp, gs = gui.AbsolutePosition, gui.AbsoluteSize
+	local p, size = self.Main.AbsolutePosition - gp, self.Main.AbsoluteSize
+	local inset = 0
+	pcall(function() inset = Util.Services.GuiService:GetGuiInset().Y end)
+	local margin, near = 10, tonumber(self.SnapDistance) or 26
+	local function axis(pos, len, room, low)
+		if len > room - low - margin * 2 then return 0 end
+		if pos < low + margin + near then return low + margin - pos end
+		if pos + len > room - margin - near then return room - margin - (pos + len) end
+		local mid = pos + len / 2 - (low + room) / 2
+		if math.abs(mid) < near then return -mid end
+		return 0
+	end
+	local dx = axis(p.X, size.X, gs.X, 0)
+	local dy = axis(p.Y, size.Y, gs.Y, inset)
+	if dx == 0 and dy == 0 then return end
+	local pos = self.Main.Position
+	Util.Tween(self.Main, 0.28, { Position = UDim2.new(pos.X.Scale, pos.X.Offset + dx, pos.Y.Scale, pos.Y.Offset + dy) }, Enum.EasingStyle.Quart)
+end
+
+function Window:SetSnapping(on) self.Snapping = on and true or false end
+
+-- Screen buttons and labels (Window/Screen.lua) --------------------------------
+function Window:ScreenButton(opts) return require("Window/Screen").Button(self, opts) end
+function Window:ScreenLabel(opts) return require("Window/Screen").Label(self, opts) end
 
 -- SetBackground(source | nil, imageTransparency?) - any asset source (id, URL, Discord link, workspace file)
 function Window:SetBackground(src, transparency, fromTheme)
@@ -720,8 +993,17 @@ function Window:_intro(intro, opts)
 	end)
 end
 
+-- button colours in a dialog: background, text (nil background = see-through), outline
+local DIALOG_STYLES = {
+	Primary = { "Accent", "AccentText" }, Danger = { "Danger", "Knob" }, Success = { "Success", "Background" },
+	Warning = { "Warning", "Background" }, Ghost = { nil, "Accent" }, Outline = { nil, "Text", true },
+	Default = { "Element", "Text" }, Secondary = { "Element", "Text" },
+}
+
 -- Modal dialog inside the window.
--- opts: Title, Content, Icon, Buttons = { { Title, Icon, Variant = "Primary" | "Danger", Callback } }
+-- opts: Title, Content, Icon, Color, OutsideClick (a click beside it closes it),
+--       Buttons = { { Title, Icon, Variant = "Primary" | "Danger" | "Success" | "Warning" | "Ghost" | "Outline",
+--                     Wait = seconds (can't be pressed until then, a bar fills meanwhile), Callback } }
 function Window:Dialog(opts)
 	opts = opts or {}
 	local overlay = Util.New("TextButton", {
@@ -731,7 +1013,7 @@ function Window:Dialog(opts)
 	Util.Corner(18, overlay)
 	local card = Util.New("CanvasGroup", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(360, 0),
-		AutomaticSize = Enum.AutomaticSize.Y, GroupTransparency = 1, ZIndex = 51,
+		AutomaticSize = Enum.AutomaticSize.Y, GroupTransparency = 1, ZIndex = 51, Active = true,
 		ThemeTag = { BackgroundColor3 = "Content" }, Parent = overlay,
 	})
 	Util.Corner(18, card)
@@ -767,10 +1049,14 @@ function Window:Dialog(opts)
 		})
 	end
 
-	local dialog = { Closed = false }
+	local dialog = { Closed = false, Frame = card }
+	if opts.OutsideClick then
+		overlay.MouseButton1Click:Connect(function() dialog:Close() end)
+	end
 	function dialog:Close()
 		if self.Closed then return end
 		self.Closed = true
+		overlay.Name = "ClosingDialog" -- what looks for the open dialog doesn't find this one
 		Util.Tween(card, 0.18, { GroupTransparency = 1 })
 		Util.Tween(scale, 0.18, { Scale = 0.94 })
 		Util.Tween(overlay, 0.2, { BackgroundTransparency = 1 })
@@ -781,25 +1067,55 @@ function Window:Dialog(opts)
 	local row = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = 3, ZIndex = 52, Parent = card })
 	local n = #buttons
 	Util.List(row, 8, Enum.FillDirection.Horizontal)
+	dialog.Buttons = {}
 	for i, b in ipairs(buttons) do
-		local bgKey = b.Variant == "Primary" and "Accent" or (b.Variant == "Danger" and "Danger" or "Element")
-		local fgKey = b.Variant == "Primary" and "AccentText" or (b.Variant == "Danger" and "Knob" or "Text")
+		local style = DIALOG_STYLES[b.Variant or "Default"] or DIALOG_STYLES.Default
+		local bgKey, fgKey = style[1], style[2]
 		local btn = Util.New("TextButton", {
 			Text = "", AutoButtonColor = false, Size = UDim2.new(1 / n, -8 * (n - 1) / n, 1, 0), LayoutOrder = i, ZIndex = 52,
-			ThemeTag = { BackgroundColor3 = bgKey }, Parent = row,
+			BackgroundTransparency = bgKey and 0 or 1, ThemeTag = { BackgroundColor3 = bgKey or "Element" }, Parent = row,
 		})
 		Util.Corner(11, btn)
-		local c = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 53, Parent = btn })
+		if style[3] then Util.Stroke(btn, "Stroke", 0.55, 1) end
+		local c = Util.New("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 54, Parent = btn })
 		Util.List(c, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
-		if b.Icon then Icons.Create(b.Icon, { Size = 15, Color = fgKey, ZIndex = 54, Parent = c }) end
-		Util.Label({
-			Text = b.Title and tostring(b.Title) or Locale.T("OK"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = fgKey,
-			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 54, Parent = c,
+		if b.Icon then Icons.Create(b.Icon, { Size = 15, Color = fgKey, ZIndex = 55, Parent = c }) end
+		local title = b.Title and tostring(b.Title) or Locale.T("OK")
+		local label = Util.Label({
+			Text = title, TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = fgKey,
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 55, Parent = c,
 		})
+		local wait = tonumber(b.Wait) or 0
+		local ready = wait <= 0
+		if not ready then
+			-- a bar fills the button while it waits, with the seconds left after its name
+			local fill = Util.New("Frame", {
+				Size = UDim2.fromScale(0, 1), BackgroundTransparency = 0.78, BackgroundColor3 = Color3.new(1, 1, 1),
+				ZIndex = 53, Parent = btn,
+			})
+			Util.Corner(11, fill)
+			label.TextTransparency = 0.45
+			Util.Tween(fill, wait, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Linear)
+			task.spawn(function()
+				local start = os.clock()
+				while not dialog.Closed do
+					local left = wait - (os.clock() - start)
+					if left <= 0 then break end
+					label.Text = string.format("%s (%d)", title, math.ceil(left))
+					task.wait(0.1)
+				end
+				ready = true
+				label.Text = title
+				Util.Tween(label, 0.2, { TextTransparency = 0 })
+				Util.Tween(fill, 0.25, { BackgroundTransparency = 1 })
+			end)
+		end
 		btn.MouseButton1Click:Connect(function()
+			if not ready or dialog.Closed then return end
 			dialog:Close()
 			Util.SafeCall(b.Callback)
 		end)
+		dialog.Buttons[i] = btn
 	end
 
 	Util.Tween(overlay, 0.2, { BackgroundTransparency = 0.45 })
@@ -824,6 +1140,7 @@ function Window:_buildProfile(sidebar, popts)
 		ThemeTag = { BackgroundColor3 = "Content" }, Parent = card,
 	})
 	Util.Round(avatar)
+	self.ProfileAvatar = avatar
 	if hideAvatar then
 		Icons.Create("user", { Size = 20, Color = "SubText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = avatar })
 	end
@@ -841,6 +1158,7 @@ function Window:_buildProfile(sidebar, popts)
 	local texts = Util.New("Frame", {
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(58, 0), Size = UDim2.new(1, -66, 1, 0), Parent = card,
 	})
+	self.ProfileTexts = texts
 	Util.List(texts, 1, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
 	self.ProfileName = Util.Label({
 		Text = display, TextSize = 15, Weight = Enum.FontWeight.SemiBold, Size = UDim2.new(1, 0, 0, 18),
@@ -885,6 +1203,171 @@ function Window:_filter(q)
 	end
 end
 
+-- an element hidden by its section or group (ShowWhen) can't be shown, so search skips it;
+-- closed sections and other sub-tabs are fine: jumping opens them
+local function hiddenByOwner(el)
+	local c = el.Container
+	while c and c.Type ~= "Tab" do
+		local f = c.OwnerFrame or c.Frame
+		if typeof(f) == "Instance" and not f.Visible then return true end
+		c = c.Parent
+	end
+	return false
+end
+
+local function textOf(label)
+	return typeof(label) == "Instance" and label.Text or ""
+end
+
+-- "Tab > Section > Sub-tab" for a search result
+local function trail(el)
+	local parts, c = {}, el.Container
+	while c do
+		local t = textOf(c.TitleLabel)
+		if t ~= "" then table.insert(parts, 1, t) end
+		if c.Type == "Tab" then break end
+		c = c.Parent
+	end
+	return table.concat(parts, "  ›  ")
+end
+
+function Window:_resultsPanel()
+	if self._results then return self._results end
+	local panel = Util.New("ScrollingFrame", {
+		Name = "SearchResults", BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromScale(1, 1),
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3,
+		ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false, ZIndex = 5,
+		ThemeTag = { ScrollBarImageColor3 = "SubText" }, Parent = self.Content,
+	})
+	Util.Padding(panel, 14, 16, 16, 14)
+	Util.List(panel, 6)
+	self._results = panel
+	return panel
+end
+
+-- the settings from every tab that match q (titles first, then descriptions)
+function Window:Search(q)
+	q = tostring(q or ""):lower()
+	local first, second = {}, {}
+	if q == "" then return first end
+	for _, tab in ipairs(self.Tabs) do
+		if not tab.Locked then
+			for _, el in ipairs(tab.SearchIndex) do
+				if el.Frame and el.Frame.Parent and el.Frame.Visible and not hiddenByOwner(el) then
+					local title = (tostring(el.Title or "") .. "\n" .. textOf(el.TitleLabel)):lower()
+					if title:find(q, 1, true) then
+						table.insert(first, el)
+					elseif (tostring(el.Desc or "") .. "\n" .. textOf(el.DescLabel)):lower():find(q, 1, true) then
+						table.insert(second, el)
+					end
+				end
+			end
+		end
+	end
+	for _, el in ipairs(second) do table.insert(first, el) end
+	return first
+end
+
+function Window:_showResults(q)
+	local panel = self:_resultsPanel()
+	for _, c in ipairs(panel:GetChildren()) do
+		if c:IsA("GuiObject") then c:Destroy() end
+	end
+	self._firstResult = nil
+	if q == "" then
+		panel.Visible = false
+		self.Pages.Visible = true
+		return
+	end
+	panel.Visible = true
+	self.Pages.Visible = false
+	panel.CanvasPosition = Vector2.zero
+	local found = self:Search(q)
+	self._firstResult = found[1]
+	if #found == 0 then
+		Util.Label({
+			Text = Locale.T("No results"), TextSize = 15, Color = "SubText", Size = UDim2.new(1, 0, 0, 60),
+			TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 6, Parent = panel,
+		})
+		return
+	end
+	for i, el in ipairs(found) do
+		if i > 40 then break end
+		local tab = el.Container
+		while tab and tab.Type ~= "Tab" do tab = tab.Parent end
+		local row = Util.New("TextButton", {
+			Name = "Result", Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 52), LayoutOrder = i, ZIndex = 6,
+			ThemeTag = { BackgroundColor3 = "Element" }, Parent = panel,
+		})
+		Util.Corner(12, row)
+		Icons.Create(tab and tab.Icon or "search", {
+			Size = 18, Color = "Accent", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0), ZIndex = 7, Parent = row,
+		})
+		Util.Label({
+			Text = textOf(el.TitleLabel) ~= "" and textOf(el.TitleLabel) or tostring(el.Title or ""), TextSize = 15,
+			Weight = Enum.FontWeight.SemiBold, Position = UDim2.fromOffset(44, 8), Size = UDim2.new(1, -84, 0, 20),
+			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 7, Parent = row,
+		})
+		Util.Label({
+			Text = trail(el), TextSize = 12, Color = "SubText", Position = UDim2.fromOffset(44, 28), Size = UDim2.new(1, -84, 0, 16),
+			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 7, Parent = row,
+		})
+		Icons.Create(i == 1 and "corner-down-left" or "chevron-right", {
+			Size = 15, Color = "SubText", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), ZIndex = 7, Parent = row,
+		})
+		row.MouseEnter:Connect(function() Util.Tween(row, 0.12, { BackgroundColor3 = Theme.Get("ElementHover") }) end)
+		row.MouseLeave:Connect(function() Util.Tween(row, 0.15, { BackgroundColor3 = Theme.Get("Element") }) end)
+		row.MouseButton1Click:Connect(function()
+			Sounds.PlayUI("Tab")
+			self:Reveal(el)
+		end)
+	end
+end
+
+-- a short accent ring around the setting search jumped to
+local function flash(frame)
+	if frame:FindFirstChildWhichIsA("UIGridStyleLayout") then return end
+	local ring = Util.New("Frame", {
+		Name = "Found", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 30, Parent = frame,
+	})
+	Util.Corner(14, ring)
+	local stroke = Util.New("UIStroke", {
+		Thickness = 2, Color = Theme.Get("Accent"), ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = ring,
+	})
+	task.delay(1.8, function()
+		Util.Tween(stroke, 0.9, { Transparency = 1 })
+		task.delay(0.95, function() ring:Destroy() end)
+	end)
+end
+
+-- Reveal(element | flag name): opens its tab (and section, sub-tab), scrolls to it and marks it
+function Window:Reveal(el)
+	if type(el) == "string" then el = self.Library.Flags[el] end
+	if type(el) ~= "table" or not el.Frame or not el.Frame.Parent then return false end
+	local chain, c = {}, el.Container
+	while c and c.Type ~= "Tab" do
+		table.insert(chain, 1, c)
+		c = c.Parent
+	end
+	if not c or c.Window ~= self or c.Locked then return false end
+	if self.SearchBox.Text ~= "" then self.SearchBox.Text = "" end
+	if not self.Visible then self:Open() end
+	if self.Minimized then self:Minimize() end
+	self:SelectTab(c)
+	for _, k in ipairs(chain) do
+		if k.Reveal then pcall(k.Reveal, k) end
+	end
+	local page = c.Page
+	task.delay(0.08, function()
+		if not el.Frame.Parent then return end
+		local scale = math.max(self.UIScale.Scale, 0.1)
+		local y = (el.Frame.AbsolutePosition.Y - page.AbsolutePosition.Y) / scale + page.CanvasPosition.Y - 16
+		Util.Tween(page, 0.35, { CanvasPosition = Vector2.new(0, math.max(0, y)) })
+		flash(el.Frame)
+	end)
+	return true
+end
+
 function Window:Category(opts)
 	opts = opts or {}
 	self._tabOrder = self._tabOrder + 1
@@ -899,9 +1382,14 @@ function Window:Category(opts)
 	local header = Util.New("TextButton", {
 		Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 32), Parent = frame,
 	})
-	Util.Label({
+	cat.Header = header
+	cat.Label = Util.Label({
 		Text = tostring(cat.Title), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "Placeholder",
 		Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -36, 1, 0), Parent = header,
+	})
+	cat.Line = Util.New("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -12, 0, 1),
+		BorderSizePixel = 0, BackgroundTransparency = 0.85, Visible = false, ThemeTag = { BackgroundColor3 = "SubText" }, Parent = header,
 	})
 	cat.Chevron = Icons.Create("chevron-down", {
 		Size = 15, Color = "Placeholder", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Parent = header,
@@ -914,9 +1402,11 @@ function Window:Category(opts)
 	Util.List(list, 4)
 	cat.Frame, cat.List = frame, list
 	header.MouseButton1Click:Connect(function()
+		if self.Compact then return end
 		if cat.Opened then cat:Close() else cat:Open() end
 	end)
 	table.insert(self.Categories, cat)
+	if self.Compact then cat:_compact(true) end
 	return cat
 end
 Window.Section = Window.Category
@@ -1045,12 +1535,13 @@ function Window:Minimize()
 	end
 	local function body(fixed, height)
 		self._bodyFixed = fixed
+		local w = self:_sidebarW()
 		if fixed then
-			self.Sidebar.Size = UDim2.new(0, SIDEBAR_W, 0, height - TOPBAR_H)
-			self.Content.Size = UDim2.new(1, -(SIDEBAR_W + 10), 0, height - TOPBAR_H - 10)
+			self.Sidebar.Size = UDim2.new(0, w, 0, height - TOPBAR_H)
+			self.Content.Size = UDim2.new(1, -(w + 10), 0, height - TOPBAR_H - 10)
 		else
-			self.Sidebar.Size = UDim2.new(0, SIDEBAR_W, 1, -TOPBAR_H)
-			self.Content.Size = UDim2.new(1, -(SIDEBAR_W + 10), 1, -(TOPBAR_H + 10))
+			self.Sidebar.Size = UDim2.new(0, w, 1, -TOPBAR_H)
+			self.Content.Size = UDim2.new(1, -(w + 10), 1, -(TOPBAR_H + 10))
 		end
 	end
 	if self.Minimized then
@@ -1199,9 +1690,13 @@ function Window:_positions()
 	return self._posCache
 end
 
-function Window:_restorePosition(name, frame)
+function Window:_loadSpot(name)
 	local ok, cache = pcall(self._positions, self)
-	local p = ok and cache.Data[name]
+	return ok and cache.Data[name] or nil
+end
+
+function Window:_restorePosition(name, frame)
+	local p = self:_loadSpot(name)
 	if type(p) ~= "table" or #p ~= 4 then return end
 	local old = frame.Position
 	frame.Position = UDim2.new(tonumber(p[1]) or 0, tonumber(p[2]) or 0, tonumber(p[3]) or 0, tonumber(p[4]) or 0)
@@ -1218,9 +1713,14 @@ function Window:_restorePosition(name, frame)
 end
 
 function Window:_savePosition(name, pos)
+	self:_saveSpot(name, { pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset })
+end
+
+-- any small thing to keep in positions.json (the sidebar, which toggles have a screen button)
+function Window:_saveSpot(name, value)
 	if not self.ConfigManager then return end
 	local cache = self:_positions()
-	cache.Data[name] = { pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset }
+	cache.Data[name] = value
 	if cache.Queued then return end
 	cache.Queued = true
 	task.delay(0.6, function()
@@ -1244,6 +1744,9 @@ function Window:Notify(o) return self.Library:Notify(o) end
 
 function Window:Destroy()
 	if self._decorations then pcall(self._decorations.Destroy, self._decorations) self._decorations = nil end
+	if self._screenItems then
+		for item in pairs(self._screenItems) do pcall(item.Destroy, item) end
+	end
 	Util.Disconnect(self.Connections)
 	for _, tab in ipairs(self.Tabs) do
 		for _, el in ipairs(tab.SearchIndex) do

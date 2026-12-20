@@ -287,6 +287,61 @@ end })
 SoundSection:Button({ Title = "A button with its own sound", Desc = 'Sound = "Chime"', Icon = "bell", Sound = "Chime",
 	Callback = function() end })
 
+-- New in 1.8: columns, sub-tabs, tables, a 3D preview, screen buttons, safer buttons
+local NewTab = Elements:Tab({ Title = "New in 1.8", Icon = "rocket", IconColor = Color3.fromRGB(62, 214, 232) })
+NewTab:Paragraph({ Title = "Try the search", Icon = "search",
+	Desc = "Type \"zoom\" or \"hold\" in the search box: it lists settings from every tab and jumps to the one you click." })
+local Left, Right = NewTab:Columns()
+Left:Toggle({ Title = "Left column", Desc = "Columns stack on narrow screens", Flag = "ColLeft" })
+Right:Slider({ Title = "Right column", Min = 0, Max = 100, Default = 60, Flag = "ColRight" })
+
+local Box = NewTab:Tabbox({ Title = "Tabbox" })
+local BoxCombat = Box:Tab({ Title = "Combat", Icon = "swords" })
+local BoxVisuals = Box:Tab({ Title = "Visuals", Icon = "eye" })
+BoxCombat:Toggle({ Title = "Auto parry", Flag = "AutoParry" })
+BoxVisuals:Toggle({ Title = "Box ESP", Flag = "BoxESP" })
+BoxVisuals:Colorpicker({ Title = "ESP fill", Desc = "With a see-through slider", Default = "#3ED6E8", Transparency = 0.5, Flag = "ESPFill" })
+
+local Btns = NewTab:Section({ Title = "Buttons", Icon = "mouse-pointer-click" })
+Btns:Button({ Title = "Reset stats", Desc = "Asks first, then waits 3 seconds", Variant = "Danger", Icon = "rotate-ccw",
+	Confirm = { Content = "This puts every stat back to zero.", Wait = 3 },
+	Callback = function() VeltroxUI:Notify({ Title = "Reset", Content = "Stats reset.", Type = "Success" }) end })
+Btns:Button({ Title = "Hold to rejoin", Desc = "Runs only after holding 1.5 seconds", Hold = 1.5, Icon = "refresh-cw",
+	Callback = function() VeltroxUI:Notify({ Title = "Held", Content = "This would rejoin the server.", Icon = "refresh-cw" }) end })
+local bg = Btns:Group()
+bg:Button({ Title = "Ghost", Variant = "Ghost", Center = true })
+bg:Button({ Title = "Outline", Variant = "Outline", Center = true })
+
+local Hud
+Btns:Toggle({ Title = "FPS and ping on the screen", Desc = "A label you can drag anywhere", Flag = "ScreenInfo", Callback = function(on)
+	if on and not Hud then
+		Hud = Window:ScreenLabel({ Text = "{fps} fps  |  {ping} ms", Icon = "activity" })
+	elseif not on and Hud then
+		Hud:Destroy()
+		Hud = nil
+	end
+end })
+Btns:Toggle({ Title = "Speed boost", Desc = "Also a button on the screen (phones get a pin)", Keybind = "B", ScreenButton = true, Flag = "SpeedBoost",
+	Callback = function(on)
+		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.WalkSpeed = on and 32 or 16 end
+	end })
+
+NewTab:Table({
+	Title = "Players here",
+	Columns = { "Name", { Title = "Team", Width = 0.35 } },
+	Rows = (function()
+		local rows = {}
+		for _, plr in ipairs(Players:GetPlayers()) do
+			table.insert(rows, { plr.DisplayName, plr.Team and plr.Team.Name or "-" })
+		end
+		return rows
+	end)(),
+	MaxRows = 6,
+	Callback = function(row) VeltroxUI:Notify({ Title = row[1], Content = "Team: " .. row[2], Icon = "user", Duration = 3 }) end,
+})
+NewTab:Viewport({ Title = "Your avatar", Desc = "Drag to turn, scroll to zoom", Object = "Character", Height = 200, AutoRotate = 20 })
+
 ----------------------------------------------------------------------
 -- Music
 ----------------------------------------------------------------------

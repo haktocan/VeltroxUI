@@ -166,5 +166,9 @@
   "Custom": "Özel",
   "Track": "Parça",
   "New Year in %s": "Yeni yıla %s",
-  "Happy New Year %d!": "Mutlu Yıllar %d!"
+  "Happy New Year %d!": "Mutlu Yıllar %d!",
+  "No results": "Sonuç yok",
+  "Pinned to the screen": "Ekrana sabitlendi",
+  "Removed from the screen": "Ekrandan kaldırıldı",
+  "Nothing to show": "Gösterilecek bir şey yok"
 }

@@ -166,5 +166,9 @@
   "Custom": "Personalizado",
   "Track": "Faixa",
   "New Year in %s": "Ano Novo em %s",
-  "Happy New Year %d!": "Feliz Ano Novo %d!"
+  "Happy New Year %d!": "Feliz Ano Novo %d!",
+  "No results": "Nenhum resultado",
+  "Pinned to the screen": "Fixado na tela",
+  "Removed from the screen": "Removido da tela",
+  "Nothing to show": "Nada para mostrar"
 }

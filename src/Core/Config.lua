@@ -102,16 +102,23 @@ Config.FS = FS
 
 -- Serializers per element type ------------------------------------------------
 local Serializers = {
+	-- "#RRGGBB", or "#RRGGBBTT" with how see-through it is (00 solid - FF clear)
 	Colorpicker = {
 		Encode = function(v)
+			local t
+			if type(v) == "table" then v, t = v.Color, v.Transparency end
 			if typeof(v) ~= "Color3" then return nil end
-			return string.format("#%02X%02X%02X", math.floor(v.R * 255 + 0.5), math.floor(v.G * 255 + 0.5), math.floor(v.B * 255 + 0.5))
+			local hex = string.format("#%02X%02X%02X", math.floor(v.R * 255 + 0.5), math.floor(v.G * 255 + 0.5), math.floor(v.B * 255 + 0.5))
+			if tonumber(t) then hex = hex .. string.format("%02X", math.floor(math.clamp(t, 0, 1) * 255 + 0.5)) end
+			return hex
 		end,
 		Decode = function(v)
 			if type(v) ~= "string" then return nil end
 			local hex = v:gsub("#", "")
-			if #hex ~= 6 then return nil end
-			return Color3.fromRGB(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16))
+			if #hex ~= 6 and #hex ~= 8 then return nil end
+			local c = Color3.fromRGB(tonumber(hex:sub(1, 2), 16), tonumber(hex:sub(3, 4), 16), tonumber(hex:sub(5, 6), 16))
+			if #hex == 8 then return { Color = c, Transparency = (tonumber(hex:sub(7, 8), 16) or 0) / 255 } end
+			return c
 		end,
 	},
 	Keybind = {
@@ -158,7 +165,10 @@ function Config:Serialize()
 	local data = { __veltrox = 1, flags = {} }
 	for flag, element in pairs(self.Library.Flags) do
 		if element.Get and element.Save ~= false then
-			local ok, value = pcall(function() return element:Get() end)
+			local ok, value = pcall(function()
+				if element.SaveValue then return element:SaveValue() end
+				return element:Get()
+			end)
 			if ok and value ~= nil then
 				data.flags[flag] = { type = element.Type, value = encode(element.Type, value) }
 			end

@@ -166,5 +166,9 @@
   "Custom": "Własny",
   "Track": "Utwór",
   "New Year in %s": "Nowy Rok za %s",
-  "Happy New Year %d!": "Szczęśliwego Nowego Roku %d!"
+  "Happy New Year %d!": "Szczęśliwego Nowego Roku %d!",
+  "No results": "Brak wyników",
+  "Pinned to the screen": "Przypięto do ekranu",
+  "Removed from the screen": "Usunięto z ekranu",
+  "Nothing to show": "Nic do pokazania"
 }

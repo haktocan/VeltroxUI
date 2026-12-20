@@ -166,5 +166,9 @@
   "Custom": "Personnalisé",
   "Track": "Piste",
   "New Year in %s": "Nouvel An dans %s",
-  "Happy New Year %d!": "Bonne année %d !"
+  "Happy New Year %d!": "Bonne année %d !",
+  "No results": "Aucun résultat",
+  "Pinned to the screen": "Épinglé à l'écran",
+  "Removed from the screen": "Retiré de l'écran",
+  "Nothing to show": "Rien à afficher"
 }

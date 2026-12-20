@@ -297,29 +297,30 @@ local function placeTooltip(tip, pos)
 	tip.Frame.Position = UDim2.fromOffset(x, y)
 end
 
-function Base:SetTooltip(text)
-	self.Tooltip = text
-	if self._tooltipHooked or not text then return end
-	local gui = self.Library and self.Library.ScreenGui
-	if not gui then return end
-	self._tooltipHooked = true
-	local frame = self.Frame
+-- a tooltip on any frame: getText() is asked each time it shows (nil or "" shows nothing);
+-- the connections go into conns
+function Base.AttachTooltip(gui, frame, getText, conns)
 	local hovering, token = false, 0
+	local function text()
+		local ok, t = pcall(getText)
+		return ok and t ~= nil and tostring(t) or ""
+	end
 	local function show(pos)
-		if not self.Tooltip or self.Tooltip == "" or not frame.Parent then return end
+		local t = text()
+		if t == "" or not frame.Parent then return end
 		local tip = tooltipFor(gui)
-		tip.Owner = self
-		tip.Label.Text = tostring(self.Tooltip)
+		tip.Owner = frame
+		tip.Label.Text = t
 		tip.Frame.Visible = true
 		placeTooltip(tip, pos or UIS:GetMouseLocation())
 	end
 	local function hide()
-		if shared and shared.Owner == self then
+		if shared and shared.Owner == frame then
 			shared.Frame.Visible = false
 			shared.Owner = nil
 		end
 	end
-	table.insert(self.Connections, frame.MouseEnter:Connect(function()
+	table.insert(conns, frame.MouseEnter:Connect(function()
 		hovering = true
 		token = token + 1
 		local my = token
@@ -327,15 +328,15 @@ function Base:SetTooltip(text)
 			if hovering and token == my then show() end
 		end)
 	end))
-	table.insert(self.Connections, frame.MouseLeave:Connect(function()
+	table.insert(conns, frame.MouseLeave:Connect(function()
 		hovering = false
 		token = token + 1
 		hide()
 	end))
-	table.insert(self.Connections, frame.MouseMoved:Connect(function()
-		if shared and shared.Owner == self and shared.Frame.Visible then placeTooltip(shared, UIS:GetMouseLocation()) end
+	table.insert(conns, frame.MouseMoved:Connect(function()
+		if shared and shared.Owner == frame and shared.Frame.Visible then placeTooltip(shared, UIS:GetMouseLocation()) end
 	end))
-	table.insert(self.Connections, frame.InputBegan:Connect(function(input)
+	table.insert(conns, frame.InputBegan:Connect(function(input)
 		if input.UserInputType ~= Enum.UserInputType.Touch then return end
 		token = token + 1
 		local my = token
@@ -348,7 +349,16 @@ function Base:SetTooltip(text)
 			end
 		end)
 	end))
-	table.insert(self.Connections, { Disconnect = hide })
+	table.insert(conns, { Disconnect = hide })
+end
+
+function Base:SetTooltip(text)
+	self.Tooltip = text
+	if self._tooltipHooked or not text then return end
+	local gui = self.Library and self.Library.ScreenGui
+	if not gui then return end
+	self._tooltipHooked = true
+	Base.AttachTooltip(gui, self.Frame, function() return self.Tooltip end, self.Connections)
 end
 
 -- Register a flag for the config system.

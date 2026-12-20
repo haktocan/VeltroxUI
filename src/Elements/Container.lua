@@ -17,6 +17,7 @@ local Layout = require("Elements/Section")
 local Banner = require("Elements/Banner")
 local MusicPlayer = require("Elements/MusicPlayer")
 local Extra = require("Elements/Extra")
+local Table = require("Elements/Table")
 local Watch = require("Core/Watch")
 
 local Methods = {}
@@ -65,6 +66,15 @@ function Methods:Code(opts) return track(self, Extra.Code(self, opts), opts) end
 function Methods:Image(opts) return track(self, Extra.Image(self, opts), opts) end
 function Methods:Progress(opts) return track(self, Extra.Progress(self, opts), opts) end
 function Methods:Discord(opts) return track(self, Extra.Discord(self, opts), opts) end
+function Methods:Viewport(opts) return track(self, Extra.Viewport(self, opts), opts) end
+function Methods:Video(opts) return track(self, Extra.Video(self, opts), opts) end
+function Methods:Table(opts) return track(self, Table(self, opts), opts) end
+function Methods:Tabbox(opts) return track(self, Layout.Tabbox(self, opts), opts) end
+-- local left, right = Tab:Columns() / Tab:Columns(3) / Tab:Columns({ Count = 2, MinWidth = 260 })
+function Methods:Columns(opts)
+	local row = track(self, Layout.Columns(self, opts), type(opts) == "table" and opts or nil)
+	return table.unpack(row.Columns)
+end
 
 Container.Methods = Methods
 

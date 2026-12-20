@@ -1,5 +1,5 @@
 -- VeltroxUI / Elements / Extra
--- Code block, Image, Progress bar and Discord invite card.
+-- Code block, Image, Progress bar, Discord invite card, 3D preview (Viewport) and Video.
 
 local Util = require("Core/Util")
 local Locale = require("Core/Locale")
@@ -347,6 +347,237 @@ function Extra.Discord(container, opts)
 	end
 	function self.OnDestroy() Assets.Stop(iconImg) end
 	self:Refresh()
+	return self
+end
+
+-- Viewport: a 3D preview ---------------------------------------------------------
+-- opts: Title, Desc, Icon, Object (a Model, a part, or "Character" for the player's own avatar),
+--       Height = 220, Interactive = true (drag to turn, wheel to zoom), AutoRotate = false | speed,
+--       FieldOfView = 40, Distance, Clone = true (false shows the object itself, moving it)
+local UIS = Util.Services.UserInputService
+local RunService = Util.Services.RunService
+local Players = Util.Services.Players
+
+local function copyOf(obj)
+	if obj == "Character" then
+		local lp = Players.LocalPlayer
+		obj = lp and lp.Character
+	end
+	if typeof(obj) ~= "Instance" then return nil end
+	local was = obj.Archivable
+	pcall(function() obj.Archivable = true end)
+	local ok, copy = pcall(function() return obj:Clone() end)
+	pcall(function() obj.Archivable = was end)
+	if not ok or not copy then return nil end
+	for _, d in ipairs(copy:GetDescendants()) do
+		if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") then
+			d:Destroy()
+		elseif d:IsA("BasePart") then
+			d.Anchored = true
+		elseif d:IsA("Humanoid") then
+			d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		end
+	end
+	if copy:IsA("BasePart") then copy.Anchored = true end
+	return copy
+end
+
+function Extra.Viewport(container, opts)
+	opts = opts or {}
+	local hasHeader = opts.Title ~= nil or opts.Desc ~= nil
+	local self = Base.new(container, { Title = opts.Title or "", Desc = opts.Desc, Icon = opts.Icon }, "Viewport")
+	if not hasHeader then self.Header.Visible = false end
+	local body = self:AddBody(tonumber(opts.Height) or 220)
+	local view = Util.New("ViewportFrame", {
+		Name = "View", Size = UDim2.fromScale(1, 1), Ambient = Color3.fromRGB(195, 195, 205),
+		LightColor = Color3.fromRGB(255, 250, 240), LightDirection = Vector3.new(-0.6, -1, -0.5),
+		ThemeTag = { BackgroundColor3 = "Content" }, Parent = body,
+	})
+	Util.Corner(10, view)
+	local world = Instance.new("WorldModel")
+	world.Parent = view
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = math.clamp(tonumber(opts.FieldOfView) or 40, 1, 120)
+	cam.Parent = view
+	view.CurrentCamera = cam
+	self.ViewportFrame, self.Camera = view, cam
+
+	local yaw, pitch = math.rad(tonumber(opts.Yaw) or 25), math.rad(tonumber(opts.Pitch) or -12)
+	local center, radius, dist = Vector3.zero, 4, tonumber(opts.Distance)
+	local spin = opts.AutoRotate == true and 20 or tonumber(opts.AutoRotate) or 0
+	local interactive = opts.Interactive ~= false
+	local holder = nil
+
+	local function place()
+		cam.CFrame = CFrame.new(center) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0) * CFrame.new(0, 0, dist or radius * 3)
+	end
+
+	-- fit the whole object in view
+	function self:Focus()
+		if holder then
+			local ok, cf, size = pcall(holder.GetBoundingBox, holder)
+			if ok then
+				center = cf.Position
+				radius = math.max(size.Magnitude / 2, 0.5)
+			end
+		end
+		dist = radius / math.tan(math.rad(cam.FieldOfView / 2)) * 1.1
+		place()
+	end
+
+	function self:SetObject(obj)
+		if holder then holder:Destroy() holder = nil end
+		self.Object = nil
+		local shown = obj
+		if opts.Clone ~= false or obj == "Character" then shown = copyOf(obj) end
+		if typeof(shown) ~= "Instance" then return nil end
+		holder = Instance.new("Model")
+		holder.Name = "Preview"
+		shown.Parent = holder
+		holder.Parent = world
+		self.Object = shown
+		self:Focus()
+		if tonumber(opts.Distance) then dist = tonumber(opts.Distance) place() end
+		return shown
+	end
+
+	function self:Rotate(dyaw, dpitch)
+		yaw = yaw + math.rad(tonumber(dyaw) or 0)
+		pitch = math.clamp(pitch + math.rad(tonumber(dpitch) or 0), -1.4, 1.4)
+		place()
+	end
+	function self:SetDistance(d) dist = math.max(tonumber(d) or dist, 0.1) place() end
+	function self:GetDistance() return dist end
+	function self:Zoom(factor) dist = math.clamp(dist * (tonumber(factor) or 1), radius * 0.4, radius * 12) place() end
+	function self:SetFieldOfView(f) cam.FieldOfView = math.clamp(tonumber(f) or 40, 1, 120) place() end
+	function self:SetAutoRotate(speed) spin = speed == true and 20 or tonumber(speed) or 0 end
+	function self:SetInteractive(on) interactive = on and true or false end
+	function self:SetHeight(h) body.Size = UDim2.new(1, 0, 0, tonumber(h) or 220) end
+	function self:LookAt(pos) if typeof(pos) == "Vector3" then center = pos place() end end
+
+	-- drag to turn it, mouse wheel to zoom
+	local dragging, lastPos, thaw = false, nil, nil
+	table.insert(self.Connections, view.InputBegan:Connect(function(input)
+		if not interactive or self.Locked or not Util.IsClick(input) then return end
+		dragging, lastPos = true, input.Position
+		if input.UserInputType == Enum.UserInputType.Touch then thaw = Util.FreezeScroll(view) end
+		local c
+		c = input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+				if thaw then thaw() thaw = nil end
+				c:Disconnect()
+			end
+		end)
+	end))
+	table.insert(self.Connections, UIS.InputChanged:Connect(function(input)
+		if not dragging or not Util.IsMove(input) then return end
+		local d = input.Position - lastPos
+		lastPos = input.Position
+		yaw = yaw - d.X * 0.012
+		pitch = math.clamp(pitch - d.Y * 0.01, -1.4, 1.4)
+		place()
+	end))
+	table.insert(self.Connections, view.InputChanged:Connect(function(input)
+		if interactive and not self.Locked and input.UserInputType == Enum.UserInputType.MouseWheel then
+			self:Zoom(input.Position.Z > 0 and 0.88 or 1.14)
+		end
+	end))
+	table.insert(self.Connections, RunService.Heartbeat:Connect(function(dt)
+		if spin ~= 0 and not dragging and holder then
+			yaw = yaw + math.rad(spin) * dt
+			place()
+		end
+	end))
+	table.insert(self.Connections, { Disconnect = function() if thaw then thaw() thaw = nil end end })
+
+	if opts.Object then self:SetObject(opts.Object) else place() end
+	return self
+end
+
+-- Video ---------------------------------------------------------------------------
+-- opts: Title, Desc, Icon, Video ("rbxassetid://..." or an id), Height = 200, Looped = true,
+--       Playing = true, Volume = 0.5, Controls = true (play / pause and sound buttons on it)
+function Extra.Video(container, opts)
+	opts = opts or {}
+	local hasHeader = opts.Title ~= nil or opts.Desc ~= nil
+	local self = Base.new(container, { Title = opts.Title or "", Desc = opts.Desc, Icon = opts.Icon }, "Video")
+	if not hasHeader then self.Header.Visible = false end
+	local body = self:AddBody(tonumber(opts.Height) or 200)
+	local video = Util.New("VideoFrame", {
+		Name = "Video", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+		Looped = opts.Looped ~= false, Volume = tonumber(opts.Volume) or 0.5, Parent = body,
+	})
+	Util.Corner(10, video)
+	self.VideoFrame = video
+	local volume = video.Volume
+
+	local function source(src)
+		if tonumber(src) then return "rbxassetid://" .. tostring(src) end
+		return tostring(src or "")
+	end
+
+	local playIcon, soundIcon
+	local render = function() end -- redraws the play and sound buttons (when there are any)
+	if opts.Controls ~= false then
+		local function control(icon, x)
+			local b = Util.New("TextButton", {
+				Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, x, 1, -10),
+				Size = UDim2.fromOffset(32, 32), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45,
+				ZIndex = 3, Parent = body,
+			})
+			Util.Round(b)
+			local i = Icons.Create(icon, {
+				Size = 15, Color = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+				ZIndex = 4, Parent = b,
+			})
+			return b, i
+		end
+		local playBtn, soundBtn
+		playBtn, playIcon = control("pause", 10)
+		soundBtn, soundIcon = control("volume-2", 48)
+		local function swap(btn, old, name)
+			local new = Icons.Create(name, {
+				Size = 15, Color = Color3.new(1, 1, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+				ZIndex = 4, Parent = btn,
+			})
+			old:Destroy()
+			return new
+		end
+		render = function()
+			playIcon = swap(playBtn, playIcon, video.Playing and "pause" or "play")
+			soundIcon = swap(soundBtn, soundIcon, video.Volume > 0 and "volume-2" or "volume-x")
+		end
+		table.insert(self.Connections, playBtn.MouseButton1Click:Connect(function()
+			if self.Locked then return end
+			if video.Playing then self:Pause() else self:Play() end
+		end))
+		table.insert(self.Connections, soundBtn.MouseButton1Click:Connect(function()
+			if self.Locked then return end
+			if video.Volume > 0 then video.Volume = 0 else video.Volume = volume > 0 and volume or 0.5 end
+			render()
+		end))
+		table.insert(self.Connections, video:GetPropertyChangedSignal("Playing"):Connect(function() render() end))
+	end
+
+	function self:Play() video:Play() render() end
+	function self:Pause() video:Pause() render() end
+	function self:IsPlaying() return video.Playing end
+	function self:SetVideo(src)
+		video.Video = source(src)
+		if opts.Playing ~= false then video:Play() end
+		render()
+	end
+	function self:SetLooped(v) video.Looped = v and true or false end
+	function self:SetVolume(v)
+		volume = math.clamp(tonumber(v) or 0.5, 0, 10)
+		video.Volume = volume
+		render()
+	end
+	function self:SetHeight(h) body.Size = UDim2.new(1, 0, 0, tonumber(h) or 200) end
+	function self.OnDestroy() pcall(function() video:Pause() end) end
+
+	if opts.Video then self:SetVideo(opts.Video) else render() end
 	return self
 end
 

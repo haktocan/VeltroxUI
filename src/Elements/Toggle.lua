@@ -4,9 +4,13 @@
 --       keyboard; KeybindMode ("Toggle" | "Hold": on only while the key is held); KeybindChanged(key).
 -- The key shows in a small pill left of the switch (click it to change the key, Esc/Backspace
 -- clears it); with a Flag, configs save the key as "<Flag>/Key".
+-- ScreenButton (true: on phones and tablets | "Always": everywhere) puts a button for it on the screen
+-- that works while the window is closed. Phones have no keys: there a toggle with a Keybind or a
+-- ScreenButton gets a pin instead of the key pill, which adds or removes that button (remembered).
 
 local Util = require("Core/Util")
 local Locale = require("Core/Locale")
+local Icons = require("Core/Icons")
 local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
@@ -28,11 +32,14 @@ return function(container, opts)
 	local keyed = opts.Keybind ~= nil and opts.Keybind ~= false
 	-- touch screens have no keys: no pill (a keyboard plugged in later still works with the key)
 	local showKey = keyed and UIS.KeyboardEnabled
+	-- ...but a pin that puts a button for it on the screen
+	local touchOnly = UIS.TouchEnabled and not UIS.KeyboardEnabled
+	local showPin = touchOnly and opts.ScreenButton ~= false and (keyed or opts.ScreenButton ~= nil)
 	local self = Base.new(container, {
 		Title = opts.Title or (isCheckbox and "Checkbox" or "Toggle"),
 		Desc = opts.Desc,
 		Icon = opts.Icon,
-		RightWidth = trackW + (showKey and KEY_ROOM or 0),
+		RightWidth = trackW + ((showKey or showPin) and KEY_ROOM or 0),
 		RightHeight = 26,
 		Clickable = true,
 	}, isCheckbox and "Checkbox" or "Toggle")
@@ -133,11 +140,58 @@ return function(container, opts)
 	end
 	self:OnTheme(function() render(false) renderKey() end)
 
+	-- the pin (phones): adds or removes this toggle's button on the screen
+	local pinId = tostring(opts.Flag or self.Title)
+	local pinIcon
+	local function renderPin()
+		if pinIcon then Icons.SetColor(pinIcon, self._screenButton and "Accent" or "SubText") end
+	end
+	if showPin then
+		local pin = Util.New("TextButton", {
+			Name = "Pin", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -(14 + trackW + 8), 0.5, 0), Size = UDim2.fromOffset(34, 26), ZIndex = 3,
+			ThemeTag = { BackgroundColor3 = "Content" }, Parent = self.Frame,
+		})
+		Util.Corner(7, pin)
+		Util.Stroke(pin, "Stroke", 0.9)
+		pinIcon = Icons.Create("pin", {
+			Size = 15, Color = "SubText", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 4, Parent = pin,
+		})
+		table.insert(self.Connections, pin.MouseButton1Click:Connect(function()
+			if self.Locked then return end
+			Sounds.PlayUI("Click")
+			local on = self:SetScreenButton(not self._screenButton) ~= nil
+			if self.Library then
+				self.Library:Notify({
+					Title = self.TitleLabel.Text, Icon = on and "pin" or "pin-off", Duration = 2.5,
+					Content = on and Locale.T("Pinned to the screen") or Locale.T("Removed from the screen"),
+				})
+			end
+		end))
+		self.PinButton = pin
+	end
+
+	-- SetScreenButton(true | false): this toggle's button on the screen; returns it (or nil)
+	function self:SetScreenButton(on, nosave)
+		local win = self.Window
+		if not win or not win.ScreenButton then return nil end
+		if on and not self._screenButton then
+			self._screenButton = win:ScreenButton({ Title = self.Title, Icon = opts.Icon, Toggle = self, Id = pinId })
+		elseif not on and self._screenButton then
+			self._screenButton:Destroy()
+			self._screenButton = nil
+		end
+		renderPin()
+		if not nosave and win._saveSpot then win:_saveSpot("Pin:" .. pinId, self._screenButton ~= nil) end
+		return self._screenButton
+	end
+
 	function self:Set(value, silent)
 		value = value and true or false
 		local changed = value ~= self.Value
 		self.Value = value
 		render(false)
+		if self._screenButton then self._screenButton:SetOn(value) end
 		if changed then self:_changed() end
 		if not silent then Util.SafeCall(self.Callback, value) end
 	end
@@ -218,6 +272,23 @@ return function(container, opts)
 				self.Library.Flags[opts.Flag .. "/Key"] = nil
 			end
 		end
+	end
+
+	-- the screen button: as the player left it, else as the script asks
+	if opts.ScreenButton ~= nil and opts.ScreenButton ~= false or showPin then
+		local saved = self.Window and self.Window._loadSpot and self.Window:_loadSpot("Pin:" .. pinId)
+		local want
+		if type(saved) == "boolean" then
+			want = saved
+		else
+			want = opts.ScreenButton == "Always" or (opts.ScreenButton == true and touchOnly)
+		end
+		if want then self:SetScreenButton(true, true) end
+	end
+	local keyedDestroy = self.OnDestroy
+	self.OnDestroy = function(s)
+		if keyedDestroy then keyedDestroy(s) end
+		if s._screenButton then s._screenButton:Destroy() s._screenButton = nil end
 	end
 
 	self:_flag(opts)

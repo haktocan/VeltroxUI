@@ -63,9 +63,10 @@ Built-in key system · player settings page in one line · 11 languages · sound
 | 🎛 **Player settings in one line** | `Window:SettingsTab()` adds theme, accent color, font, scale, transparency, animations, sounds, notifications, background and configs. Every choice is saved per player. |
 | 🔑 **Key system built in** | Fixed keys, a hosted key list, Work.ink, LootLabs / Linkvertise, or your own API with HWID. One option in `CreateWindow`. |
 | 🎞 **Real GIF support** | GIFs are decoded in Luau and play anywhere an image goes: window background, banners, images, icons, notifications. Discord GIF links work too. |
-| 📱 **Responsive** | The window scales to fit any screen, re-fits on rotation, and has a draggable open button. Sliders and tooltips are touch-friendly. |
-| 🧩 **20+ elements** | Buttons, toggles, sliders, dropdowns, inputs, keybinds, color pickers, code blocks, images, progress bars, Discord cards, stat grids, music player and more. |
-| 🧰 **Hub tools** | Options that show only when needed, a key on any toggle, an on-screen keybind list, player and team lists that update themselves, and cleanup when the script unloads. |
+| 📱 **Responsive** | The window scales to fit any screen, re-fits on rotation, snaps to edges, and has a draggable open button. The sidebar folds to icons or resizes. Sliders, tooltips and screen buttons are touch-friendly, and the mouse is freed in first-person games. |
+| 🧩 **25+ elements** | Buttons (with confirm and hold), toggles, sliders, dropdowns, inputs, keybinds, color pickers with transparency, tables, 3D previews, videos, code blocks, images, progress bars, Discord cards, stat grids, music player, columns and sub-tabs. |
+| 🔍 **Search that jumps** | The search lists matching settings from every tab; one click opens the tab, section or sub-tab and scrolls to it. |
+| 🧰 **Hub tools** | Options that show only when needed, a key on any toggle, screen buttons for phones, an on-screen keybind list and labels, player and team lists that update themselves, and cleanup when the script unloads. |
 | 🌍 **11 languages** | The library's own text follows the player's Roblox language (English, Türkçe, Español, Português, Français, Deutsch, Русский, Italiano, Polski, Bahasa Indonesia, Tiếng Việt), and your hub's text can too with `AddTranslations`. |
 | 🎄 **Holiday decorations** | Christmas lights and snow, New Year fireworks with a countdown to midnight, Halloween pumpkins and bats, Valentine's hearts, Easter eggs, Lunar New Year lanterns, and a crescent and lantern for Ramazan and Kurban Bayramı. Picked by the date, no code needed. |
 | 🎨 **Themes** | 13 built-in themes (including Christmas, Halloween, Valentine, Spring, Lunar and Eid), custom themes made in the [theme builder](https://haktocan.github.io/VeltroxUI/#themes), theme background images, live switching. |
@@ -82,7 +83,7 @@ Built-in key system · player settings page in one line · 11 languages · sound
 
 - [Quick start](#-quick-start)
 - [Key System](#-key-system)
-- [Window, tabs and categories](#-window-tabs-and-categories)
+- [Window, tabs and categories](#-window-tabs-and-categories) (search, compact sidebar, screen buttons)
 - [Settings page (one line)](#-settings-page-one-line)
 - [Elements (buttons, toggles, menus…)](#-elements)
 - [Hub tools (show when, keys, player lists, cleanup)](#-hub-tools)
@@ -286,6 +287,11 @@ local Window = VeltroxUI:CreateWindow({
 	AnimationSpeed = 1,                     -- 0 = no animations, 2 = twice as fast
 	Sounds = { Volume = 0.5, UI = false },  -- see Sounds below; false = silent
 	ToggleKey = Enum.KeyCode.RightShift,    -- show / hide
+	UnlockMouse = true,                     -- free a first-person / shift-lock mouse while open
+	SidebarWidth = 214,                     -- 150 - 340; players can drag the edge too
+	Compact = false,                        -- start with the sidebar folded to icons
+	Snapping = true,                        -- let go near a screen edge or the middle: it lines up
+	GlobalSearch = true,                    -- search lists matching settings from every tab
 	Background = "https://.../bg.gif",      -- optional background (image or GIF)
 	Profile = { Status = "Premium", StatusColor = "Accent", Anonymous = false },  -- false to hide
 	Config = { Folder = "MyHub" },
@@ -313,7 +319,39 @@ Window:SelectTab(Main)
 
 **Window methods:** `SelectTab`, `Open`, `Close`, `Toggle`, `Minimize`, `Maximize`, `SetTitle`, `SetVersion`,
 `SetToggleKey`, `SetScale(multiplier)`, `SetTransparency(value)`, `SetBackground(src, transparency)`,
-`SetBackgroundTransparency(value)`, `SetStatus`, `SetTheme`, `SettingsTab`, `Watermark`, `KeybindList`, `Dialog`, `Notify`, `Destroy`.
+`SetBackgroundTransparency(value)`, `SetStatus`, `SetTheme`, `SettingsTab`, `Watermark`, `KeybindList`, `Dialog`, `Notify`,
+`SetCompact(bool)`, `IsCompact`, `SetSidebarWidth(px)`, `SetSnapping(bool)`, `SetUnlockMouse(bool)`, `Search(text)`,
+`Reveal(element or flag)`, `ScreenButton`, `ScreenLabel`, `Destroy`.
+
+### Sidebar, search and the mouse
+
+- **Search finds the setting itself.** Typing in the search box lists every matching setting from every tab
+  (with where it lives: *Main › Player › Visuals*). Click one, or press Enter for the first, and the window
+  opens its tab, opens the section or sub-tab it is in, scrolls to it and marks it. `Window:Reveal("Flag")`
+  does the same from code.
+- **Compact sidebar.** The button at the top right folds the sidebar to icons (names show on hover);
+  players can also drag the line between the sidebar and the page to make it wider or narrower, and
+  dragged far enough it folds. Both are remembered.
+- **Snapping.** Let go of the window near a screen edge and it lines up with it; near the middle, it centres.
+- **The mouse is free while the window is open**, also in first-person games and with shift lock. Holding
+  the right mouse button to turn the camera still works.
+
+### Screen buttons and labels
+
+Things that stay on screen while the window is closed. Players drag them anywhere; the spot is remembered.
+
+```lua
+-- a button for a toggle: tap it to switch the toggle, it lights up while on (phones have no keys)
+Tab:Toggle({ Title = "Fly", Keybind = "F", ScreenButton = true })   -- true: on phones and tablets, "Always": everywhere
+Tab:Button({ Title = "Rejoin", ScreenButton = "Always", Callback = function() end })
+
+local Btn = Window:ScreenButton({ Title = "Heal", Icon = "heart", Callback = function() end })
+local Info = Window:ScreenLabel({ Text = "{fps} fps | {ping} ms", Icon = "activity" })   -- also {time} {players}
+Info:SetText(function() return "Coins: " .. coins end)   -- a function is asked every Interval (0.5 s)
+```
+
+On phones, a toggle with a `Keybind` (or `ScreenButton`) shows a **pin** where PC players see the key;
+tapping it puts the toggle's button on the screen, or takes it away.
 
 ### Watermark
 
@@ -381,10 +419,15 @@ Tab:Button({
 	Title = "Teleport",
 	Desc = "Go to spawn",
 	Icon = "map-pin",
-	Variant = "Primary",   -- Default | Primary | Highlight | Success | Danger | Warning | Lime
+	Variant = "Primary",   -- Default | Primary | Highlight | Success | Danger | Warning | Lime | Ghost | Outline
 	Tooltip = "Teleports you to the spawn point",
 	Callback = function() print("clicked") end,
 })
+
+-- asks "Are you sure?" first; the confirm button can be pressed after Wait seconds
+Tab:Button({ Title = "Reset stats", Variant = "Danger", Confirm = { Content = "This clears everything.", Wait = 3 } })
+-- press and hold it 1.5 seconds to run it (a bar fills while held; good for phones)
+Tab:Button({ Title = "Rejoin", Hold = 1.5, Callback = function() end })
 ```
 
 ### Toggle and checkbox
@@ -441,7 +484,48 @@ Tab:Keybind({ Title = "Toggle fly", Default = "F", Mode = "Toggle",  -- Press | 
 
 ```lua
 Tab:Colorpicker({ Title = "ESP color", Default = "#3ED6E8", Callback = function(color) end })
+
+-- with a see-through slider (0 = solid, 1 = clear); configs keep both
+local Glow = Tab:Colorpicker({ Title = "Glow", Default = "#FF5A5A", Transparency = 0.3,
+	Callback = function(color, transparency) end })
+Glow:SetTransparency(0.5) ; Glow:GetTransparency() ; Glow:Set("#00FF0080")   -- 8 digits: the last two are the transparency
 ```
+
+### Table
+
+```lua
+local Players = Tab:Table({
+	Title = "Players",
+	Columns = { "Name", "Level", { Title = "Team", Width = 0.25 } },
+	Rows = { { "Alex", 12, "Red" }, { Name = "Sam", Level = 40, Team = "Blue" } },
+	MaxRows = 8,                         -- more rows scroll
+	Sortable = true,                     -- click a column title to sort
+	Callback = function(row, index) end, -- a row was clicked
+})
+Players:AddRow({ "Kai", 7, "Red" }) ; Players:RemoveRow(1) ; Players:SetRows({ ... }) ; Players:Sort("Level", true)
+```
+
+### 3D preview
+
+```lua
+local Preview = Tab:Viewport({
+	Title = "Your avatar",
+	Object = "Character",      -- or any Model / part (a copy is shown)
+	Height = 220,
+	AutoRotate = 20,           -- degrees a second, false = still
+	Interactive = true,        -- drag to turn, mouse wheel to zoom
+})
+Preview:SetObject(workspace.Pets.Dragon) ; Preview:Rotate(45, 0) ; Preview:Zoom(0.8) ; Preview:Focus()
+```
+
+### Video
+
+```lua
+local Clip = Tab:Video({ Title = "Trailer", Video = "rbxassetid://123456", Height = 200, Looped = true, Volume = 0.5 })
+Clip:Pause() ; Clip:Play() ; Clip:SetVideo(654321)
+```
+
+Roblox plays only videos uploaded to Roblox.
 
 ### Code block
 
@@ -501,6 +585,16 @@ Sec:Toggle({ Title = "Noclip" })
 local Row = Tab:Group()                -- side-by-side elements
 Row:Button({ Title = "Left" })
 Row:Button({ Title = "Right" })
+
+local Left, Right = Tab:Columns()      -- two columns (or Columns(3)); they stack when narrower than MinWidth (200)
+Left:Toggle({ Title = "Aimbot" })
+Right:Slider({ Title = "FOV", Min = 30, Max = 120, Default = 70 })
+
+local Box = Tab:Tabbox({ Title = "Player" })   -- a card with its own small tabs
+local Combat = Box:Tab({ Title = "Combat", Icon = "swords" })
+local Visuals = Box:Tab({ Title = "Visuals", Icon = "eye" })
+Combat:Toggle({ Title = "Auto parry" })
+Visuals:Toggle({ Title = "Box ESP" })
 
 Tab:Label("Plain text") ; Tab:Divider() ; Tab:Space(12)
 ```
@@ -621,9 +715,10 @@ Window:Dialog({
 	Title = "Reset settings?",
 	Content = "This cannot be undone.",
 	Icon = "triangle-alert",
+	OutsideClick = true,               -- a click beside it closes it
 	Buttons = {
-		{ Title = "Cancel" },
-		{ Title = "Reset", Variant = "Danger", Callback = function() end },
+		{ Title = "Cancel" },          -- Variant: Primary | Danger | Success | Warning | Ghost | Outline
+		{ Title = "Reset", Variant = "Danger", Wait = 3, Callback = function() end },  -- can be pressed after 3 s
 	},
 })
 ```
@@ -886,8 +981,11 @@ You can also turn a GIF into a spritesheet for the Banner `Animation` option wit
 - Tooltips open with a long press on touch screens.
 - GIF quality drops automatically on phones (smaller frames, fewer frames).
 - The keybind list stays hidden on phones and tablets (no keyboard), and spots players drag things to
-  (the open button, the watermark, the keybind list) are remembered; if the screen is smaller next
-  time and a spot is off screen, it goes back to its usual place.
+  (the open button, the watermark, the keybind list, screen buttons) are remembered; if the screen is
+  smaller next time and a spot is off screen, it goes back to its usual place.
+- Toggle keys become **screen buttons** on phones: a pin next to the toggle puts a button for it on the
+  screen. `Hold` buttons and the compact sidebar suit small screens too, and columns stack when the
+  page is too narrow for them.
 
 ---
 
@@ -949,6 +1047,15 @@ If a function is missing, that feature turns itself off. The rest of the library
     Hep aynı dil için: `CreateWindow({ Language = "tr" })` ya da `VeltroxUI:SetLanguage("tr")`.
 22. Kendi temanı yap: [tema oluşturucu](https://haktocan.github.io/VeltroxUI/#themes) sayfasında renkleri
     seç, önizlemeye bak, çıkan `AddTheme` kodunu kopyala.
+23. Arama: arama kutusuna yazınca bütün sekmelerdeki ayarlar listelenir; birine tıkla (ya da Enter),
+    pencere o ayara gider. Koddan: `Window:Reveal("FlagAdı")`.
+24. Kenar çubuğu: sağ üstteki düğme onu simgelere küçültür; kenarını sürükleyerek genişlet ya da daralt.
+    Pencereyi ekran kenarına bırakınca kenara oturur. Birinci şahıs oyunlarda menü açıkken fare serbesttir.
+25. Telefonda tuş yok: toggle'a `ScreenButton = true` yaz, ekrana sürüklenebilir bir düğme gelir
+    (telefonda toggle'ın yanındaki iğneyle oyuncu da ekler). Ekranda yazı: `Window:ScreenLabel({ Text = "{fps} fps" })`.
+26. Emin misin sorusu: `Button({ Confirm = { Wait = 3 } })`; basılı tut: `Hold = 1.5`; yeni stiller `Ghost`, `Outline`.
+27. Yeni elemanlar: `Tab:Columns()` (yan yana sütunlar), `Tab:Tabbox()` (kart içinde sekmeler), `Tab:Table({...})`,
+    `Tab:Viewport({ Object = "Character" })` (3D önizleme), `Tab:Video({...})`, şeffaf renk için `Colorpicker({ Transparency = 0.3 })`.
 
 Pencere varsayılan olarak **RightShift** ile gizlenip açılır. Mobilde ekrandaki butonla açılır.
 
@@ -966,7 +1073,7 @@ node build.js --check  # check only
 Before a release, run the smoke test in an executor. It opens a test window and goes through the key
 screen (in its own folder, so your saved keys stay as they are), every element, the hub tools,
 notifications, minimize, the settings page, languages, saved positions, all eight holidays, the dates
-and unloading, then prints PASS or FAIL for each check (155 checks). Run it on both builds:
+and unloading, then prints PASS or FAIL for each check (195 checks). Run it on both builds:
 
 ```lua
 getgenv().VeltroxSmoke = { Source = "dist/main.min.lua" }  -- a file in the workspace, or a link

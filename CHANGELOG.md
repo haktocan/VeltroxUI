@@ -3,6 +3,32 @@
 ## 1.8.0
 
 ### Added
+- **Search that jumps to the setting:** typing in the search box lists the matching settings from every
+  tab with where each lives (*Main › Player › Visuals*); a click (or Enter) opens the tab, the section or
+  sub-tab, scrolls to it and marks it. `Window:Search(text)`, `Window:Reveal(element or flag)`,
+  `GlobalSearch = false` keeps the old tab filter only.
+- **Compact and resizable sidebar:** a button folds the sidebar to icons (tab names on hover); dragging the
+  line between the sidebar and the page makes it wider or narrower, and folds it when dragged far enough.
+  Remembered per player. `SidebarWidth`, `Compact`, `SidebarResize = false`, `CompactButton = false`,
+  `Window:SetCompact`, `:SetSidebarWidth`.
+- **Window snapping:** let go near a screen edge and the window lines up with it; near the middle, it
+  centres (`Snapping = false` turns it off).
+- **The mouse is free while the window is open,** also in first-person games and with shift lock
+  (`UnlockMouse = false` leaves it to the game). Turning the camera with the right mouse button still works.
+- **Screen buttons and labels:** `ScreenButton = true` on a toggle or button puts a draggable button for it
+  on the screen (on phones; `"Always"` everywhere). On phones a toggle with a key gets a pin that adds or
+  removes it. `Window:ScreenButton({...})` and `Window:ScreenLabel({ Text = "{fps} fps | {ping} ms" })`
+  (also `{time}`, `{players}`, or a function). Spots are remembered.
+- **Buttons:** `Confirm = true | { Content, Wait }` asks "Are you sure?" first, `Hold = seconds` runs it
+  only after holding, and two new styles, `Ghost` and `Outline`.
+- **Dialogs:** buttons can `Wait` a few seconds before they can be pressed (a bar fills meanwhile), every
+  button style works in them, and `OutsideClick = true` closes them with a click beside.
+- **See-through colours:** `Transparency = 0.3` on a colour picker adds a slider over a checkerboard; the
+  callback gets the transparency second, and configs save it (`#RRGGBBTT`).
+- **New elements:** `Table` (columns, sorting, row clicks, `AddRow` / `RemoveRow`), `Viewport` (a 3D preview
+  of a model or the player's own avatar that turns and zooms), `Video`.
+- **Layout:** `Tab:Columns()` puts elements side by side in 2 to 4 columns (they stack on narrow screens),
+  and `Tab:Tabbox()` is a card with its own small tabs.
 - **11 languages:** the library's own text (settings page, key screen, dialogs, notices, the keybind
   list, dropdowns, the music player, the Discord card, the New Year countdown) follows the player's
   Roblox language: English, Türkçe, Español, Português, Français, Deutsch, Русский, Italiano, Polski,
@@ -31,8 +57,9 @@
 - **Roblox's own soft shadow** (`UIShadow`) under the window, dialogs, the key screen and notifications
   where the client has it (it follows the rounded corners and fades with them); the picture shadow
   stays for older clients. `Util.NativeEffects = false` turns it off.
-- The smoke test covers languages, saved positions, the shadow, the new holidays and what the light
-  wire lies on (155 checks), and runs on both builds.
+- The smoke test covers languages, saved positions, the shadow, the new holidays, what the light wire
+  lies on, search, the sidebar, snapping, the mouse, screen buttons, dialogs and the new elements
+  (195 checks), and runs on both builds. Everything it saves goes into its own folder, deleted at the end.
 
 ### Changed
 - The keybind list stays hidden on phones and tablets (no keyboard to press); `Mobile = true` shows it.

@@ -50,6 +50,7 @@ local function waitFor(fn, timeout)
 end
 -- runs the Lua handlers of a button's click (firesignal does nothing in some executors)
 local function press(button)
+	if not button then return false end
 	local n = 0
 	if getconnections then
 		for _, c in ipairs(getconnections(button.MouseButton1Click)) do
@@ -195,7 +196,7 @@ task.spawn(function()
 	local ok, err = pcall(function()
 		win = lib:CreateWindow({
 			Title = "Smoke Test", Author = "VeltroxUI", Icon = "flask-conical", Size = UDim2.fromOffset(640, 420),
-			Profile = false, Intro = false, Decorations = cfg.Decorations, KeySystem = keyOpts,
+			Profile = false, Intro = false, Decorations = cfg.Decorations, KeySystem = keyOpts, Folder = KEY_FOLDER,
 		})
 	end)
 	if not ok then check("CreateWindow", false, err) end
@@ -510,6 +511,191 @@ try("saved positions", function()
 	check("window shadow", win.Shadow ~= nil and win.Shadow.ClassName == (native and "UIShadow" or "ImageLabel"),
 		win.Shadow and win.Shadow.ClassName)
 end)
+-- 7d. Layout, search, sidebar, screen items, dialogs and the newer elements -----------------------
+try("layout and search", function()
+	win._posCache = { Path = KEY_FOLDER .. "/positions.json", Data = {} } -- saves go to the test folder
+	local tab = win:Tab({ Title = "Smoke layout", Icon = "layout-grid" })
+	local left, right = tab:Columns()
+	check("Columns gives two columns", type(left) == "table" and type(right) == "table" and left.Holder ~= right.Holder)
+	local lt = left:Toggle({ Title = "Smoke left toggle" })
+	right:Slider({ Title = "Smoke right slider", Min = 0, Max = 10, Default = 3 })
+	check("elements go into their column", lt.Frame.Parent == left.Holder)
+	local box = tab:Tabbox({ Title = "Smoke box" })
+	local one = box:Tab({ Title = "One" })
+	local two = box:Tab({ Title = "Two" })
+	one:Button({ Title = "Smoke first" })
+	local hidden = two:Toggle({ Title = "Smoke zebra toggle", Desc = "in the second sub-tab" })
+	check("Tabbox shows its first tab", box.Current == one and one.Holder.Visible and not two.Holder.Visible)
+	local closed = tab:Section({ Title = "Smoke closed", Opened = false })
+	local deep = closed:Toggle({ Title = "Smoke walrus toggle" })
+
+	local found = win:Search("zebra")
+	check("search finds a setting in another sub-tab", found[1] == hidden, #found)
+	check("search looks at descriptions too", win:Search("second sub-tab")[1] == hidden)
+	win.SearchBox.Text = "zebra"
+	check("search lists results on the page", waitFor(function()
+		return win._results.Visible and not win.Pages.Visible and win._results:FindFirstChild("Result") ~= nil
+	end, 1) ~= nil)
+	win.SearchBox.Text = "no such setting here"
+	check("search says when nothing matches", waitFor(function() return findText(win._results, "No results") end, 1) ~= nil)
+	win.SearchBox.Text = "zebra"
+	press(waitFor(function() return win._results:FindFirstChild("Result") end, 1))
+	check("a result opens its tab and sub-tab", waitFor(function()
+		return win.CurrentTab == tab and box.Current == two and win.SearchBox.Text == "" and win.Pages.Visible
+	end, 1) ~= nil)
+	check("the setting found is marked", waitFor(function() return hidden.Frame:FindFirstChild("Found") end, 1) ~= nil)
+	check("Reveal opens a closed section", win:Reveal(deep) and closed.Opened == true)
+	hidden:ShowWhen(function() return false end)
+	check("search skips hidden settings", #win:Search("zebra") == 0)
+	hidden:ShowWhen(nil)
+
+	-- compact and resizable sidebar
+	local before = win:GetSidebarWidth()
+	win:SetCompact(true, true)
+	check("compact sidebar", win:GetSidebarWidth() == 66 and win.Sidebar.Size.X.Offset == 66 and not tab.TitleLabel.Visible)
+	win:SetCompact(false, true)
+	check("full sidebar again", win:GetSidebarWidth() == before and tab.TitleLabel.Visible)
+	local grip = win.SidebarGrip
+	local ended = Instance.new("BindableEvent")
+	local down = { UserInputType = Enum.UserInputType.MouseButton1, Position = Vector3.new(300, 200, 0),
+		UserInputState = Enum.UserInputState.Begin, Changed = ended.Event }
+	for _, f in ipairs(libraryHandlers(grip.InputBegan)) do pcall(f, down) end
+	local function move(x)
+		for _, f in ipairs(libraryHandlers(UIS.InputChanged)) do
+			pcall(f, { UserInputType = Enum.UserInputType.MouseMovement, Position = Vector3.new(x, 200, 0) })
+		end
+	end
+	move(330)
+	local wider = win.SidebarWidth
+	move(100)
+	local folded = win.Compact
+	down.UserInputState = Enum.UserInputState.End
+	ended:Fire()
+	check("dragging the sidebar edge", wider > before and folded, ("%s -> %s, folded %s"):format(before, wider, tostring(folded)))
+	check("the sidebar is remembered", waitFor(function()
+		return isfile(win._posCache.Path) and readfile(win._posCache.Path):find("Sidebar")
+	end, 2) ~= nil)
+	win:SetCompact(false, true)
+	win:SetSidebarWidth(before)
+
+	-- snapping: let go near the left edge
+	local gui = lib.ScreenGui
+	local size = win.Main.AbsoluteSize
+	win.Main.Position = UDim2.new(0.5, -(gui.AbsoluteSize.X / 2) + size.X / 2 + 18, 0.5, 0)
+	task.wait(0.05)
+	win:_snap()
+	check("the window snaps to the edge", waitFor(function()
+		return math.abs((win.Main.AbsolutePosition - gui.AbsolutePosition).X - 10) < 1.5
+	end, 1) ~= nil)
+	win.Main.Position = UDim2.fromScale(0.5, 0.5)
+
+	-- a mouse locked in the middle (first person, shift lock) is free while the window is open
+	local was = UIS.MouseBehavior
+	UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
+	check("the mouse is free while the window is open", waitFor(function()
+		return UIS.MouseBehavior == Enum.MouseBehavior.Default
+	end, 1) ~= nil)
+	UIS.MouseBehavior = was
+	win._posCache = nil
+end)
+
+try("screen items, dialogs and new elements", function()
+	win._posCache = { Path = KEY_FOLDER .. "/positions.json", Data = {} }
+	local tab = win:Tab({ Title = "Smoke new", Icon = "sparkles" })
+	local got = {}
+	-- screen button for a toggle
+	local tg = tab:Toggle({ Title = "Smoke pinned", ScreenButton = "Always", Callback = function(v) got.pinned = v end })
+	local sb = tg._screenButton
+	check("ScreenButton puts a button on the screen", sb ~= nil and sb.Frame.Parent == lib.ScreenGui)
+	if sb then
+		press(sb.Frame)
+		check("the screen button flips its toggle", waitFor(function() return got.pinned == true and sb.On end, 1) ~= nil)
+		tg:Set(false)
+		check("the screen button follows the toggle", sb.On == false)
+	end
+	tg:SetScreenButton(false)
+	check("SetScreenButton(false) removes it", tg._screenButton == nil and (not sb or sb.Frame.Parent == nil))
+	local clicked = 0
+	local free = win:ScreenButton({ Title = "Smoke free", Callback = function() clicked = clicked + 1 end })
+	press(free.Frame)
+	check("Window:ScreenButton", waitFor(function() return clicked == 1 end, 1) ~= nil)
+	local label = win:ScreenLabel({ Text = "Smoke {players} players at {time}" })
+	local text = label.Frame:FindFirstChildWhichIsA("TextLabel", true)
+	check("ScreenLabel fills in {players} and {time}", text and text.Text:match("^Smoke %d+ players at %d+:%d+$") ~= nil, text and text.Text)
+
+	-- see-through colours
+	local cp = tab:Colorpicker({ Title = "Smoke glass", Default = "#FF0000", Transparency = 0.25, Flag = "SmokeGlass",
+		Callback = function(c, t) got.color, got.alpha = c, t end })
+	check("colour picker keeps the transparency", cp:GetTransparency() == 0.25)
+	cp:Set("#00FF0080")
+	check("an 8-digit colour sets the transparency", math.abs(cp:GetTransparency() - 128 / 255) < 0.01 and got.alpha == cp:GetTransparency())
+	local json = win.ConfigManager:Serialize()
+	check("configs save the transparency", json:find('"#00FF0080"') ~= nil)
+	cp:Set({ Color = Color3.new(0, 0, 1), Transparency = 0 })
+	win.ConfigManager:Apply(json)
+	check("configs load the transparency", math.abs(cp:GetTransparency() - 128 / 255) < 0.01 and cp:Get().G > 0.9)
+	lib.Flags.SmokeGlass = nil
+
+	-- dialog that makes you wait, button that asks first, hold button
+	local d = win:Dialog({ Title = "Smoke wait", Buttons = { { Title = "Go", Wait = 0.5, Callback = function() got.go = true end } } })
+	press(d.Buttons[1])
+	task.wait(0.1)
+	check("a waiting button can't be pressed yet", got.go == nil and not d.Closed)
+	task.wait(0.6)
+	press(d.Buttons[1])
+	check("it can be pressed after the wait", waitFor(function() return got.go == true and d.Closed end, 1) ~= nil)
+	local ask = tab:Button({ Title = "Smoke ask", Confirm = true, Callback = function() got.asked = true end })
+	press(ask.Hit)
+	local dlg = waitFor(function() return win.Clip:FindFirstChild("Dialog") end, 1)
+	check("Confirm asks first", dlg ~= nil and got.asked == nil)
+	if dlg then
+		press(buttonWithText(dlg, "Smoke ask"))
+		check("confirming runs it", waitFor(function() return got.asked == true end, 1) ~= nil)
+	end
+	local held = tab:Button({ Title = "Smoke hold", Hold = 0.3, Callback = function() got.held = (got.held or 0) + 1 end })
+	for _, c in ipairs(getconnections(held.Hit.MouseButton1Down)) do task.spawn(c.Function) end
+	check("Hold runs after holding", waitFor(function() return got.held == 1 end, 1.5) ~= nil)
+	local ghost = tab:Button({ Title = "Smoke ghost", Variant = "Ghost" })
+	local outline = tab:Button({ Title = "Smoke outline", Variant = "Outline" })
+	check("Ghost and Outline buttons", ghost.Frame.BackgroundTransparency == 1 and outline.Frame.BackgroundTransparency == 1)
+
+	-- table
+	local t = tab:Table({ Title = "Smoke table", Columns = { "Name", "Level" }, Rows = { { "Alex", 12 }, { "Sam", 40 }, { Name = "Kai", Level = 7 } },
+		Callback = function(row) got.row = row end })
+	local function firstCell()
+		local rows = {}
+		for _, r in ipairs(t.Body:FindFirstChild("Rows"):GetChildren()) do if r:IsA("TextButton") then table.insert(rows, r) end end
+		table.sort(rows, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+		return rows[1] and rows[1].Cell1.Text, #rows, rows[1]
+	end
+	local name, count = firstCell()
+	check("table rows (also by column name)", name == "Alex" and count == 3)
+	t:Sort("Level", true)
+	local top, _, row = firstCell()
+	check("table sorts by a column", top == "Sam", top)
+	press(row)
+	check("a row click", waitFor(function() return got.row and got.row[1] == "Sam" end, 1) ~= nil)
+	t:AddRow({ "Zed", 1 })
+	t:RemoveRow(1)
+	check("AddRow and RemoveRow", #t:GetRows() == 3 and t:GetRows()[1].Name == nil and t:GetRows()[1][1] == "Sam")
+
+	-- 3D preview and video
+	local part = Instance.new("Part")
+	part.Size = Vector3.new(4, 2, 2)
+	local vp = tab:Viewport({ Title = "Smoke preview", Object = part, Height = 150 })
+	check("Viewport shows a copy", vp.Object ~= nil and vp.Object ~= part and vp.Object:IsDescendantOf(vp.ViewportFrame))
+	local cf = vp.Camera.CFrame
+	vp:Rotate(45, 0)
+	check("Viewport turns", vp.Camera.CFrame ~= cf)
+	part:Destroy()
+	local video = tab:Video({ Title = "Smoke video", Height = 120, Volume = 0.3 })
+	check("Video element", video.VideoFrame ~= nil and math.abs(video.VideoFrame.Volume - 0.3) < 0.01)
+
+	label:Destroy()
+	free:Destroy()
+	win._posCache = nil
+end)
+
 pcall(function()
 	if isfolder(KEY_FOLDER) and delfolder then delfolder(KEY_FOLDER) end
 end)
@@ -584,6 +770,11 @@ check("no VeltroxUI errors or warnings", #logged == 0, table.concat(logged, " | 
 logConn:Disconnect()
 
 if not cfg.Keep then pcall(function() lib:Destroy() end) end
+-- nothing left behind: the test folder holds the window's configs and saved spots too
+task.wait(0.8)
+pcall(function()
+	if isfolder(KEY_FOLDER) and delfolder then delfolder(KEY_FOLDER) end
+end)
 local summary = ("[smoke] %d passed, %d failed"):format(passed, failed)
 if failed > 0 then warn(summary) else print(summary) end
 return { Passed = passed, Failed = failed, Failures = failures }
