@@ -6,15 +6,15 @@
 
 **A modern, fast and themeable UI library for Roblox script hubs.**
 
-Built-in key system · player settings page in one line · sounds · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements
+Built-in key system · player settings page in one line · 11 languages · sounds · GIFs anywhere · responsive on PC, mobile and tablet · 20+ elements
 
-<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.7.0-3ED6E8?style=for-the-badge" alt="version"></a>
+<a href="https://github.com/haktocan/VeltroxUI/releases"><img src="https://img.shields.io/badge/version-1.8.0-3ED6E8?style=for-the-badge" alt="version"></a>
 <img src="https://img.shields.io/badge/Luau-Roblox-00A2FF?style=for-the-badge&logo=roblox&logoColor=white" alt="Luau">
 <img src="https://img.shields.io/badge/PC%20%C2%B7%20Mobile%20%C2%B7%20Tablet-ready-8B5CF6?style=for-the-badge" alt="platforms">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34D399?style=for-the-badge" alt="MIT"></a>
 <a href="https://github.com/haktocan/VeltroxUI/stargazers"><img src="https://img.shields.io/github/stars/haktocan/VeltroxUI?style=for-the-badge&color=F5A623" alt="stars"></a>
 
-[**Website**](https://veltroxtr.vercel.app/) · [**Quick start**](#-quick-start) · [**Key System**](#-key-system) · [**Settings page**](#-settings-page-one-line) · [**Elements**](#-elements) · [**Sounds**](#-sounds) · [**Changelog**](CHANGELOG.md)
+[**Website**](https://veltroxtr.vercel.app/) · [**Docs & theme builder**](https://haktocan.github.io/VeltroxUI/) · [**Quick start**](#-quick-start) · [**Key System**](#-key-system) · [**Settings page**](#-settings-page-one-line) · [**Elements**](#-elements) · [**Sounds**](#-sounds) · [**Changelog**](CHANGELOG.md)
 
 </div>
 
@@ -49,6 +49,9 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
     <td><img src="assets/screenshots/music.png" alt="Music player"><p align="center"><b>Music player</b></p></td>
     <td><img src="assets/screenshots/themes.png" alt="Themes"><p align="center"><b>Themes, live fonts and custom accents</b></p></td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="assets/screenshots/hub-tools.png" alt="Hub tools"><p align="center"><b>🧰 Hub tools: a key on any toggle, options that show only when they matter, and the keybind list</b></p></td>
+  </tr>
 </table>
 
 ---
@@ -63,12 +66,14 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
 | 📱 **Responsive** | The window scales to fit any screen, re-fits on rotation, and has a draggable open button. Sliders and tooltips are touch-friendly. |
 | 🧩 **20+ elements** | Buttons, toggles, sliders, dropdowns, inputs, keybinds, color pickers, code blocks, images, progress bars, Discord cards, stat grids, music player and more. |
 | 🧰 **Hub tools** | Options that show only when needed, a key on any toggle, an on-screen keybind list, player and team lists that update themselves, and cleanup when the script unloads. |
-| 🎄 **Holiday decorations** | Christmas lights and snow, New Year fireworks with a countdown to midnight, Halloween pumpkins and bats, Valentine's hearts. On the window, key screen, loading screen, notifications and open button, picked by the date, no code needed. |
-| 🎨 **Themes** | 10 built-in themes (including Christmas, Frost, Halloween and Valentine), custom themes, theme background images, live switching. |
+| 🌍 **11 languages** | The library's own text follows the player's Roblox language (English, Türkçe, Español, Português, Français, Deutsch, Русский, Italiano, Polski, Bahasa Indonesia, Tiếng Việt), and your hub's text can too with `AddTranslations`. |
+| 🎄 **Holiday decorations** | Christmas lights and snow, New Year fireworks with a countdown to midnight, Halloween pumpkins and bats, Valentine's hearts, Easter eggs, Lunar New Year lanterns, and a crescent and lantern for Ramazan and Kurban Bayramı. Picked by the date, no code needed. |
+| 🎨 **Themes** | 13 built-in themes (including Christmas, Halloween, Valentine, Spring, Lunar and Eid), custom themes made in the [theme builder](https://haktocan.github.io/VeltroxUI/#themes), theme background images, live switching. |
 | 🔔 **Rich notifications** | Sounds per type, images, buttons, click callbacks, hover-to-pause, 4 screen positions, and dialogs. |
 | 🔊 **Sounds** | 10 built-in sounds made for VeltroxUI, or any asset ID, link or file. Notification, click, toggle and tab sounds, with volume. |
 | 🔤 **Fonts and feel** | 13 fonts that switch live, window transparency, animation speed (or none). |
 | 💾 **Configs** | Add `Flag = "Name"` and the value is saved, loaded and auto-loaded. |
+| ⚡ **Small and fast** | A small build (`dist/main.min.lua`, about 20% smaller) for faster loading, and Roblox's own soft shadows where the client has them. |
 | 🛡 **Safe to re-run** | Executing the script again cleanly replaces the old copy, and `OnUnload` / `Loop` / `Connect` stop your own code with it. No duplicate GUIs, loops or listeners. |
 
 ---
@@ -85,6 +90,7 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
 - [Sounds](#-sounds)
 - [Music player](#-music-player)
 - [Themes, fonts and backgrounds](#-themes-fonts-and-backgrounds)
+- [Languages](#-languages)
 - [Holiday decorations](#-holiday-decorations)
 - [Configs](#-configs)
 - [GIFs, images and audio](#-gifs-images-and-audio)
@@ -98,7 +104,7 @@ Built-in key system · player settings page in one line · sounds · GIFs anywhe
 ## 🚀 Quick start
 
 ```lua
-local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.lua"))()
+local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.min.lua"))()
 
 local Window = VeltroxUI:CreateWindow({
 	Title = "My Hub",
@@ -132,6 +138,9 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/ma
 ```
 
 > Demo key for the showcase: `VELTROX-DEMO`
+
+`dist/main.min.lua` is the small build: the same code with comments and spaces taken out, so it
+downloads faster. `dist/main.lua` is the readable one, for reading or debugging. Both work the same.
 
 ---
 
@@ -333,8 +342,8 @@ local Settings = Window:SettingsTab()
 | Section | What players can change |
 | --- | --- |
 | Appearance | Theme, accent color (builds a `Custom` theme), font |
-| Holiday | Season (Auto, Christmas, New Year, Halloween, Valentine's Day), decorations on/off, snowfall (off / in front / behind / whole screen), light effect |
-| Interface | UI scale, window transparency, animations (Off / Slow / Normal / Fast), toggle key, watermark, keybind list |
+| Holiday | Season (Auto, Christmas, New Year, Halloween, Valentine's Day, Easter, Lunar New Year, Eid al-Fitr, Eid al-Adha), decorations on/off, snowfall (off / in front / behind / whole screen), light effect |
+| Interface | Language, UI scale, window transparency, animations (Off / Slow / Normal / Fast), toggle key, watermark, keybind list |
 | Sounds | Sounds on/off, volume, notification sound, click sounds |
 | Notifications | Position, preview buttons |
 | Background | Image or GIF link, transparency |
@@ -555,6 +564,8 @@ Window:KeybindList(false)   -- remove it
 ```
 
 Toggles with a `Keybind` and `Keybind` elements are listed (`KeyList = false` leaves one out).
+The spot a player drags it to (like the open button and the watermark) is remembered for the next
+run. On phones and tablets there is no keyboard, so the list stays hidden unless you pass `Mobile = true`.
 
 ### Player and team lists
 
@@ -680,7 +691,11 @@ about a day, so use GitHub raw links for tracks that should stay.
 
 ## 🎨 Themes, fonts and backgrounds
 
-Built-in themes: `Dark`, `Midnight`, `Vanta Red`, `Emerald`, `Violet`, `Christmas`, `Frost`, `Halloween`, `Valentine`, `Light`.
+Built-in themes: `Dark`, `Midnight`, `Vanta Red`, `Emerald`, `Violet`, `Christmas`, `Frost`, `Halloween`, `Valentine`,
+`Spring`, `Lunar`, `Eid`, `Light`.
+
+> 🎨 **[Theme builder](https://haktocan.github.io/VeltroxUI/#themes):** pick colours (or make a whole
+> palette from one), see a live preview and copy the `AddTheme` code. A share link keeps your theme.
 
 ```lua
 VeltroxUI:AddTheme("Mine", {
@@ -703,7 +718,37 @@ VeltroxUI:SetAnimationSpeed(0)        -- 0 = no animations, 0.5 = slow, 2 = fast
 
 Theme keys: `Accent, AccentText, Background, Topbar, Sidebar, Content, Element, ElementHover, Section,
 Stroke, Text, SubText, Placeholder, Toggle, Knob, Icon, Success, Warning, Danger, Highlight, Overlay,
-Notification`. Keys you leave out are taken from `Dark`.
+Shadow, Notification`. Keys you leave out are taken from `Dark`.
+
+---
+
+## 🌍 Languages
+
+The library's own text (the settings page, key screen, dialogs, notices, the keybind list, empty
+dropdowns, the New Year countdown) shows in the player's Roblox language and switches live from the
+settings page. Built in: English, Türkçe, Español, Português, Français, Deutsch, Русский, Italiano,
+Polski, Bahasa Indonesia and Tiếng Việt.
+
+```lua
+VeltroxUI:CreateWindow({ ..., Language = "Auto" })   -- the default; or "tr", "es", ...
+VeltroxUI:SetLanguage("de")                          -- any time; the text on screen follows
+VeltroxUI:GetLanguage()                              -- "de"
+VeltroxUI:GetLanguages()                             -- { { Code = "en", Name = "English" }, ... }
+
+-- your own titles and descriptions, in any language
+VeltroxUI:AddTranslations("tr", {
+	["Main"] = "Ana Sayfa",
+	["Auto Farm"] = "Otomatik Kasma",
+	["Farms for you"] = "Senin yerine kasar",
+})
+VeltroxUI:AddTranslations("nl", { ["Main"] = "Hoofdmenu" }, "Nederlands")  -- a new code adds a language
+VeltroxUI:T("Auto Farm")                             -- the text in the current language
+VeltroxUI:OnLanguageChanged(function(code) print("language:", code) end)
+```
+
+Text you don't translate stays exactly as you wrote it. Dropdown values never change, only the text
+shown for them, so callbacks and configs work the same in every language. The library's phrases are in
+`locales/*.json`: a pull request with a new file adds a language for everyone.
 
 ---
 
@@ -718,6 +763,10 @@ version (nothing to change). The date picks the style:
 | 🎆 **New Year** | 31 December - 1 January | Christmas, plus fireworks around the window and a countdown to midnight in the title bar that turns into "Happy New Year 2027!" |
 | 🎃 **Halloween** | 24 October - 1 November | orange, purple and green bulbs, a jack-o'-lantern, a spider web, falling leaves and bats flying past |
 | 💝 **Valentine's Day** | 10 - 15 February | red and pink bulbs, a heart with a bow, hearts floating up |
+| 🐣 **Easter** | Thursday before Easter - Easter Monday (worked out for every year) | pastel bulbs, painted eggs in the grass, a bunny peeking in, falling petals |
+| 🏮 **Lunar New Year** | the day before - 6 days after (dates to 2035) | a red paper lantern, plum blossom, falling petals and fireworks |
+| 🌙 **Eid al-Fitr** (Ramazan Bayramı) | the day before and its 3 days (dates to 2035) | gold and green bulbs, a crescent and star, a lantern, falling stars |
+| 🐑 **Eid al-Adha** (Kurban Bayramı) | the day before and its 4 days (dates to 2035) | the same as Eid al-Fitr |
 
 <p align="center"><img src="assets/screenshots/holiday-swing.gif" alt="The lights swing when the window is dragged" width="760"></p>
 
@@ -725,9 +774,10 @@ version (nothing to change). The date picks the style:
   window and settle again, and sway when the mouse brushes past them
 - the same decorations on the **key screen**, the **loading screen**, **notifications**, the **open
   button** and the watermark
-- the holiday's theme (`Christmas`, `Halloween`, `Valentine`) if your script doesn't pick a `Theme`
-- the countdown speaks the player's language (English, Turkish, Spanish, Portuguese, German, French,
-  Russian) and counts to the player's own midnight
+- the holiday's theme (`Christmas`, `Halloween`, `Valentine`, `Spring`, `Lunar`, `Eid`) if your script
+  doesn't pick a `Theme`
+- the countdown speaks the player's [language](#-languages) and counts to the player's own midnight
+- when two holidays meet, the shorter one wins (the Eids and Lunar New Year before the weeks of Christmas)
 
 All of the artwork is original and drawn by `tools/make_seasonal.py` (MIT, like the rest of the repo).
 
@@ -735,6 +785,7 @@ All of the artwork is original and drawn by `tools/make_seasonal.py` (MIT, like 
 VeltroxUI:CreateWindow({
 	Decorations = "Auto",          -- the default: the holiday of the day, nothing the rest of the year
 	-- Decorations = "Halloween",  -- always this style: "Christmas" | "NewYear" | "Halloween" | "Valentine"
+	--                             -- | "Easter" | "LunarNewYear" | "EidFitr" | "EidAdha"
 	-- Decorations = false,        -- never
 })
 
@@ -750,17 +801,19 @@ Window:SetDecorations({
 	Sparkles = true,
 	SnowCap = true,              -- snow along the top edge
 	Swing = true,                -- bulbs and hat swing when the window moves or the mouse brushes them
-	Fireworks = true,            -- (NewYear) fireworks behind the window
+	Fireworks = true,            -- (NewYear, LunarNewYear) fireworks behind the window
 	Countdown = true,            -- (NewYear) time left to midnight in the title bar
 	Bats = true,                 -- (Halloween) bats fly past now and then
 	Colors = { Color3.fromRGB(255, 80, 80), Color3.fromRGB(80, 255, 140) },  -- your own bulb colors
 })
 Window:GetDecorations()          -- the settings that are showing, or nil
 Window:Celebrate(10)             -- the midnight fireworks show, any time (New Year style)
-VeltroxUI:Season()               -- "Christmas", "NewYear", "Halloween", "Valentine" or nil
+VeltroxUI:Season()               -- "Christmas", "NewYear", "Halloween", "Valentine", "Easter",
+                                 -- "LunarNewYear", "EidFitr", "EidAdha" or nil
 VeltroxUI.Seasonal.Default = false   -- before CreateWindow: no decorations unless a window asks for them
 VeltroxUI.Seasonal.Lite = true       -- fewer snowflakes and light updates (the default on phones and tablets)
 VeltroxUI.Seasonal.Calendar          -- the dates; remove an entry to skip that holiday
+VeltroxUI.Seasonal.Dates             -- the first day of the holidays that move, by year (add years here)
 VeltroxUI.Seasonal.Text = { Countdown = "New Year in %s", Greeting = "Happy New Year %d!" }  -- your own words
 VeltroxUI.Seasonal.TimeOffset = 3600 -- seconds added to the clock, to try a holiday or the countdown today
 ```
@@ -768,7 +821,7 @@ VeltroxUI.Seasonal.TimeOffset = 3600 -- seconds added to the clock, to try a hol
 Players can pick the holiday (or Auto), switch the decorations, the snowfall and the light effect in
 `Window:SettingsTab()` (Holiday section), and their choice is saved. Animations off
 (`SetAnimationSpeed(0)`) keeps the lights on but still and hides the snow and fireworks. All the pictures
-are in one file (140 KB) that starts downloading as soon as the library loads and is kept on disk for the
+are in one file (220 KB) that starts downloading as soon as the library loads and is kept on disk for the
 next run. It needs `getcustomasset`; without it the bulbs are drawn with frames and the snowflakes are
 round. A decoration that fails only prints a warning: the window, key screen and notifications always open.
 
@@ -827,6 +880,9 @@ You can also turn a GIF into a spritesheet for the Banner `Animation` option wit
 - Sliders lock page scrolling while you drag them, so a swipe never moves the wrong thing.
 - Tooltips open with a long press on touch screens.
 - GIF quality drops automatically on phones (smaller frames, fewer frames).
+- The keybind list stays hidden on phones and tablets (no keyboard), and spots players drag things to
+  (the open button, the watermark, the keybind list) are remembered; if the screen is smaller next
+  time and a spot is off screen, it goes back to its usual place.
 
 ---
 
@@ -847,7 +903,8 @@ If a function is missing, that feature turns itself off. The rest of the library
 
 ## 🇹🇷 Türkçe hızlı rehber
 
-1. Kütüphaneyi yükle: `local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.lua"))()`
+1. Kütüphaneyi yükle: `local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.min.lua"))()`
+   (`main.min.lua` daha hızlı iner; okunabilir hali `main.lua`, ikisi de aynı çalışır)
 2. Pencere aç: `local Window = VeltroxUI:CreateWindow({ Title = "Hub'ım", Icon = "zap" })`
 3. Sekme ekle: `local Main = Window:Tab({ Title = "Ana Sayfa", Icon = "home" })`
 4. Buton: `Main:Button({ Title = "Tıkla", Callback = function() print("oldu") end })`
@@ -872,14 +929,21 @@ If a function is missing, that feature turns itself off. The rest of the library
 17. Bayram süsleri tarihe göre kendiliğinden çıkar, eski scriptler de değiştirmeden çalışır:
     Yılbaşı (1 Aralık - 6 Ocak: ışıklar, Noel Baba şapkası, kar), yılbaşı gecesi (31 Aralık - 1 Ocak:
     havai fişekler ve başlıkta gece yarısına geri sayım, sonra "Mutlu Yıllar 2027!"), Cadılar Bayramı
-    (24 Ekim - 1 Kasım: balkabağı, örümcek ağı, yapraklar, yarasalar) ve Sevgililer Günü (10 - 15 Şubat:
-    kalpler). Kapatmak için `Decorations = false`, hep aynı süs için `Decorations = "Halloween"` gibi.
+    (24 Ekim - 1 Kasım: balkabağı, örümcek ağı, yapraklar, yarasalar), Sevgililer Günü (10 - 15 Şubat:
+    kalpler), Paskalya (yumurtalar, tavşan), Çin Yeni Yılı (fener, erik çiçeği), Ramazan Bayramı ve
+    Kurban Bayramı (hilal ve yıldız, fener, düşen yıldızlar; tarihleri her yıl kendisi bulur).
+    Kapatmak için `Decorations = false`, hep aynı süs için `Decorations = "Halloween"` gibi.
     Işık efekti: `Window:SetDecorations({ Mode = "Chase" })`.
 18. Bir ayar sadece gerektiğinde görünsün: `ShowWhen = Fly` (Fly açıkken), `ShowWhen = { Mod, "Teleport" }`.
 19. Toggle'a tuş: `Keybind = "F"` (basılı tutunca açık için `KeybindMode = "Hold"`). Ekranda tuş listesi:
     `KeybindList = true`. Sunucudaki oyuncular listesi: `Values = "Players"`, seçili oyuncu: `:GetPlayer()`.
 20. Script kapanınca temizlik: `VeltroxUI:OnUnload(function() ... end)`, `VeltroxUI:Loop(0.5, fn)`,
     `VeltroxUI:Connect(sinyal, fn)`. Script tekrar çalıştırılınca hiçbir döngü iki kez çalışmaz.
+21. Dil: kütüphanenin kendi yazıları oyuncunun Roblox diline göre çıkar (Türkçe dahil 11 dil), ayarlar
+    sayfasından değişir. Kendi yazıların için: `VeltroxUI:AddTranslations("tr", { ["Main"] = "Ana Sayfa" })`.
+    Hep aynı dil için: `CreateWindow({ Language = "tr" })` ya da `VeltroxUI:SetLanguage("tr")`.
+22. Kendi temanı yap: [tema oluşturucu](https://haktocan.github.io/VeltroxUI/#themes) sayfasında renkleri
+    seç, önizlemeye bak, çıkan `AddTheme` kodunu kopyala.
 
 Pencere varsayılan olarak **RightShift** ile gizlenip açılır. Mobilde ekrandaki butonla açılır.
 
@@ -889,32 +953,35 @@ Pencere varsayılan olarak **RightShift** ile gizlenip açılır. Mobilde ekrand
 
 ```
 npm install
-node build.js          # bundles src/ into dist/main.lua and syntax-checks it and Example.lua
+node build.js          # bundles src/ into dist/main.lua and dist/main.min.lua, syntax-checks them and
+                       # Example.lua, and writes docs/data.js (themes, languages) for the docs site
 node build.js --check  # check only
 ```
 
 Before a release, run the smoke test in an executor. It opens a test window and goes through the key
 screen (in its own folder, so your saved keys stay as they are), every element, the hub tools,
-notifications, minimize, the settings page, the four holidays, the dates and unloading, then prints
-PASS or FAIL for each check (105 checks):
+notifications, minimize, the settings page, languages, saved positions, all eight holidays, the dates
+and unloading, then prints PASS or FAIL for each check (147 checks). Run it on both builds:
 
 ```lua
-getgenv().VeltroxSmoke = { Source = "dist/main.lua" }  -- a file in the workspace, or a link
+getgenv().VeltroxSmoke = { Source = "dist/main.min.lua" }  -- a file in the workspace, or a link
 loadstring(readfile("tests/smoke.lua"))()
 ```
 
 ```
 src/
   init.lua            library entry
-  Core/               Util, Theme, Icons, Assets, Gif, Sounds, Config, Notify, KeySystem
+  Core/               Util, Theme, Icons, Assets, Gif, Sounds, Config, Notify, KeySystem, Locale
   Window/Window.lua   window, sidebar, loading screen, watermark, dialogs
   Window/Settings.lua the one-line settings page
   Elements/           every element
+locales/              the library's phrases in each language (one JSON file per language)
+docs/                 the docs site and theme builder (GitHub Pages)
 assets/               Veltrox brand images and screenshots
 assets/sounds/       built-in sounds (made by tools/make_sounds.py)
 tools/gif2sheet.py    GIF → spritesheet converter
 tools/make_sounds.py  generates the built-in sounds (numpy + ffmpeg)
-tools/make_seasonal.py draws the holiday pictures and packs them into assets/seasonal/atlas-3.png
+tools/make_seasonal.py draws the holiday pictures and packs them into assets/seasonal/atlas-4.png
 tests/smoke.lua       the release smoke test (run it in an executor)
 ```
 

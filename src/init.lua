@@ -10,9 +10,10 @@ local Window = require("Window/Window")
 local KeySystem = require("Core/KeySystem")
 local Sounds = require("Core/Sounds")
 local Seasonal = require("Core/Seasonal")
+local Locale = require("Core/Locale")
 
 local VeltroxUI = {
-	Version = "1.7.0",
+	Version = "1.8.0",
 	Flags = {},
 	Windows = {},
 	Theme = Theme,
@@ -78,6 +79,7 @@ function VeltroxUI:CreateWindow(opts)
 	opts = opts or {}
 	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
 	ensureGui(self)
+	if opts.Language ~= nil then Locale.Set(opts.Language) end
 	-- holidays: decorations everywhere in season, and the season's theme when the script picked none
 	local festive = Seasonal.Safe(Seasonal.Resolve, opts.Decorations)
 	if opts.Theme then
@@ -216,9 +218,52 @@ function VeltroxUI:IsChristmas()
 	return Seasonal.IsChristmas()
 end
 
--- the holiday today: "Christmas", "NewYear", "Halloween", "Valentine" or nil (see Seasonal.Calendar)
+-- the holiday today: "Christmas", "NewYear", "Halloween", "Valentine", "Easter", "LunarNewYear",
+-- "EidFitr", "EidAdha" or nil (see Seasonal.Calendar)
 function VeltroxUI:Season()
 	return Seasonal.Season()
+end
+
+-- Languages ------------------------------------------------------------------------
+-- The library's own words (settings page, key screen, dialogs, lists) follow the player's Roblox
+-- language: English, Türkçe, Español, Português, Français, Deutsch, Русский, Italiano, Polski,
+-- Bahasa Indonesia, Tiếng Việt. Players can switch on the settings page.
+
+-- "tr", "pt-br", "Türkçe" ... or "Auto" (the player's Roblox language); changes everything at once
+function VeltroxUI:SetLanguage(code)
+	return Locale.Set(code)
+end
+
+-- the language in use, as a code ("en", "tr", ...)
+function VeltroxUI:GetLanguage()
+	return Locale.Current()
+end
+
+-- { { Code = "en", Name = "English" }, { Code = "tr", Name = "Türkçe" }, ... }
+function VeltroxUI:GetLanguages()
+	local out = {}
+	for _, code in ipairs(Locale.List()) do table.insert(out, { Code = code, Name = Locale.Names[code] }) end
+	return out
+end
+
+-- translate your own hub: element, section and tab titles (and dropdown options) that match a key
+-- show the translation for players of that language, and switch with the language
+--   VeltroxUI:AddTranslations("tr", { ["Auto Farm"] = "Otomatik Farm", ["Fly"] = "Uçuş" })
+-- a new code adds a whole language (give its name as the third argument)
+function VeltroxUI:AddTranslations(code, map, name)
+	Locale.Add(code, map, name)
+end
+
+-- text in the current language (your translations first, then the built-in ones);
+-- extra arguments fill %s / %d like string.format
+function VeltroxUI:Translate(text, ...)
+	return Locale.T(text, ...)
+end
+VeltroxUI.T = VeltroxUI.Translate
+
+-- fn(code) runs whenever the language changes; returns { Disconnect }
+function VeltroxUI:OnLanguageChanged(fn)
+	return Locale.OnChanged(fn)
 end
 
 -- master volume: 0 - 1 (or 0 - 100)
@@ -314,6 +359,7 @@ function VeltroxUI:Destroy()
 	end
 	table.clear(self.Flags)
 	self._watchItems, self._watchListeners, self._keyed = nil, nil, nil
+	pcall(Locale.Reset)
 	pcall(self.Assets.Shutdown)
 	if self.ScreenGui then self.ScreenGui:Destroy() end
 	self.ScreenGui = nil

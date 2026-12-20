@@ -4,6 +4,7 @@
 --       KeyList (false: leave it out of the keybind list)
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
 local Watch = require("Core/Watch")
@@ -54,7 +55,7 @@ return function(container, opts)
 			label.Text = "..."
 			label.TextColor3 = Theme.Get("Accent")
 		else
-			label.Text = Util.ShortKey(self.Value)
+			label.Text = self.Value and Util.ShortKey(self.Value) or Locale.T("None")
 			label.TextColor3 = self.Value and Theme.Get("Text") or Theme.Get("Placeholder")
 		end
 	end

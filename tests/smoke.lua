@@ -9,8 +9,8 @@ VeltroxUI smoke test. Run it in an executor before every release:
     loadstring(readfile("VertoxTest/smoke.lua"))()
 
 It opens a test window, goes through the key screen, every element, the hub tools (ShowWhen,
-toggle keys, the keybind list, player lists), notifications, minimize, the settings page, the
-holiday styles, the date logic and unloading, then prints PASS / FAIL for each check and returns
+toggle keys, the keybind list, player lists), notifications, minimize, the settings page,
+languages, saved positions, the holiday styles, the date logic and unloading, then prints PASS / FAIL for each check and returns
 { Passed = n, Failed = n, Failures = { ... } }. A VeltroxUI hub that is running closes (loading
 the library again always closes the copy before it).
 
@@ -102,6 +102,8 @@ if not lib then
 	return { Passed = passed, Failed = failed, Failures = failures }
 end
 print("[smoke] VeltroxUI " .. tostring(lib.Version))
+-- the checks look for English text, whatever language the player's Roblox is set to
+pcall(function() lib:SetLanguage("en") end)
 local S = lib.Seasonal
 if cfg.Assets then S.BaseURL = cfg.Assets end
 
@@ -111,7 +113,7 @@ try("holiday dates", function()
 		{ 10, 23, nil }, { 10, 24, "Halloween" }, { 10, 31, "Halloween" }, { 11, 1, "Halloween" }, { 11, 2, nil },
 		{ 12, 1, "Christmas" }, { 12, 25, "Christmas" }, { 12, 31, "NewYear" }, { 1, 1, "NewYear" },
 		{ 1, 2, "Christmas" }, { 1, 6, "Christmas" }, { 1, 7, nil },
-		{ 2, 9, nil }, { 2, 10, "Valentine" }, { 2, 14, "Valentine" }, { 2, 15, "Valentine" }, { 2, 16, nil }, { 7, 15, nil },
+		{ 2, 9, nil }, { 2, 10, "Valentine" }, { 2, 14, "Valentine" }, { 2, 15, "Valentine" }, { 2, 16, "LunarNewYear" }, { 7, 15, nil },
 	}
 	local wrong = {}
 	for _, c in ipairs(cases) do
@@ -119,6 +121,31 @@ try("holiday dates", function()
 		if got ~= c[3] then table.insert(wrong, ("%d/%d=%s"):format(c[2], c[1], tostring(got))) end
 	end
 	check("holiday on each date (" .. #cases .. " dates)", #wrong == 0, table.concat(wrong, ", "))
+
+	-- holidays that move each year: Easter is worked out, the others come from Seasonal.Dates
+	local moving = {
+		{ 2026, 4, 1, nil }, { 2026, 4, 2, "Easter" }, { 2026, 4, 6, "Easter" }, { 2026, 4, 7, nil },
+		{ 2027, 3, 25, "Easter" }, { 2027, 3, 29, "Easter" }, { 2027, 3, 30, nil },
+		{ 2026, 2, 23, "LunarNewYear" }, { 2026, 2, 24, nil },
+		{ 2027, 2, 5, "LunarNewYear" }, { 2027, 2, 12, "LunarNewYear" }, { 2027, 2, 13, "Valentine" },
+		{ 2026, 3, 18, nil }, { 2026, 3, 19, "EidFitr" }, { 2026, 3, 22, "EidFitr" }, { 2026, 3, 23, nil },
+		{ 2026, 5, 25, nil }, { 2026, 5, 26, "EidAdha" }, { 2026, 5, 30, "EidAdha" }, { 2026, 5, 31, nil },
+		{ 2029, 2, 14, "EidFitr" }, { 2033, 1, 1, "NewYear" }, { 2033, 1, 3, "EidFitr" }, { 2033, 1, 5, "Christmas" },
+		{ 2034, 12, 12, "EidFitr" }, { 2034, 12, 20, "Christmas" },
+	}
+	wrong = {}
+	for _, c in ipairs(moving) do
+		local got = S.Season({ year = c[1], month = c[2], day = c[3] })
+		if got ~= c[4] then table.insert(wrong, ("%d-%d-%d=%s"):format(c[1], c[2], c[3], tostring(got))) end
+	end
+	check("moving holidays (" .. #moving .. " dates)", #wrong == 0, table.concat(wrong, ", "))
+	local easter = {}
+	for _, y in ipairs({ 2026, 2027, 2028, 2030, 2038 }) do
+		local m, d = S.Easter(y)
+		table.insert(easter, m .. "/" .. d)
+	end
+	easter = table.concat(easter, " ")
+	check("Easter dates", easter == "4/5 3/28 4/16 4/21 4/25", easter)
 
 	-- the countdown reaches 0 exactly at local midnight
 	local now = S.Now()
@@ -140,6 +167,12 @@ try("holiday dates", function()
 	check("Valentine's style", v and v.Left == "heart-bow" and v.Falling == "hearts")
 	local n = S.Normalize("NewYear")
 	check("New Year style", n and n.Fireworks and n.Countdown and n.Left == "santa-hat")
+	local e = S.Normalize("Easter")
+	check("Easter style", e and e.Left == "egg" and e.Right == "bunny" and e.Falling == "petals" and e.Theme == "Spring")
+	local l = S.Normalize("LunarNewYear")
+	check("Lunar New Year style", l and l.Left == "lantern" and l.Right == "blossom" and l.Fireworks == true and l.Theme == "Lunar")
+	local f, a = S.Normalize("EidFitr"), S.Normalize("EidAdha")
+	check("Eid styles", f and a and f.Left == "crescent" and a.Right == "fanoos" and a.Falling == "stars" and f.Theme == "Eid")
 	check("1.5.0 'all off' table stays off", S.Normalize({ Lights = false, Hat = false, Holly = false, Snow = false }) == nil)
 	check("Decorations = false", S.Normalize(false) == nil)
 end)
@@ -416,10 +449,75 @@ try("settings", function()
 	end
 end)
 
+-- 7b. Languages ---------------------------------------------------------------------------------
+try("languages", function()
+	local langs = lib:GetLanguages()
+	local codes = {}
+	for _, l in ipairs(langs) do codes[l.Code] = l.Name end
+	check("built-in languages", #langs >= 11 and codes.en and codes.tr and codes.ru and codes.vi, #langs)
+	local search
+	for _, d in ipairs(win.Main:GetDescendants()) do
+		if d:IsA("TextBox") and d.PlaceholderText == "Search" then search = d break end
+	end
+	check("search box found", search ~= nil)
+	local fired = 0
+	local conn = lib:OnLanguageChanged(function() fired = fired + 1 end)
+	lib:AddTranslations("tr", { Smoke = "Duman" })
+	lib:SetLanguage("tr")
+	check("SetLanguage", lib:GetLanguage() == "tr", lib:GetLanguage())
+	local word = lib:Translate("Search")
+	check("library text in Turkish", word ~= "Search" and search and search.PlaceholderText == word, search and search.PlaceholderText)
+	check("hub's own translations", findText(win.Main, "^Duman$") ~= nil)
+	check("placeholders kept", lib:Translate("%s hidden", "Hub"):find("Hub", 1, true) ~= nil)
+	check("settings page follows", findText(win.Main, "^Keybind list$") == nil)
+	lib:SetLanguage("en")
+	check("language change event", fired >= 2, fired)
+	if conn and conn.Disconnect then conn:Disconnect() end
+	check("back to English", lib:Translate("Search") == "Search" and search and search.PlaceholderText == "Search"
+		and findText(win.Main, "^Smoke$") ~= nil and findText(win.Main, "^Keybind list$") ~= nil)
+end)
+
+-- 7c. Saved positions and the window shadow -----------------------------------------------------
+try("saved positions", function()
+	local HttpService = game:GetService("HttpService")
+	local path = KEY_FOLDER .. "/positions.json" -- the test folder, never a real hub's
+	win._posCache = { Path = path, Data = {} }
+	win:_savePosition("Smoke", UDim2.new(0, 123, 1, -45))
+	local raw = waitFor(function()
+		local r = isfile(path) and readfile(path)
+		return r and r:find("Smoke") and r
+	end, 2)
+	check("dragged spot saved", raw ~= nil)
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, raw or "")
+	win._posCache = { Path = path, Data = ok and data or {} }
+	local a = Instance.new("Frame")
+	a.Size = UDim2.fromOffset(60, 40)
+	a.Parent = lib.ScreenGui
+	win:_restorePosition("Smoke", a)
+	task.wait(0.1)
+	check("spot comes back next time", a.Position == UDim2.new(0, 123, 1, -45), tostring(a.Position))
+	win._posCache.Data.Far = { 0, 99999, 0, 99999 }
+	local b = Instance.new("Frame")
+	b.Size, b.Position = UDim2.fromOffset(60, 40), UDim2.fromOffset(10, 10)
+	b.Parent = lib.ScreenGui
+	win:_restorePosition("Far", b)
+	task.wait(0.1)
+	check("off-screen spot goes back to the default", b.Position == UDim2.fromOffset(10, 10), tostring(b.Position))
+	a:Destroy()
+	b:Destroy()
+	win._posCache = nil
+	local native = pcall(Instance.new, "UIShadow")
+	check("window shadow", win.Shadow ~= nil and win.Shadow.ClassName == (native and "UIShadow" or "ImageLabel"),
+		win.Shadow and win.Shadow.ClassName)
+end)
+pcall(function()
+	if isfolder(KEY_FOLDER) and delfolder then delfolder(KEY_FOLDER) end
+end)
+
 -- 8. Holiday decorations ------------------------------------------------------------------------
 try("decorations", function()
 	local gui = lib.ScreenGui
-	for _, style in ipairs({ "Christmas", "NewYear", "Halloween", "Valentine" }) do
+	for _, style in ipairs({ "Christmas", "NewYear", "Halloween", "Valentine", "Easter", "LunarNewYear", "EidFitr", "EidAdha" }) do
 		local ctl = win:SetDecorations(style)
 		local d = win:GetDecorations()
 		check(style .. ": on", ctl ~= nil and d and d.Style == style)
@@ -434,7 +532,7 @@ try("decorations", function()
 				return n > 0 and n
 			end, 4)
 			check(style .. ": bulbs", bulbs ~= nil, "no bulb pictures (atlas not loaded?)")
-			check(style .. ": fireworks only at New Year", (gui:FindFirstChild("VeltroxFireworks") ~= nil) == (style == "NewYear"))
+			check(style .. ": fireworks when the style has them", (gui:FindFirstChild("VeltroxFireworks") ~= nil) == (S.Presets[style].Fireworks == true))
 			check(style .. ": bats only at Halloween", (gui:FindFirstChild("VeltroxBats") ~= nil) == (style == "Halloween"))
 			if style == "NewYear" then
 				local text = ctl.Countdown and ctl.Countdown:FindFirstChildWhichIsA("TextLabel", true)

@@ -4,7 +4,8 @@
 
 Writes assets/seasonal/: santa-hat.png, holly.png, snowflake.png, bulbs.png (eight lit glass
 bulbs side by side), glow.png, sparkle.png, pumpkin.png, web.png, heart-bow.png, hearts.png,
-heart.png, leaf.png and bat.png, then packs them all into one atlas file. Every shape is drawn at
+heart.png, leaf.png, bat.png, egg.png, bunny.png, lantern.png, blossom.png, crescent.png,
+fanoos.png, petal.png and star.png, then packs them all into one atlas file. Every shape is drawn at
 4x size and scaled down, which gives clean anti-aliased edges.
 """
 import math
@@ -568,6 +569,288 @@ def bat():
     print("bat.png", img.size)
 
 
+# Easter, Lunar New Year and the Eids -------------------------------------------------------------
+def star_points(cx, cy, r_out, r_in, n=5, angle=-math.pi / 2):
+    pts = []
+    for i in range(n * 2):
+        r = r_out if i % 2 == 0 else r_in
+        a = angle + i * math.pi / n
+        pts.append((cx + math.cos(a) * r, cy + math.sin(a) * r))
+    return pts
+
+
+def egg_points(cx, cy, a, b, angle=0.0, steps=160):
+    """An egg: narrower at the top."""
+    pts = [(a * math.cos(t) * (1 + 0.14 * math.sin(t)), b * math.sin(t)) for t in [i / steps * math.tau for i in range(steps)]]
+    return transform(pts, angle, cx, cy)
+
+
+def painted_egg(img, cx, cy, a, b, angle, base, dark, deco, k):
+    m = mask_of(img.size, lambda d: d.polygon(egg_points(cx, cy, a, b, angle), fill=255))
+    fill(img, m.filter(ImageFilter.MaxFilter(5)), tuple(int(c * 0.45) for c in dark[:3]) + (255,))
+    fill(img, m, base)
+    # a zigzag band, a stripe on each side of it and dots
+    band = Image.new("L", img.size, 0)
+    bd = ImageDraw.Draw(band)
+    zig = []
+    for i in range(13):
+        x = -a * 1.2 + i * (a * 2.4 / 12)
+        zig.append((x, -b * 0.08 + (-1 if i % 2 else 1) * b * 0.12))
+    for i in range(12, -1, -1):
+        x = -a * 1.2 + i * (a * 2.4 / 12)
+        zig.append((x, b * 0.12 + (-1 if i % 2 else 1) * b * 0.12))
+    bd.polygon(transform(zig, angle, cx, cy), fill=255)
+    for y0 in (-b * 0.42, b * 0.5):
+        bd.polygon(transform([(-a * 1.2, y0 - b * 0.05), (a * 1.2, y0 - b * 0.05), (a * 1.2, y0 + b * 0.05), (-a * 1.2, y0 + b * 0.05)], angle, cx, cy), fill=255)
+    fill(img, ImageChops.multiply(m, band), deco[0])
+    dots = Image.new("L", img.size, 0)
+    dd = ImageDraw.Draw(dots)
+    for dx, dy in ((-0.45, -0.72), (0.0, -0.78), (0.45, -0.72), (-0.55, 0.25), (0.0, 0.3), (0.55, 0.25), (-0.3, 0.78), (0.3, 0.78)):
+        x, y = transform([(a * dx, b * dy)], angle, cx, cy)[0]
+        r = a * 0.09
+        dd.ellipse((x - r, y - r, x + r, y + r), fill=255)
+    fill(img, ImageChops.multiply(m, dots), deco[1])
+    fill(img, ImageChops.multiply(m, gradient(img.size, (0.5, 1), 0, 150)), dark)
+    hx, hy = transform([(-a * 0.42, -b * 0.42)], angle, cx, cy)[0]
+    hl = mask_of(img.size, lambda d: d.ellipse((hx - a * 0.16, hy - b * 0.26, hx + a * 0.16, hy + b * 0.26), fill=120))
+    fill(img, ImageChops.multiply(m, hl.filter(ImageFilter.GaussianBlur(a * 0.12))), (255, 255, 255, 255))
+
+
+def egg():
+    """Two painted Easter eggs on a tuft of grass (sits on the top-left corner)."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    painted_egg(img, 640 * k, 470 * k, 200 * k, 270 * k, 0.32, (255, 168, 204, 255), (176, 70, 120, 255),
+                ((255, 236, 140, 255), (120, 200, 255, 255)), k)
+    painted_egg(img, 430 * k, 540 * k, 250 * k, 330 * k, -0.22, (132, 206, 255, 255), (40, 100, 176, 255),
+                ((255, 255, 255, 255), (255, 200, 70, 255)), k)
+    rng = random.Random(7)
+    grass = Image.new("L", img.size, 0)
+    gd = ImageDraw.Draw(grass)
+    for i in range(46):
+        x = 140 * k + i * 17 * k + rng.uniform(-6, 6) * k
+        h = rng.uniform(90, 190) * k
+        lean = rng.uniform(-50, 50) * k
+        gd.polygon([(x - 14 * k, 900 * k), (x + 14 * k, 900 * k), (x + lean, 900 * k - h)], fill=255)
+    gd.ellipse((120 * k, 840 * k, 920 * k, 960 * k), fill=255)
+    fill(img, grass.filter(ImageFilter.MaxFilter(5)), (30, 80, 30, 255))
+    fill(img, grass, (110, 196, 84, 255))
+    fill(img, ImageChops.multiply(grass, gradient(img.size, (0, 1), 0, 170)), (50, 120, 50, 255))
+    finish(img, 256, "egg.png")
+
+
+def bunny():
+    """A bunny peeking down with long ears (sits on the top-right corner)."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    cx, cy = 540 * k, 560 * k
+    fur, shade, pink = (250, 248, 252, 255), (196, 190, 214, 255), (255, 170, 196, 255)
+    for ex, a in ((-120, -0.22), (120, 0.2)):
+        ear = transform([(math.cos(t) * 80 * k, math.sin(t) * 250 * k) for t in [i / 60 * math.tau for i in range(60)]], a, cx + ex * k, cy - 330 * k)
+        em = mask_of(img.size, lambda d: d.polygon(ear, fill=255))
+        fill(img, em.filter(ImageFilter.MaxFilter(5)), (120, 110, 140, 255))
+        fill(img, em, fur)
+        inner = transform([(math.cos(t) * 42 * k, math.sin(t) * 190 * k) for t in [i / 60 * math.tau for i in range(60)]], a, cx + ex * k, cy - 320 * k)
+        fill(img, mask_of(img.size, lambda d: d.polygon(inner, fill=255)), pink)
+        fill(img, ImageChops.multiply(em, gradient(img.size, (1 if ex > 0 else -1, 0.3), 0, 120)), shade)
+    head = mask_of(img.size, lambda d: d.ellipse((cx - 250 * k, cy - 190 * k, cx + 250 * k, cy + 210 * k), fill=255))
+    fill(img, head.filter(ImageFilter.MaxFilter(5)), (120, 110, 140, 255))
+    fill(img, head, fur)
+    fill(img, ImageChops.multiply(head, gradient(img.size, (0.3, 1), 0, 130)), shade)
+    d = ImageDraw.Draw(img)
+    for ex in (-95, 95):
+        d.ellipse((cx + (ex - 30) * k, cy - 40 * k, cx + (ex + 30) * k, cy + 30 * k), fill=(40, 30, 50, 255))
+        d.ellipse((cx + (ex - 12) * k, cy - 28 * k, cx + (ex + 4) * k, cy - 10 * k), fill=(255, 255, 255, 255))
+    for ex in (-165, 165):
+        d.ellipse((cx + (ex - 45) * k, cy + 50 * k, cx + (ex + 45) * k, cy + 100 * k), fill=(255, 190, 210, 160))
+    d.polygon([(cx - 30 * k, cy + 50 * k), (cx + 30 * k, cy + 50 * k), (cx, cy + 85 * k)], fill=(240, 110, 150, 255))
+    for side in (-1, 1):
+        for dy in (-10, 25):
+            d.line((cx + side * 60 * k, cy + (80 + dy * 0.3) * k, cx + side * 230 * k, cy + (60 + dy) * k), fill=(170, 160, 190, 255), width=int(5 * k))
+    finish(img, 256, "bunny.png")
+
+
+def lantern():
+    """A red paper lantern with gold caps and a tassel (sits on the top-left corner)."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    cx, cy = 520 * k, 500 * k
+    d = ImageDraw.Draw(img)
+    d.line((cx, 0, cx, cy - 300 * k), fill=(200, 150, 60, 255), width=int(12 * k))
+    body = mask_of(img.size, lambda dr: dr.ellipse((cx - 330 * k, cy - 270 * k, cx + 330 * k, cy + 270 * k), fill=255))
+    fill(img, body.filter(ImageFilter.MaxFilter(7)), (90, 6, 10, 255))
+    fill(img, body, (226, 36, 36, 255))
+    # warm light inside
+    glowm = mask_of(img.size, lambda dr: dr.ellipse((cx - 200 * k, cy - 170 * k, cx + 200 * k, cy + 170 * k), fill=200))
+    fill(img, ImageChops.multiply(body, glowm.filter(ImageFilter.GaussianBlur(70 * k))), (255, 150, 70, 255))
+    ribs = Image.new("L", img.size, 0)
+    rd = ImageDraw.Draw(ribs)
+    for f in (0.3, 0.6, 0.86):
+        rd.ellipse((cx - 330 * f * k, cy - 270 * k, cx + 330 * f * k, cy + 270 * k), outline=255, width=int(10 * k))
+    rd.line((cx, cy - 270 * k, cx, cy + 270 * k), fill=255, width=int(10 * k))
+    fill(img, ImageChops.multiply(body, ribs), (150, 14, 20, 255))
+    fill(img, ImageChops.multiply(body, gradient(img.size, (0.5, 1), 0, 140)), (120, 8, 14, 255))
+    for y0, y1 in ((cy - 320 * k, cy - 240 * k), (cy + 240 * k, cy + 320 * k)):
+        cap = mask_of(img.size, lambda dr: dr.rounded_rectangle((cx - 170 * k, y0, cx + 170 * k, y1), radius=int(20 * k), fill=255))
+        fill(img, cap.filter(ImageFilter.MaxFilter(5)), (110, 70, 10, 255))
+        fill(img, cap, (246, 196, 72, 255))
+        fill(img, ImageChops.multiply(cap, gradient(img.size, (0, 1), 0, 150)), (190, 120, 20, 255))
+    tas = Image.new("L", img.size, 0)
+    td = ImageDraw.Draw(tas)
+    td.line((cx, cy + 320 * k, cx, cy + 400 * k), fill=255, width=int(14 * k))
+    td.ellipse((cx - 26 * k, cy + 380 * k, cx + 26 * k, cy + 430 * k), fill=255)
+    for i in range(-4, 5):
+        td.line((cx + i * 9 * k, cy + 420 * k, cx + i * 16 * k, cy + 600 * k), fill=255, width=int(9 * k))
+    fill(img, tas, (230, 40, 40, 255))
+    fill(img, ImageChops.multiply(tas, gradient(img.size, (0, 1), 0, 120)), (150, 20, 20, 255))
+    finish(img, 256, "lantern.png")
+
+
+def blossom():
+    """A plum blossom branch hanging from the corner (sits on the top-right corner)."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    br = Image.new("L", img.size, 0)
+    bd = ImageDraw.Draw(br)
+    main = bezier((1010 * k, 40 * k), (760 * k, 160 * k), (520 * k, 300 * k), (160 * k, 360 * k), 60)
+    for i, (a, b) in enumerate(zip(main, main[1:])):
+        bd.line((a, b), fill=255, width=int((34 - i * 0.4) * k))
+    twig = bezier((620 * k, 250 * k), (560 * k, 420 * k), (500 * k, 560 * k), (430 * k, 700 * k), 30)
+    bd.line(twig, fill=255, width=int(16 * k))
+    twig2 = bezier((820 * k, 140 * k), (840 * k, 320 * k), (800 * k, 460 * k), (760 * k, 560 * k), 30)
+    bd.line(twig2, fill=255, width=int(14 * k))
+    fill(img, br, (78, 44, 36, 255))
+    fill(img, ImageChops.multiply(br, gradient(img.size, (0, 1), 0, 120)), (40, 22, 18, 255))
+
+    def flower(x, y, r, a0, col, dark):
+        m = Image.new("L", img.size, 0)
+        md = ImageDraw.Draw(m)
+        for i in range(5):
+            a = a0 + i * math.tau / 5
+            px, py = x + math.cos(a) * r * 0.55, y + math.sin(a) * r * 0.55
+            md.ellipse((px - r * 0.5, py - r * 0.5, px + r * 0.5, py + r * 0.5), fill=255)
+        fill(img, m.filter(ImageFilter.MaxFilter(5)), dark)
+        fill(img, m, col)
+        hl = mask_of(img.size, lambda dd: dd.ellipse((x - r * 0.6, y - r * 0.6, x + r * 0.6, y + r * 0.6), fill=150))
+        fill(img, ImageChops.multiply(m, hl.filter(ImageFilter.GaussianBlur(r * 0.3))), (255, 236, 242, 255))
+        dd = ImageDraw.Draw(img)
+        for i in range(7):
+            a = a0 + i * math.tau / 7
+            dd.line((x, y, x + math.cos(a) * r * 0.42, y + math.sin(a) * r * 0.42), fill=(200, 60, 90, 255), width=max(2, int(4 * k)))
+            dd.ellipse((x + math.cos(a) * r * 0.42 - 6 * k, y + math.sin(a) * r * 0.42 - 6 * k, x + math.cos(a) * r * 0.42 + 6 * k, y + math.sin(a) * r * 0.42 + 6 * k), fill=(255, 214, 90, 255))
+        dd.ellipse((x - r * 0.13, y - r * 0.13, x + r * 0.13, y + r * 0.13), fill=(250, 200, 80, 255))
+
+    pink, deep = (255, 150, 182, 255), (200, 50, 96, 255)
+    for x, y, r, a in ((300, 360, 130, 0.2), (560, 300, 150, 0.9), (800, 170, 120, 0.4), (470, 600, 120, 1.3),
+                       (780, 470, 110, 0.1), (230, 300, 70, 0.6)):
+        flower(x * k, y * k, r * k, a, pink if (x + y) % 3 else (255, 110, 150, 255), deep)
+    d = ImageDraw.Draw(img)
+    for x, y in ((420, 700), (700, 260), (900, 120), (160, 380), (760, 560)):
+        d.ellipse((x * k - 22 * k, y * k - 26 * k, x * k + 22 * k, y * k + 26 * k), fill=(220, 70, 110, 255))
+    finish(img, 256, "blossom.png")
+
+
+def crescent():
+    """A golden crescent moon with a star, hanging on a thread (sits on the top-left corner)."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    cx, cy = 470 * k, 560 * k
+    d = ImageDraw.Draw(img)
+    d.line((cx - 60 * k, 0, cx - 60 * k, cy - 318 * k), fill=(214, 176, 90, 255), width=int(10 * k))
+    outer = mask_of(img.size, lambda dr: dr.ellipse((cx - 330 * k, cy - 330 * k, cx + 330 * k, cy + 330 * k), fill=255))
+    inner = mask_of(img.size, lambda dr: dr.ellipse((cx - 160 * k, cy - 390 * k, cx + 420 * k, cy + 230 * k), fill=255))
+    moon = ImageChops.subtract(outer, inner)
+    fill(img, moon.filter(ImageFilter.MaxFilter(7)), (110, 70, 10, 255))
+    fill(img, moon, (250, 206, 84, 255))
+    fill(img, ImageChops.multiply(moon, gradient(img.size, (0.6, 1), 0, 160)), (196, 120, 20, 255))
+    rim = ImageChops.subtract(moon, moon.filter(ImageFilter.MinFilter(int(9 * k) | 1)))
+    fill(img, ImageChops.multiply(rim, gradient(img.size, (1, 0.6), 200, 0)), (255, 244, 190, 255))
+    sx, sy = 690 * k, 450 * k
+    d.line((sx, 0, sx, sy - 120 * k), fill=(214, 176, 90, 255), width=int(8 * k))
+    star = mask_of(img.size, lambda dr: dr.polygon(star_points(sx, sy, 120 * k, 50 * k), fill=255))
+    fill(img, star.filter(ImageFilter.MaxFilter(5)), (110, 70, 10, 255))
+    fill(img, star, (255, 222, 110, 255))
+    fill(img, ImageChops.multiply(star, gradient(img.size, (0.5, 1), 0, 150)), (210, 140, 30, 255))
+    finish(img, 256, "crescent.png")
+
+
+def fanoos():
+    """A brass lantern with coloured glass and a warm light (sits on the top-right corner)."""
+    S = 256 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    k = S / 1024
+    cx = 560 * k
+    d = ImageDraw.Draw(img)
+    d.line((cx, 0, cx, 170 * k), fill=(196, 150, 70, 255), width=int(12 * k))
+    gold, goldd, edge = (238, 186, 74, 255), (170, 110, 24, 255), (90, 56, 8, 255)
+    ring = mask_of(img.size, lambda dr: dr.ellipse((cx - 50 * k, 140 * k, cx + 50 * k, 240 * k), fill=255))
+    ring = ImageChops.subtract(ring, mask_of(img.size, lambda dr: dr.ellipse((cx - 26 * k, 164 * k, cx + 26 * k, 216 * k), fill=255)))
+    fill(img, ring, gold)
+    dome = mask_of(img.size, lambda dr: dr.pieslice((cx - 190 * k, 230 * k, cx + 190 * k, 530 * k), 180, 360, fill=255))
+    tip = mask_of(img.size, lambda dr: dr.polygon([(cx - 40 * k, 300 * k), (cx + 40 * k, 300 * k), (cx, 220 * k)], fill=255))
+    top = ImageChops.lighter(dome, tip)
+    fill(img, top.filter(ImageFilter.MaxFilter(5)), edge)
+    fill(img, top, gold)
+    fill(img, ImageChops.multiply(top, gradient(img.size, (1, 0.3), 0, 150)), goldd)
+    # glass body: a tall six-sided shape
+    glass_pts = [(cx - 200 * k, 400 * k), (cx + 200 * k, 400 * k), (cx + 240 * k, 600 * k), (cx + 150 * k, 820 * k),
+                 (cx - 150 * k, 820 * k), (cx - 240 * k, 600 * k)]
+    glass = mask_of(img.size, lambda dr: dr.polygon(glass_pts, fill=255))
+    fill(img, glass.filter(ImageFilter.MaxFilter(9)), edge)
+    fill(img, glass, (36, 150, 140, 255))
+    glowm = mask_of(img.size, lambda dr: dr.ellipse((cx - 150 * k, 480 * k, cx + 150 * k, 760 * k), fill=230))
+    fill(img, ImageChops.multiply(glass, glowm.filter(ImageFilter.GaussianBlur(60 * k))), (255, 214, 120, 255))
+    frame = Image.new("L", img.size, 0)
+    fd = ImageDraw.Draw(frame)
+    for x in (-110, 0, 110):
+        fd.line((cx + x * k, 400 * k, cx + x * 0.75 * k, 820 * k), fill=255, width=int(16 * k))
+    fd.line((cx - 240 * k, 600 * k, cx + 240 * k, 600 * k), fill=255, width=int(14 * k))
+    fd.line(glass_pts + [glass_pts[0]], fill=255, width=int(18 * k))
+    # small pointed-arch windows in the frame
+    for x in (-55, 55):
+        fd.arc((cx + (x - 30) * k, 440 * k, cx + (x + 30) * k, 520 * k), 180, 360, fill=255, width=int(8 * k))
+    fill(img, ImageChops.multiply(frame, Image.new("L", img.size, 255)), gold)
+    fill(img, ImageChops.multiply(frame, gradient(img.size, (1, 0.4), 0, 140)), goldd)
+    base = mask_of(img.size, lambda dr: dr.polygon([(cx - 170 * k, 810 * k), (cx + 170 * k, 810 * k), (cx + 90 * k, 900 * k), (cx - 90 * k, 900 * k)], fill=255))
+    fill(img, base.filter(ImageFilter.MaxFilter(5)), edge)
+    fill(img, base, gold)
+    fill(img, ImageChops.multiply(base, gradient(img.size, (0, 1), 0, 150)), goldd)
+    finish(img, 256, "fanoos.png")
+
+
+def petal():
+    """A petal, white with a soft shade (tinted pink, red or pastel)."""
+    S = 64 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    c = S / 2
+    pts = []
+    for i in range(120):
+        t = i / 120 * math.tau
+        r = S * 0.36 * (1 - 0.45 * math.cos(t)) * (1 - 0.18 * max(0, math.cos(t * 0.5 + math.pi)) )
+        pts.append((c + math.cos(t) * r * 0.62, c + math.sin(t) * r))
+    pts = transform([(x - c, y - c) for x, y in pts], 0.5, c, c)
+    m = mask_of(img.size, lambda d: d.polygon(pts, fill=255))
+    fill(img, m, (255, 255, 255, 255))
+    fill(img, ImageChops.multiply(m, gradient(img.size, (0.3, 1), 0, 80)), (170, 170, 170, 255))
+    tintable(img, "petal.png", (64, 64))
+
+
+def star_small():
+    """A little star, white (tinted gold)."""
+    S = 64 * SS
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    c = S / 2
+    m = mask_of(img.size, lambda d: d.polygon(star_points(c, c * 1.04, S * 0.46, S * 0.2), fill=255))
+    fill(img, m, (255, 255, 255, 255))
+    fill(img, ImageChops.multiply(m, gradient(img.size, (0.4, 1), 0, 90)), (175, 175, 175, 255))
+    tintable(img, "star.png", (64, 64))
+
+
 # Snow cap ---------------------------------------------------------------------------------------
 CAP_H = 48          # height of the cap pictures
 CAP_EDGE = 34       # row that sits on the window's top edge
@@ -671,7 +954,7 @@ def snow_cap():
 
 # Atlas: every picture in one file, so a hub downloads one small image ----------------------------
 # Keep in step with ATLAS and AtlasFile in src/Core/Seasonal.lua.
-ATLAS_FILE = "atlas-3.png"
+ATLAS_FILE = "atlas-4.png"
 ATLAS = {
     "santa-hat": (4, 4, 128, 128),
     "holly": (140, 4, 128, 128),
@@ -689,18 +972,27 @@ ATLAS = {
     "cap-left": (4, 348, CAP_END, CAP_H),
     "cap-middle": (68 + PAD, 348, CAP_MID, CAP_H),
     "cap-right": (440 + PAD, 348, CAP_END, CAP_H),
+    "egg": (4, 404, 128, 128),
+    "bunny": (140, 404, 128, 128),
+    "lantern": (276, 404, 128, 128),
+    "petal": (412, 404, 32, 32),
+    "star": (448, 404, 32, 32),
+    "blossom": (4, 540, 128, 128),
+    "crescent": (140, 540, 128, 128),
+    "fanoos": (276, 540, 128, 128),
 }
 
 
 def atlas():
-    sheet = Image.new("RGBA", (512, 400), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (512, 672), (0, 0, 0, 0))
 
     def put(name, img):
         x, y, w, h = ATLAS[name]
         sheet.alpha_composite(img.resize((w, h), Image.LANCZOS) if img.size != (w, h) else img, (x, y))
 
     for name in ("santa-hat", "holly", "bulbs", "glow", "sparkle", "snowflake", "pumpkin", "web",
-                 "heart-bow", "hearts", "heart", "leaf", "bat"):
+                 "heart-bow", "hearts", "heart", "leaf", "bat", "egg", "bunny", "lantern", "petal", "star",
+                 "blossom", "crescent", "fanoos"):
         put(name, Image.open(os.path.join(OUT, name + ".png")).convert("RGBA"))
     left, mid, right = snow_cap()
     sheet.alpha_composite(left, (ATLAS["cap-left"][0], ATLAS["cap-left"][1]))
@@ -725,4 +1017,12 @@ if __name__ == "__main__":
     heart_small()
     leaf()
     bat()
+    egg()
+    bunny()
+    lantern()
+    blossom()
+    crescent()
+    fanoos()
+    petal()
+    star_small()
     atlas()

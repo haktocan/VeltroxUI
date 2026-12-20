@@ -4,6 +4,7 @@
 -- opts: Title ("Keybinds"), Position (UDim2), Width (200)
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Watch = require("Core/Watch")
@@ -29,10 +30,11 @@ return function(window, opts)
 	local accent = Util.New("Frame", { Size = UDim2.fromOffset(3, 14), ThemeTag = { BackgroundColor3 = "Accent" }, ZIndex = 151, Parent = header })
 	Util.Round(accent)
 	Icons.Create("keyboard", { Size = 15, Color = "Accent", LayoutOrder = 1, ZIndex = 151, Parent = header })
-	Util.Label({
-		Text = tostring(opts.Title or "Keybinds"), TextSize = 13, Weight = Enum.FontWeight.SemiBold,
+	local titleLabel = Util.Label({
+		TextSize = 13, Weight = Enum.FontWeight.SemiBold,
 		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 2, ZIndex = 151, Parent = header,
 	})
+	if opts.Title then titleLabel.Text = Locale.U(opts.Title) else Locale.Bind(titleLabel, "Text", "Keybinds") end
 
 	local rows = Util.New("Frame", {
 		Name = "Rows", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
@@ -67,15 +69,15 @@ return function(window, opts)
 		})
 		local hasState = info.On ~= nil
 		Util.Label({
-			Text = tostring(info.Title or ""), TextSize = 13, Color = (info.On == false) and "SubText" or "Text",
-			Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, hasState and -94 or -54, 1, 0),
+			Text = Locale.U(info.Title or ""), TextSize = 13, Color = (info.On == false) and "SubText" or "Text",
+			Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, hasState and -102 or -54, 1, 0),
 			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 151, Parent = r,
 		})
 		if hasState then
 			Util.Label({
-				Text = info.On and "ON" or "OFF", TextSize = 11, Weight = Enum.FontWeight.Bold,
+				Text = Locale.T(info.On and "ON" or "OFF"), TextSize = 11, Weight = Enum.FontWeight.Bold,
 				Color = info.On and "Accent" or "Placeholder", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0),
-				Size = UDim2.new(0, 36, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 151, Parent = r,
+				Size = UDim2.new(0, 44, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 151, Parent = r,
 			})
 		end
 		return r
@@ -96,7 +98,7 @@ return function(window, opts)
 		table.clear(made)
 		if #list == 0 then
 			table.insert(made, Util.Label({
-				Text = "No keys bound yet", TextSize = 12, Color = "Placeholder", Size = UDim2.new(1, 0, 0, 18),
+				Text = Locale.T("No keys bound yet"), TextSize = 12, Color = "Placeholder", Size = UDim2.new(1, 0, 0, 18),
 				ZIndex = 151, Parent = rows,
 			}))
 		else
@@ -119,13 +121,16 @@ return function(window, opts)
 
 	local listen = Watch.Listen(lib, function() render(false) end)
 	local themeConn = Theme.OnChanged(function() render(true) end) -- the rows' colours
-	local drags = Util.MakeDraggable(frame, frame)
+	local langConn = Locale.OnChanged(function() render(true) end) -- ON / OFF and the titles
+	local drags = Util.MakeDraggable(frame, frame, function(pos) window:_savePosition("Keybinds", pos) end)
+	window:_restorePosition("Keybinds", frame)
 
 	function kl:Refresh() render(true) end
 	function kl:SetVisible(v) frame.Visible = v and true or false end
 	function kl:Destroy()
 		listen.Disconnect()
 		themeConn.Disconnect()
+		langConn.Disconnect()
 		Util.Disconnect(drags)
 		if kl.Decorations then pcall(kl.Decorations.Destroy, kl.Decorations) kl.Decorations = nil end
 		frame:Destroy()

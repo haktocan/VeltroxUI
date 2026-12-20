@@ -3,6 +3,7 @@
 -- hover feedback and the Lock/Unlock overlay.
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Watch = require("Core/Watch")
@@ -78,7 +79,7 @@ function Base.new(container, opts, kind)
 
 	self.TitleLabel = Util.Label({
 		Name = "Title",
-		Text = tostring(self.Title),
+		Text = Locale.U(self.Title),
 		TextSize = 15,
 		Weight = Enum.FontWeight.SemiBold,
 		Color = opts.TitleColor or "Text",
@@ -90,7 +91,7 @@ function Base.new(container, opts, kind)
 	})
 	self.DescLabel = Util.Label({
 		Name = "Desc",
-		Text = tostring(self.Desc or ""),
+		Text = self.Desc ~= nil and Locale.U(self.Desc) or "",
 		TextSize = 13,
 		Weight = Enum.FontWeight.Regular,
 		Color = opts.DescColor or "SubText",
@@ -129,6 +130,7 @@ function Base.new(container, opts, kind)
 
 	-- Search registry
 	if container.RegisterElement then container:RegisterElement(self) end
+	Locale.Track(self)
 	return self
 end
 
@@ -163,12 +165,12 @@ end
 
 function Base:SetTitle(text)
 	self.Title = text
-	self.TitleLabel.Text = tostring(text)
+	self.TitleLabel.Text = Locale.For(self)(text)
 end
 
 function Base:SetDesc(text)
 	self.Desc = text
-	self.DescLabel.Text = tostring(text or "")
+	self.DescLabel.Text = text ~= nil and Locale.For(self)(text) or ""
 	self.DescLabel.Visible = text ~= nil and text ~= ""
 end
 
@@ -189,7 +191,7 @@ end
 
 function Base:Lock(message)
 	if self.Locked then
-		if self.LockLabel then self.LockLabel.Text = tostring(message or "This element is locked") end
+		if self.LockLabel then self.LockLabel.Text = message and tostring(message) or Locale.T("This element is locked") end
 		return
 	end
 	self.Locked = true
@@ -215,7 +217,7 @@ function Base:Lock(message)
 	Util.List(row, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
 	local icon = Icons.Create("lock", { Size = 17, Color = "Text", ZIndex = 22, Parent = row })
 	local label = Util.Label({
-		Text = tostring(message or "This element is locked"),
+		Text = message and tostring(message) or Locale.T("This element is locked"),
 		TextSize = 15,
 		Weight = Enum.FontWeight.SemiBold,
 		AutomaticSize = Enum.AutomaticSize.X,

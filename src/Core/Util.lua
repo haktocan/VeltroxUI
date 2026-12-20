@@ -126,6 +126,34 @@ function Util.Round(parent)
 	return Util.New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = parent })
 end
 
+-- Roblox's own soft shadow (UIShadow) under `frame`, where the client has it; nil otherwise (then
+-- the caller keeps its picture shadow, or none). On a CanvasGroup it fades with the group.
+-- Util.NativeEffects = false turns it off.
+Util.NativeEffects = true
+local nativeShadow = nil -- nil = not tried yet
+function Util.NativeShadow(frame, o)
+	if Util.NativeEffects == false or nativeShadow == false then return nil end
+	local ok, s = pcall(Instance.new, "UIShadow")
+	if not ok or not s then nativeShadow = false return nil end
+	nativeShadow = true
+	o = o or {}
+	local base = o.Transparency or 0.55
+	local set = pcall(function()
+		s.Color = o.Color or Color3.new(0, 0, 0)
+		s.BlurRadius = UDim.new(0, o.Blur or 24)
+		s.Offset = UDim2.fromOffset(0, o.Y or 8)
+		s.Transparency = base
+	end)
+	if not set then s:Destroy() nativeShadow = false return nil end
+	if frame:IsA("CanvasGroup") then
+		local function follow() s.Transparency = base + (1 - base) * frame.GroupTransparency end
+		follow()
+		frame:GetPropertyChangedSignal("GroupTransparency"):Connect(follow)
+	end
+	s.Parent = frame
+	return s
+end
+
 function Util.Stroke(parent, themeKey, transparency, thickness)
 	return Util.New("UIStroke", {
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,

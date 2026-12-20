@@ -2,6 +2,7 @@
 -- Mixin that gives tabs, sections and groups every element constructor.
 -- A container must provide: Holder (Frame), Window, Library.
 
+local Locale = require("Core/Locale")
 local Container = {}
 
 local Button = require("Elements/Button")
@@ -27,6 +28,7 @@ local function track(container, el, opts)
 	order = order + 1
 	if el and el.Frame then el.Frame.LayoutOrder = order end
 	if el and type(opts) == "table" and opts.Tooltip and el.SetTooltip then el:SetTooltip(opts.Tooltip) end
+	if type(el) == "table" and container._builtin then Locale.Builtin(el) end
 	if type(el) == "table" then
 		-- sections, groups and the other layout pieces get ShowWhen too
 		if el.ShowWhen == nil then

@@ -9,6 +9,10 @@
 --   NewYear     31 December - 1 January   Christmas plus fireworks and a countdown to midnight
 --   Halloween   24 October - 1 November   orange and purple lights, a pumpkin, a web, leaves, bats
 --   Valentine   10 - 15 February          red and pink lights, hearts
+--   Easter        Thursday before Easter - Easter Monday (worked out each year)   eggs, a bunny, petals
+--   LunarNewYear  the day before - 6 days after (dates to 2035)   a red lantern, plum blossom, fireworks
+--   EidFitr       Ramazan Bayramı: the day before and its 3 days (dates to 2035)   a crescent, a lantern, stars
+--   EidAdha       Kurban Bayramı: the day before and its 4 days (dates to 2035)    the same
 --
 --   CreateWindow({ Decorations = "Auto" })       -- the default: the style of the season, nothing otherwise
 --   CreateWindow({ Decorations = "Halloween" })  -- always this style
@@ -34,7 +38,7 @@
 --   VeltroxUI.Seasonal.Calendar          -- the dates above; remove an entry to skip that season
 --   VeltroxUI.Seasonal.TimeOffset = 3600 -- seconds added to the clock (try a season or the countdown)
 --
--- All the pictures are in one small file (assets/seasonal/atlas-3.png), downloaded once while the
+-- All the pictures are in one small file (assets/seasonal/atlas-4.png), downloaded once while the
 -- library loads and then read from disk. It needs getcustomasset; without it the bulbs are drawn
 -- with frames and the snowflakes are round. A decoration that fails never stops the hub.
 
@@ -43,6 +47,7 @@ local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Assets = require("Core/Assets")
 
@@ -74,11 +79,68 @@ Seasonal.Presets = {
 		Left = "heart-bow", Right = "hearts", Bulbs = { 2, 7, 8, 7 }, Falling = "hearts", Theme = "Valentine",
 		WireColor = Color3.fromRGB(58, 24, 36),
 	},
+	Easter = {
+		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 18,
+		Mode = "Fade", Glow = true, Sparkles = true, SnowCap = false,
+		Left = "egg", Right = "bunny", Bulbs = { 1, 7, 3, 4, 6 }, Falling = "petals", Theme = "Spring",
+		WireColor = Color3.fromRGB(46, 70, 44),
+	},
+	LunarNewYear = {
+		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 16,
+		Mode = "Chase", Glow = true, Sparkles = true, SnowCap = false, Fireworks = true,
+		Left = "lantern", Right = "blossom", Bulbs = { 2, 1, 2, 5 }, Falling = "blossoms", Theme = "Lunar",
+		WireColor = Color3.fromRGB(70, 22, 16),
+	},
+	EidFitr = {
+		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 16,
+		Mode = "Twinkle", Glow = true, Sparkles = true, SnowCap = false,
+		Left = "crescent", Right = "fanoos", Bulbs = { 1, 3, 8, 1 }, Falling = "stars", Theme = "Eid",
+		WireColor = Color3.fromRGB(70, 56, 24),
+	},
 }
--- first match wins, so the New Year comes before Christmas; From/To are { month, day }
+Seasonal.Presets.EidAdha = table.clone(Seasonal.Presets.EidFitr)
+-- the day of Easter Sunday in `year` (Western churches), as month, day
+function Seasonal.Easter(year)
+	local fl = math.floor
+	local a, b, c = year % 19, fl(year / 100), year % 100
+	local d, e = fl(b / 4), b % 4
+	local f = fl((b + 8) / 25)
+	local g = fl((b - f + 1) / 3)
+	local h = (19 * a + b - d - g + 15) % 30
+	local i, k = fl(c / 4), c % 4
+	local l = (32 + 2 * e + 2 * i - h - k) % 7
+	local m = fl((a + 11 * h + 22 * l) / 451)
+	local n = h + l - 7 * m + 114
+	return fl(n / 31), n % 31 + 1
+end
+
+-- holidays that move each year: the first day, by year (a day may be off by one in some countries,
+-- so the decorations start a day early)
+Seasonal.Dates = {
+	LunarNewYear = {
+		[2026] = { 2, 17 }, [2027] = { 2, 6 }, [2028] = { 1, 26 }, [2029] = { 2, 13 }, [2030] = { 2, 3 },
+		[2031] = { 1, 23 }, [2032] = { 2, 11 }, [2033] = { 1, 31 }, [2034] = { 2, 19 }, [2035] = { 2, 8 },
+	},
+	EidFitr = {
+		[2026] = { 3, 20 }, [2027] = { 3, 9 }, [2028] = { 2, 26 }, [2029] = { 2, 14 }, [2030] = { 2, 4 },
+		[2031] = { 1, 24 }, [2032] = { 1, 14 }, [2033] = { { 1, 2 }, { 12, 23 } }, [2034] = { 12, 12 }, [2035] = { 12, 1 },
+	},
+	EidAdha = {
+		[2026] = { 5, 27 }, [2027] = { 5, 16 }, [2028] = { 5, 5 }, [2029] = { 4, 24 }, [2030] = { 4, 13 },
+		[2031] = { 4, 2 }, [2032] = { 3, 22 }, [2033] = { 3, 11 }, [2034] = { 3, 1 }, [2035] = { 2, 18 },
+	},
+}
+
+-- first match wins, so short holidays come before long ones (the New Year and the Eids before the
+-- weeks of Christmas); From/To are { month, day }. An entry with Date = function(year) -> month, day
+-- (or a Seasonal.Dates table) runs Before days early and lasts Days days.
 Seasonal.Calendar = {
 	{ Style = "Halloween", From = { 10, 24 }, To = { 11, 1 } },
 	{ Style = "NewYear", From = { 12, 31 }, To = { 1, 1 } },
+	{ Style = "EidFitr", Date = Seasonal.Dates.EidFitr, Before = 1, Days = 3 },
+	{ Style = "EidAdha", Date = Seasonal.Dates.EidAdha, Before = 1, Days = 4 },
+	{ Style = "LunarNewYear", Date = Seasonal.Dates.LunarNewYear, Before = 1, Days = 7 },
+	{ Style = "Easter", Date = Seasonal.Easter, Before = 3, Days = 2 },
 	{ Style = "Christmas", From = { 12, 1 }, To = { 1, 6 } },
 	{ Style = "Valentine", From = { 2, 10 }, To = { 2, 15 } },
 }
@@ -114,13 +176,41 @@ function Seasonal.Today()
 end
 
 -- the style of the season on `date` (default: today), or nil
+-- a day count for comparing dates (both read the same way, so the time zone doesn't matter)
+local function dayNumber(year, month, day)
+	return math.floor(os.time({ year = year, month = month, day = day, hour = 12 }) / 86400)
+end
+
+local function onMovingDay(e, date)
+	local today = dayNumber(date.year, date.month, date.day)
+	for year = date.year, date.year + 1 do -- a holiday early in January starts in December
+		local starts = {}
+		if type(e.Date) == "function" then
+			local ok, m, d = pcall(e.Date, year)
+			if ok and m then starts = { { m, d } } end
+		elseif type(e.Date) == "table" then
+			local v = e.Date[year]
+			if type(v) == "table" then starts = type(v[1]) == "table" and v or { v } end
+		end
+		for _, md in ipairs(starts) do
+			local first = dayNumber(year, md[1], md[2])
+			if today >= first - (e.Before or 0) and today < first + (e.Days or 1) then return true end
+		end
+	end
+	return false
+end
+
 function Seasonal.Season(date)
 	date = date or Seasonal.Today()
 	local md = date.month * 100 + date.day
 	for _, e in ipairs(Seasonal.Calendar) do
-		local from, to = e.From[1] * 100 + e.From[2], e.To[1] * 100 + e.To[2]
-		local inside
-		if from <= to then inside = md >= from and md <= to else inside = md >= from or md <= to end
+		local inside = false
+		if e.Date then
+			inside = onMovingDay(e, date)
+		elseif e.From and e.To then
+			local from, to = e.From[1] * 100 + e.From[2], e.To[1] * 100 + e.To[2]
+			if from <= to then inside = md >= from and md <= to else inside = md >= from or md <= to end
+		end
 		if inside and Seasonal.Presets[e.Style] then return e.Style end
 	end
 	return nil
@@ -242,6 +332,14 @@ local ATLAS = {
 	["heart-bow"] = { 140, 140, 128, 128 },
 	hearts = { 276, 140, 128, 128 },
 	bat = { 412, 144, 64, 40 },
+	egg = { 4, 404, 128, 128 },
+	bunny = { 140, 404, 128, 128 },
+	lantern = { 276, 404, 128, 128 },
+	petal = { 412, 404, 32, 32 },
+	star = { 448, 404, 32, 32 },
+	blossom = { 4, 540, 128, 128 },
+	crescent = { 140, 540, 128, 128 },
+	fanoos = { 276, 540, 128, 128 },
 	bulbs = { 4, 276, 320, 64 },        -- eight bulbs, 40 x 64 each, in the order of BulbColors
 	["cap-left"] = { 4, 348, 52, 48 },
 	["cap-middle"] = { 72, 348, 360, 48 },
@@ -250,7 +348,7 @@ local ATLAS = {
 Seasonal.Atlas = ATLAS
 
 -- players keep a downloaded copy: give the file a new name when the art changes
-Seasonal.AtlasFile = "atlas-3.png"
+Seasonal.AtlasFile = "atlas-4.png"
 
 local atlasId, atlasFor          -- content id of the atlas, and the URL it came from
 local waiting, loading, failedAt = {}, false, nil
@@ -703,6 +801,12 @@ local CORNERS = {
 	holly = { Size = 52, X = -14, Y = -2, Tilt = 14, Room = 50 },
 	web = { Size = 70, X = -33, Y = 33, Tilt = 0, Room = 60, Inside = true },
 	hearts = { Size = 50, X = -14, Y = -4, Tilt = 10, Room = 48 },
+	egg = { Size = 56, X = 18, Y = -8, Tilt = -10, Room = 52 },
+	lantern = { Size = 56, X = 16, Y = -10, Tilt = -6, Room = 50 },
+	crescent = { Size = 54, X = 16, Y = -8, Tilt = -8, Room = 50 },
+	bunny = { Size = 54, X = -16, Y = -8, Tilt = 10, Room = 50 },
+	blossom = { Size = 66, X = -26, Y = 14, Tilt = 0, Room = 58 },
+	fanoos = { Size = 56, X = -16, Y = -4, Tilt = 4, Room = 50 },
 }
 Seasonal.Corners = CORNERS
 
@@ -803,6 +907,18 @@ local FALLING = {
 	hearts = {
 		Picture = "heart", All = true, Size = { 9, 14 }, Speed = 0.7, Spin = 14, Rise = true,
 		Colors = { Color3.fromRGB(255, 92, 140), Color3.fromRGB(240, 48, 84), Color3.fromRGB(255, 170, 200) },
+	},
+	petals = {
+		Picture = "petal", All = true, Size = { 9, 13 }, Speed = 0.6, Spin = 60,
+		Colors = { Color3.fromRGB(255, 190, 220), Color3.fromRGB(190, 230, 160), Color3.fromRGB(255, 236, 150), Color3.fromRGB(180, 210, 255) },
+	},
+	blossoms = {
+		Picture = "petal", All = true, Size = { 9, 13 }, Speed = 0.6, Spin = 60,
+		Colors = { Color3.fromRGB(255, 160, 190), Color3.fromRGB(255, 110, 140), Color3.fromRGB(255, 210, 222) },
+	},
+	stars = {
+		Picture = "star", All = true, Size = { 7, 12 }, Speed = 0.5, Spin = 30,
+		Colors = { Color3.fromRGB(255, 214, 100), Color3.fromRGB(255, 236, 170), Color3.fromRGB(255, 190, 70) },
 	},
 }
 Seasonal.Falling = FALLING
@@ -1194,32 +1310,12 @@ local function newBats(gui, main)
 end
 
 -- New Year countdown --------------------------------------------------------------------------
--- In the player's language when it is one of these; Seasonal.Text overrides it (see the header).
-local TEXTS = {
-	en = { Countdown = "New Year in %s", Greeting = "Happy New Year %d!" },
-	tr = { Countdown = "Yeni yıla %s", Greeting = "Mutlu Yıllar %d!" },
-	es = { Countdown = "Año Nuevo en %s", Greeting = "¡Feliz Año Nuevo %d!" },
-	pt = { Countdown = "Ano Novo em %s", Greeting = "Feliz Ano Novo %d!" },
-	de = { Countdown = "Neujahr in %s", Greeting = "Frohes neues Jahr %d!" },
-	fr = { Countdown = "Nouvel An dans %s", Greeting = "Bonne année %d !" },
-	ru = { Countdown = "До Нового года %s", Greeting = "С Новым %d годом!" },
-}
-Seasonal.Texts = TEXTS
+-- In the player's language (Core/Locale); Seasonal.Text overrides it (see the header).
 Seasonal.Text = nil -- { Countdown = "...%s...", Greeting = "...%d..." }
 
-local function language()
-	local id
-	pcall(function() id = game:GetService("Players").LocalPlayer.LocaleId end)
-	if type(id) ~= "string" or id == "" then
-		pcall(function() id = game:GetService("LocalizationService").RobloxLocaleId end)
-	end
-	return type(id) == "string" and id:sub(1, 2):lower() or "en"
-end
-
 local function texts()
-	local base = TEXTS[language()] or TEXTS.en
 	local custom = type(Seasonal.Text) == "table" and Seasonal.Text or {}
-	return custom.Countdown or base.Countdown, custom.Greeting or base.Greeting
+	return custom.Countdown or Locale.T("New Year in %s"), custom.Greeting or Locale.T("Happy New Year %d!")
 end
 
 -- seconds to the next midnight of 1 January, the year that starts then, and whether it is

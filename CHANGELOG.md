@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.8.0
+
+### Added
+- **11 languages:** the library's own text (settings page, key screen, dialogs, notices, the keybind
+  list, dropdowns, the music player, the Discord card, the New Year countdown) follows the player's
+  Roblox language: English, Türkçe, Español, Português, Français, Deutsch, Русский, Italiano, Polski,
+  Bahasa Indonesia, Tiếng Việt. A **Language** dropdown on the settings page switches it live and is saved.
+  - `Language = "Auto"` in `CreateWindow`, `VeltroxUI:SetLanguage(code)`, `:GetLanguage()`,
+    `:GetLanguages()`, `:OnLanguageChanged(fn)`.
+  - `VeltroxUI:AddTranslations(code, map, name)` translates a hub's own titles and descriptions (or
+    adds a language), `VeltroxUI:T(text, ...)` reads one. Text without a translation stays as written,
+    and dropdown values never change, so callbacks and configs work the same in every language.
+  - The phrases are in `locales/*.json`; the build checks every `%s` and lists anything untranslated.
+- **New holidays,** picked by the date like the others, each with its own original artwork and theme:
+  - **Easter** (worked out for every year): painted eggs, a bunny, pastel lights, falling petals (`Spring` theme).
+  - **Lunar New Year:** a red paper lantern, plum blossom, falling petals and fireworks (`Lunar` theme).
+  - **Eid al-Fitr** and **Eid al-Adha** (Ramazan and Kurban Bayramı): a crescent and star, a lantern,
+    gold and green lights and falling stars (`Eid` theme).
+  - `Seasonal.Dates` holds the dates of the holidays that move, to 2035. When two holidays meet the
+    shorter one wins.
+- **Small build:** `dist/main.min.lua`, the same code without comments and spaces (about 20% smaller,
+  faster to download and compile). `dist/main.lua` stays the readable one.
+- **Docs site and theme builder** (`docs/`, for GitHub Pages): quick start, elements, a theme builder
+  with a live preview that writes the `AddTheme` code and makes share links, languages and the holiday dates.
+- **Roblox's own soft shadow** (`UIShadow`) under the window, dialogs, the key screen and notifications
+  where the client has it (it follows the rounded corners and fades with them); the picture shadow
+  stays for older clients. `Util.NativeEffects = false` turns it off.
+- The smoke test covers languages, saved positions, the shadow and the new holidays (147 checks), and
+  runs on both builds.
+
+### Changed
+- The keybind list stays hidden on phones and tablets (no keyboard to press); `Mobile = true` shows it.
+- Spots players drag the open button, the watermark and the keybind list to are remembered in
+  `<Config.Folder>/positions.json`; a spot that would be off screen on a smaller screen goes back to the usual place.
+- The keybind list shows a hub's translated titles and its own text in the player's language.
+- The holiday pictures moved to `assets/seasonal/atlas-4.png` (220 KB).
+
 ## 1.7.0
 
 ### Added

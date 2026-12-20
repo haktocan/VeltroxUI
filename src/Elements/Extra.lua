@@ -2,6 +2,7 @@
 -- Code block, Image, Progress bar and Discord invite card.
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Assets = require("Core/Assets")
@@ -277,7 +278,7 @@ end
 function Extra.Discord(container, opts)
 	opts = opts or {}
 	local code = inviteCode(opts.Invite)
-	local self = Base.new(container, { Title = opts.Title or "Discord", Desc = opts.Desc or "Loading server...", RightWidth = 84, RightHeight = 32, MinHeight = 48 }, "Discord")
+	local self = Base.new(container, { Title = opts.Title or "Discord", Desc = opts.Desc or Locale.T("Loading server..."), RightWidth = 84, RightHeight = 32, MinHeight = 48 }, "Discord")
 	self.Invite = code
 
 	-- server icon in front of the texts
@@ -295,7 +296,7 @@ function Extra.Discord(container, opts)
 	})
 	Util.Corner(9, join)
 	local joinLabel = Util.Label({
-		Text = "Join", TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = Color3.new(1, 1, 1),
+		Text = Locale.T("Join"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = Color3.new(1, 1, 1),
 		Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = join,
 	})
 	table.insert(self.Connections, join.MouseEnter:Connect(function() Util.Tween(join, 0.15, { BackgroundColor3 = Color3.fromRGB(71, 82, 196) }) end))
@@ -304,15 +305,15 @@ function Extra.Discord(container, opts)
 		if self.Locked or not code then return end
 		local link = "https://discord.gg/" .. code
 		local ok = copy(link)
-		joinLabel.Text = ok and "Copied!" or "Failed"
+		joinLabel.Text = Locale.T(ok and "Copied!" or "Failed")
 		if self.Library then
 			self.Library:Notify({
 				Title = "Discord", Icon = "message-circle", Type = ok and "Success" or "Error",
-				Content = ok and ("Invite copied: " .. link) or ("Could not copy, invite: " .. link),
+				Content = ok and Locale.T("Invite copied: %s", link) or Locale.T("Could not copy, invite: %s", link),
 			})
 		end
 		if opts.Callback then Util.SafeCall(opts.Callback, link) end
-		task.delay(1.5, function() if joinLabel.Parent then joinLabel.Text = "Join" end end)
+		task.delay(1.5, function() if joinLabel.Parent then joinLabel.Text = Locale.T("Join") end end)
 	end))
 
 	function self:Refresh()
@@ -331,7 +332,7 @@ function Extra.Discord(container, opts)
 			self:SetTitle(opts.Title or g.name or "Discord")
 			local online, total = data.approximate_presence_count, data.approximate_member_count
 			if online and total then
-				self:SetDesc('<font color="#43B581">●</font> ' .. formatCount(online) .. ' online   <font color="#99AAB5">●</font> ' .. formatCount(total) .. " members")
+				self:SetDesc('<font color="#43B581">●</font> ' .. Locale.T("%s online", formatCount(online)) .. '   <font color="#99AAB5">●</font> ' .. Locale.T("%s members", formatCount(total)))
 			else
 				self:SetDesc("discord.gg/" .. code)
 			end

@@ -1,6 +1,6 @@
 --[[
-  VeltroxUI v1.7.0 — modern Roblox UI library
-  Bundled 2026-12-20 from 29 modules. Do not edit; edit src/ and run `node build.js`.
+  VeltroxUI v1.8.0 — modern Roblox UI library
+  Bundled 2026-12-20 from 31 modules. Do not edit; edit src/ and run `node build.js`.
 ]]
 local __VMODULES, __VCACHE, __VLOADING = {}, {}, {}
 local function __vrequire(name)
@@ -1574,6 +1574,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Assets = require("Core/Assets")
@@ -1707,7 +1708,7 @@ local function defaultCheck(status, body, json)
 	end
 	local b = trim(body):lower()
 	if b == "true" or b == "valid" or b == "ok" or b == "success" or b == "1" then return true end
-	return false, (status and status >= 400) and ("Key server error (" .. status .. ")") or nil
+	return false, (status and status >= 400) and Locale.T("Key server error (%s)", status) or nil
 end
 
 KeySystem.Providers = {
@@ -1716,12 +1717,12 @@ KeySystem.Providers = {
 
 local function apiCheck(api, key)
 	local status, body = httpCall(api, key)
-	if not status then return false, "Could not reach the key server" end
+	if not status then return false, Locale.T("Could not reach the key server") end
 	local okJson, json = pcall(HttpService.JSONDecode, HttpService, body)
 	if not okJson then json = nil end
 	if type(api.Check) == "function" then
 		local ok, res, msg = pcall(api.Check, { StatusCode = status, Body = body }, json)
-		if not ok then return false, "Key check failed: " .. tostring(res) end
+		if not ok then return false, Locale.T("Key check failed: %s", tostring(res)) end
 		return res == true, msg
 	end
 	return defaultCheck(status, body, json)
@@ -1731,12 +1732,12 @@ KeySystem.Request = httpCall
 -- returns valid:boolean, message:string?
 function KeySystem.Check(opts, key)
 	key = trim(key)
-	if key == "" then return false, "Enter a key first" end
+	if key == "" then return false, Locale.T("Enter a key first") end
 	if type(opts.Validate) == "function" then
 		local ok, res, msg = pcall(opts.Validate, key)
-		if not ok then return false, "Key check failed: " .. tostring(res) end
+		if not ok then return false, Locale.T("Key check failed: %s", tostring(res)) end
 		if res then return true, msg end
-		if opts.Key == nil and opts.KeyURL == nil and opts.API == nil and opts.Provider == nil then return false, msg or "Invalid key" end
+		if opts.Key == nil and opts.KeyURL == nil and opts.API == nil and opts.Provider == nil then return false, msg or Locale.T("Invalid key") end
 	end
 	local provider = type(opts.Provider) == "string" and opts.Provider:lower():gsub("[%s%.%-_]", "") or nil
 	local api = opts.API or (provider and KeySystem.Providers[provider])
@@ -1756,9 +1757,9 @@ function KeySystem.Check(opts, key)
 	if opts.KeyURL then
 		local list = fetchKeys(opts.KeyURL)
 		if list and list[key] then return true end
-		if not list and not api then return false, "Could not reach the key server" end
+		if not list and not api then return false, Locale.T("Could not reach the key server") end
 	end
-	return false, apiMsg or "Invalid key"
+	return false, apiMsg or Locale.T("Invalid key")
 end
 
 local function copy(text)
@@ -1821,6 +1822,7 @@ function KeySystem.Prompt(gui, opts)
 	})
 	Util.Corner(20, card)
 	Util.Stroke(card, "Stroke", 0.88)
+	Util.NativeShadow(card, { Transparency = 0.45, Blur = 32, Y = 12 })
 	local scale = Util.New("UIScale", { Scale = 0.9, Parent = card })
 	-- soft accent wash at the top of the card
 	local glow = Util.New("Frame", {
@@ -1857,11 +1859,11 @@ function KeySystem.Prompt(gui, opts)
 		})
 	end
 	Util.Label({
-		Text = tostring(opts.Title or "Key System"), TextSize = 19, Weight = Enum.FontWeight.Bold,
+		Text = opts.Title and tostring(opts.Title) or Locale.T("Key System"), TextSize = 19, Weight = Enum.FontWeight.Bold,
 		Position = UDim2.fromOffset(60, 2), Size = UDim2.new(1, -100, 0, 24), Parent = header,
 	})
 	Util.Label({
-		Text = tostring(opts.Subtitle or "Enter your key to continue"), TextSize = 13, Color = "SubText",
+		Text = opts.Subtitle and tostring(opts.Subtitle) or Locale.T("Enter your key to continue"), TextSize = 13, Color = "SubText",
 		Position = UDim2.fromOffset(60, 26), Size = UDim2.new(1, -100, 0, 18), TextTruncate = Enum.TextTruncate.AtEnd, Parent = header,
 	})
 	local closeBtn = Util.New("TextButton", {
@@ -1894,7 +1896,7 @@ function KeySystem.Prompt(gui, opts)
 	local fieldStroke = Util.Stroke(field, "Stroke", 0.88, 1.2)
 	Icons.Create("key", { Size = 17, Color = "SubText", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0), Parent = field })
 	local box = Util.New("TextBox", {
-		Text = "", PlaceholderText = tostring(opts.Placeholder or "Paste your key here..."), ClearTextOnFocus = false,
+		Text = "", PlaceholderText = opts.Placeholder and tostring(opts.Placeholder) or Locale.T("Paste your key here..."), ClearTextOnFocus = false,
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -54, 1, 0),
 		FontFace = Util.Font(Enum.FontWeight.Medium), TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -1924,9 +1926,9 @@ function KeySystem.Prompt(gui, opts)
 		FillDirection = Enum.FillDirection.Horizontal, Parent = row,
 	})
 	local buttons = {}
-	if opts.GetKeyLink then table.insert(buttons, { "Get Key", "link", false, "getkey" }) end
+	if opts.GetKeyLink then table.insert(buttons, { Locale.T("Get Key"), "link", false, "getkey" }) end
 	if opts.Discord then table.insert(buttons, { "Discord", "message-circle", false, "discord" }) end
-	table.insert(buttons, { "Verify", "shield-check", true, "verify" })
+	table.insert(buttons, { Locale.T("Verify"), "shield-check", true, "verify" })
 	local n = #buttons
 	grid.CellSize = UDim2.new(1 / n, -math.ceil(8 * (n - 1) / n), 0, 38)
 	local made = {}
@@ -1964,14 +1966,14 @@ function KeySystem.Prompt(gui, opts)
 		if busy or finished then return end
 		busy = true
 		local key = trim(box.Text)
-		setStatus("Checking key...", "SubText")
-		made.verify.Label.Text = "Checking..."
+		setStatus(Locale.T("Checking key..."), "SubText")
+		made.verify.Label.Text = Locale.T("Checking...")
 		local ok, msg = KeySystem.Check(opts, key)
-		made.verify.Label.Text = "Verify"
+		made.verify.Label.Text = Locale.T("Verify")
 		busy = false
 		if finished then return end
 		if ok then
-			setStatus(msg or "Key accepted. Welcome!", "Success")
+			setStatus(msg or Locale.T("Key accepted. Welcome!"), "Success")
 			setStroke("Success", 0.1)
 			if opts.SaveKey then KeySystem.Save(opts, key) end
 			if type(opts.OnSuccess) == "function" then task.spawn(opts.OnSuccess, key) end
@@ -1983,10 +1985,10 @@ function KeySystem.Prompt(gui, opts)
 			if type(opts.OnFail) == "function" then task.spawn(opts.OnFail, key, msg) end
 			local max = tonumber(opts.MaxAttempts)
 			if max and attempts >= max then
-				setStatus("Too many wrong keys.", "Danger")
+				setStatus(Locale.T("Too many wrong keys."), "Danger")
 				task.delay(1.2, finish, false)
 			else
-				setStatus(msg or "Invalid key", "Danger")
+				setStatus(msg or Locale.T("Invalid key"), "Danger")
 			end
 		end
 	end
@@ -1995,13 +1997,13 @@ function KeySystem.Prompt(gui, opts)
 	box.FocusLost:Connect(function(enter) if enter then verify() end end)
 	if made.getkey then
 		made.getkey.Button.MouseButton1Click:Connect(function()
-			if copy(opts.GetKeyLink) then setStatus("Key link copied to clipboard.", "Accent")
+			if copy(opts.GetKeyLink) then setStatus(Locale.T("Key link copied to clipboard."), "Accent")
 			else setStatus(tostring(opts.GetKeyLink), "Accent") end
 		end)
 	end
 	if made.discord then
 		made.discord.Button.MouseButton1Click:Connect(function()
-			if copy(opts.Discord) then setStatus("Discord invite copied to clipboard.", "Accent")
+			if copy(opts.Discord) then setStatus(Locale.T("Discord invite copied to clipboard."), "Accent")
 			else setStatus(tostring(opts.Discord), "Accent") end
 		end)
 	end
@@ -2031,6 +2033,2101 @@ function KeySystem.Prompt(gui, opts)
 end
 
 return KeySystem
+end
+
+__VMODULES["Core/Locale"] = function(require)
+-- Locale: the library's own texts in the player's language.
+--
+--   Locale.T("Settings")              -> "Ayarlar" for a Turkish player, "Settings" when no translation
+--   Locale.T("Open %s", "My Hub")     -> string.format after translating
+--   Locale.U(text)                    -> only the hub's own translations (VeltroxUI:AddTranslations)
+--
+-- Built-in translations come from locales/*.json, packed into Core/LocaleData by build.js.
+-- The language is the player's Roblox language unless the script or the player picks one.
+-- Everything registered with Track/Bind switches at once when the language changes.
+
+local Data = require("Core/LocaleData")
+
+local Locale = {}
+
+Locale.Names = { en = "English" }
+for code, name in pairs(Data.Names) do Locale.Names[code] = name end
+
+local packs = {}      -- code -> { [english] = translated }, built on first use
+local user = {}       -- code -> { [text] = translated } from the hub
+local hasUser = false
+local chosen = nil    -- nil = follow the player's Roblox language
+local listeners = {}
+local tracked = setmetatable({}, { __mode = "k" }) -- objects with TitleLabel / DescLabel
+local bound = setmetatable({}, { __mode = "k" })   -- instance -> { prop -> { key, args } }
+
+local function pack(code)
+	local p = packs[code]
+	if p then return p end
+	local list = Data.Packs[code]
+	if not list then return nil end
+	p = {}
+	for i, key in ipairs(Data.Keys) do
+		local v = list[i]
+		if v and v ~= "" then p[key] = v end
+	end
+	packs[code] = p
+	return p
+end
+
+local function normalize(code)
+	if type(code) ~= "string" then return nil end
+	code = code:lower():gsub("_", "-")
+	if code == "auto" or code == "" then return nil end
+	if Locale.Names[code] or user[code] then return code end
+	local short = code:sub(1, 2)
+	if Locale.Names[short] or user[short] then return short end
+	-- a language name ("Türkçe", "turkish") works too
+	for c, name in pairs(Locale.Names) do
+		if name:lower() == code then return c end
+	end
+	return nil
+end
+
+-- the player's Roblox language, as a code this module knows ("en" when it has none of it)
+function Locale.Detect()
+	local id
+	pcall(function() id = game:GetService("Players").LocalPlayer.LocaleId end)
+	if type(id) ~= "string" or id == "" then
+		pcall(function() id = game:GetService("LocalizationService").RobloxLocaleId end)
+	end
+	return normalize(id) or "en"
+end
+
+function Locale.Current()
+	return chosen or Locale.Detect()
+end
+
+function Locale.Chosen() return chosen end
+
+local function format(s, ...)
+	if select("#", ...) == 0 then return s end
+	local ok, out = pcall(string.format, s, ...)
+	return ok and out or s
+end
+
+local function lookup(text, builtin)
+	local code = Locale.Current()
+	if hasUser then
+		local u = user[code]
+		if u and u[text] then return u[text] end
+	end
+	if builtin and code ~= "en" then
+		local p = pack(code)
+		if p and p[text] then return p[text] end
+	end
+	return nil
+end
+
+function Locale.T(text, ...)
+	if text == nil then return "" end
+	text = tostring(text)
+	return format(lookup(text, true) or text, ...)
+end
+
+function Locale.U(text, ...)
+	if text == nil then return "" end
+	text = tostring(text)
+	if not hasUser then return format(text, ...) end
+	return format(lookup(text, false) or text, ...)
+end
+
+-- the translator an object uses: built-in texts for the library's own pieces, else the hub's only
+function Locale.For(obj)
+	return (type(obj) == "table" and obj._builtin) and Locale.T or Locale.U
+end
+
+function Locale.HasUser() return hasUser end
+
+local function applyObject(obj)
+	if obj.Destroyed then return false end
+	local tr = Locale.For(obj)
+	local title = obj.TitleLabel
+	if typeof(title) == "Instance" then
+		if not title.Parent then return false end
+		if obj.Title ~= nil then title.Text = tr(tostring(obj.Title)) end
+	end
+	local desc = obj.DescLabel
+	if typeof(desc) == "Instance" and obj.Desc ~= nil and obj.Desc ~= "" then
+		desc.Text = tr(tostring(obj.Desc))
+	end
+	if type(obj._localize) == "function" then pcall(obj._localize, obj, tr) end
+	return true
+end
+
+-- keep obj.TitleLabel / obj.DescLabel showing obj.Title / obj.Desc in the current language
+function Locale.Track(obj)
+	if type(obj) ~= "table" then return obj end
+	tracked[obj] = true
+	return obj
+end
+
+-- mark obj as one of the library's own pieces: it uses the built-in translations from now on
+function Locale.Builtin(obj)
+	if type(obj) ~= "table" then return obj end
+	obj._builtin = true
+	tracked[obj] = true
+	applyObject(obj)
+	return obj
+end
+
+function Locale.Apply(obj)
+	if type(obj) == "table" then applyObject(obj) end
+end
+
+-- set inst[prop] to T(key, ...) now and again whenever the language changes
+function Locale.Bind(inst, prop, key, ...)
+	if typeof(inst) ~= "Instance" then return end
+	local args = table.pack(...)
+	inst[prop] = Locale.T(key, table.unpack(args, 1, args.n))
+	bound[inst] = bound[inst] or {}
+	bound[inst][prop] = { key, args }
+end
+
+function Locale.Unbind(inst, prop)
+	if bound[inst] then bound[inst][prop] = nil end
+end
+
+local function refresh()
+	for obj in pairs(tracked) do
+		local ok, alive = pcall(applyObject, obj)
+		if ok and not alive then tracked[obj] = nil end
+	end
+	for inst, props in pairs(bound) do
+		if inst.Parent then
+			for prop, b in pairs(props) do
+				pcall(function() inst[prop] = Locale.T(b[1], table.unpack(b[2], 1, b[2].n)) end)
+			end
+		end
+	end
+	for _, fn in ipairs(listeners) do task.spawn(pcall, fn, Locale.Current()) end
+end
+
+-- code: "tr", "pt-br", "Türkçe" or "Auto"/nil to follow the player's Roblox language
+function Locale.Set(code)
+	local new = normalize(code)
+	if type(code) == "string" and code:lower() ~= "auto" and code ~= "" and not new then
+		warn("[VeltroxUI] unknown language: " .. code .. " (have: " .. table.concat(Locale.List(), ", ") .. ")")
+		return false
+	end
+	if new == chosen then return true end
+	chosen = new
+	refresh()
+	return true
+end
+
+function Locale.OnChanged(fn)
+	table.insert(listeners, fn)
+	return {
+		Disconnect = function()
+			for i, f in ipairs(listeners) do
+				if f == fn then table.remove(listeners, i) break end
+			end
+		end,
+	}
+end
+
+-- translations from the hub: Locale.Add("tr", { ["Fly"] = "Uçuş" }, "Türkçe")
+-- a new code adds a language; built-in texts may be overridden the same way
+function Locale.Add(code, map, name)
+	if type(code) ~= "string" or type(map) ~= "table" then return end
+	code = code:lower():gsub("_", "-")
+	user[code] = user[code] or {}
+	for k, v in pairs(map) do user[code][tostring(k)] = tostring(v) end
+	if name then Locale.Names[code] = tostring(name) end
+	if not Locale.Names[code] then Locale.Names[code] = code end
+	hasUser = true
+	refresh()
+end
+
+-- language codes, English first, then by name
+function Locale.List()
+	local list = {}
+	for code in pairs(Locale.Names) do
+		if code ~= "en" then table.insert(list, code) end
+	end
+	table.sort(list, function(a, b) return Locale.Names[a] < Locale.Names[b] end)
+	table.insert(list, 1, "en")
+	return list
+end
+
+function Locale.Reset()
+	for k in pairs(tracked) do tracked[k] = nil end
+	for k in pairs(bound) do bound[k] = nil end
+	table.clear(listeners)
+end
+
+return Locale
+end
+
+__VMODULES["Core/LocaleData"] = function(require)
+-- generated by build.js from locales/*.json: edit those files, not this one
+local K = {
+	"Settings",
+	"Appearance",
+	"Theme",
+	"Accent color",
+	"Builds a 'Custom' theme from the current one",
+	"Font",
+	"Holiday",
+	"Season",
+	"Auto picks the holiday from today's date",
+	"Auto (by date)",
+	"Christmas",
+	"New Year",
+	"Halloween",
+	"Valentine's Day",
+	"Easter",
+	"Lunar New Year",
+	"Eid al-Fitr",
+	"Eid al-Adha",
+	"Decorations",
+	"String lights and the holiday's pictures on the corners",
+	"Snowfall",
+	"Snow, leaves or hearts: in front of the menu, behind it or over the whole screen",
+	"Off",
+	"In front",
+	"Behind",
+	"Whole screen",
+	"Light effect",
+	"How the bulbs light up",
+	"Twinkle",
+	"Chase",
+	"Fade",
+	"Steady",
+	"Interface",
+	"Language",
+	"Auto uses your Roblox language",
+	"Auto",
+	"UI scale",
+	"Make the window smaller or bigger",
+	"Window transparency",
+	"See the game through the window",
+	"Animations",
+	"Slow",
+	"Normal",
+	"Fast",
+	"Toggle UI key",
+	"Watermark",
+	"FPS, ping and time bar (drag it anywhere)",
+	"Keybind list",
+	"Your keys and which are on, on screen (drag it anywhere)",
+	"Sounds",
+	"Turn every sound on or off",
+	"Volume",
+	"Notification sound",
+	"Default uses a different sound for each type",
+	"Default",
+	"None",
+	"Click sounds",
+	"Buttons, toggles, dropdowns and tabs",
+	"Notifications",
+	"Position",
+	"Bottom Right",
+	"Top Right",
+	"Bottom Left",
+	"Top Left",
+	"Info",
+	"Success",
+	"Warning",
+	"Error",
+	"This is an info notification.",
+	"This is a success notification.",
+	"This is a warning notification.",
+	"This is an error notification.",
+	"Window background",
+	"Image or GIF",
+	"Asset ID, image / GIF link (Discord too) or workspace file",
+	"Image transparency",
+	"Apply",
+	"Remove",
+	"Configs",
+	"Saved to disk",
+	"Memory only",
+	"Configs are stored in %s.",
+	"This executor has no file functions; configs last until you leave.",
+	"Config name",
+	"Saved configs",
+	"Save",
+	"Load",
+	"Delete",
+	"Config saved",
+	"Save failed",
+	"Config loaded",
+	"Load failed",
+	"%s values applied",
+	"Config deleted",
+	"Auto load",
+	"Load the selected config when the script runs",
+	"Reset settings",
+	"Back to the defaults of this script",
+	"Reset settings?",
+	"Theme, font, sounds and the other choices on this page go back to their defaults.",
+	"Cancel",
+	"Reset",
+	"Settings reset",
+	"Defaults restored.",
+	"Unload script",
+	"Close the menu and stop everything the script runs",
+	"Unload the script?",
+	"The menu closes and its features stop. Run the script again to bring it back.",
+	"Unload",
+	"Key System",
+	"Enter your key to continue",
+	"Paste your key here...",
+	"Get Key",
+	"Verify",
+	"Checking key...",
+	"Checking...",
+	"Key accepted. Welcome!",
+	"Too many wrong keys.",
+	"Invalid key",
+	"Key link copied to clipboard.",
+	"Discord invite copied to clipboard.",
+	"Enter a key first",
+	"Could not reach the key server",
+	"Key server error (%s)",
+	"Key check failed: %s",
+	"Search",
+	"Open %s",
+	"This tab is locked.",
+	"Preparing interface",
+	"Loading assets",
+	"Applying theme",
+	"Almost ready",
+	"Are you sure?",
+	"OK",
+	"Anonymous",
+	"Player",
+	"Online",
+	"%s hidden",
+	"Press %s or use the Open button to restore.",
+	"Keybinds",
+	"ON",
+	"OFF",
+	"No keys bound yet",
+	"Search...",
+	"Select...",
+	"Type here...",
+	"This element is locked",
+	"Loading server...",
+	"Join",
+	"Copied!",
+	"Failed",
+	"%s online",
+	"%s members",
+	"Invite copied: %s",
+	"Could not copy, invite: %s",
+	"NOW PLAYING",
+	"No track loaded",
+	"Pick a track or paste an audio ID",
+	"Audio ID, Discord / web link or file",
+	"Invalid audio ID",
+	"Loading audio...",
+	"Could not load audio",
+	"Unknown",
+	"Custom",
+	"Track",
+	"New Year in %s",
+	"Happy New Year %d!",
+}
+local P = {}
+P["de"] = {
+	"Einstellungen",
+	"Aussehen",
+	"Design",
+	"Akzentfarbe",
+	"Erstellt aus dem aktuellen Design ein 'Eigenes'",
+	"Schriftart",
+	"Feiertage",
+	"Anlass",
+	"Automatisch wählt den Feiertag nach dem heutigen Datum",
+	"Automatisch (nach Datum)",
+	"Weihnachten",
+	"Neujahr",
+	"Halloween",
+	"Valentinstag",
+	"Ostern",
+	"Mondneujahr",
+	"Zuckerfest",
+	"Opferfest",
+	"Dekoration",
+	"Lichterkette und Bilder des Feiertags in den Ecken",
+	"Schneefall",
+	"Schnee, Blätter oder Herzen: vor dem Menü, dahinter oder über den ganzen Bildschirm",
+	"Aus",
+	"Davor",
+	"Dahinter",
+	"Ganzer Bildschirm",
+	"Lichteffekt",
+	"Wie die Lämpchen leuchten",
+	"Funkeln",
+	"Lauflicht",
+	"Überblenden",
+	"Dauerlicht",
+	"Oberfläche",
+	"Sprache",
+	"Automatisch nutzt deine Roblox-Sprache",
+	"Automatisch",
+	"UI-Größe",
+	"Fenster kleiner oder größer machen",
+	"Fenstertransparenz",
+	"Das Spiel durch das Fenster sehen",
+	"Animationen",
+	"Langsam",
+	"Normal",
+	"Schnell",
+	"Menü-Taste",
+	"Wasserzeichen",
+	"FPS-, Ping- und Uhrzeitleiste (frei verschiebbar)",
+	"Tastenliste",
+	"Deine Tasten und was gerade an ist, auf dem Bildschirm (verschiebbar)",
+	"Töne",
+	"Alle Töne an- oder ausschalten",
+	"Lautstärke",
+	"Benachrichtigungston",
+	"Standard nutzt für jede Art einen eigenen Ton",
+	"Standard",
+	"Keine",
+	"Klicktöne",
+	"Schaltflächen, Schalter, Listen und Tabs",
+	"Benachrichtigungen",
+	"Position",
+	"Unten rechts",
+	"Oben rechts",
+	"Unten links",
+	"Oben links",
+	"Info",
+	"Erfolg",
+	"Warnung",
+	"Fehler",
+	"Das ist eine Info-Benachrichtigung.",
+	"Das ist eine Erfolgsmeldung.",
+	"Das ist eine Warnung.",
+	"Das ist eine Fehlermeldung.",
+	"Fensterhintergrund",
+	"Bild oder GIF",
+	"Asset-ID, Bild-/GIF-Link (auch Discord) oder Datei im Workspace",
+	"Bildtransparenz",
+	"Anwenden",
+	"Entfernen",
+	"Konfigurationen",
+	"Auf der Festplatte gespeichert",
+	"Nur im Speicher",
+	"Konfigurationen liegen in %s.",
+	"Dieser Executor hat keine Dateifunktionen; Konfigurationen bleiben nur bis zum Verlassen.",
+	"Name der Konfiguration",
+	"Gespeicherte Konfigurationen",
+	"Speichern",
+	"Laden",
+	"Löschen",
+	"Konfiguration gespeichert",
+	"Speichern fehlgeschlagen",
+	"Konfiguration geladen",
+	"Laden fehlgeschlagen",
+	"%s Werte übernommen",
+	"Konfiguration gelöscht",
+	"Automatisch laden",
+	"Lädt die gewählte Konfiguration beim Start des Skripts",
+	"Einstellungen zurücksetzen",
+	"Zurück zu den Standardwerten dieses Skripts",
+	"Einstellungen zurücksetzen?",
+	"Design, Schrift, Töne und die anderen Einstellungen auf dieser Seite werden zurückgesetzt.",
+	"Abbrechen",
+	"Zurücksetzen",
+	"Einstellungen zurückgesetzt",
+	"Standardwerte wiederhergestellt.",
+	"Skript beenden",
+	"Schließt das Menü und stoppt alles, was das Skript macht",
+	"Skript beenden?",
+	"Das Menü schließt sich und seine Funktionen stoppen. Starte das Skript neu, um es zurückzuholen.",
+	"Beenden",
+	"Key-System",
+	"Gib deinen Key ein, um fortzufahren",
+	"Key hier einfügen...",
+	"Key holen",
+	"Prüfen",
+	"Key wird geprüft...",
+	"Prüfe...",
+	"Key akzeptiert. Willkommen!",
+	"Zu viele falsche Keys.",
+	"Ungültiger Key",
+	"Key-Link kopiert.",
+	"Discord-Einladung kopiert.",
+	"Gib zuerst einen Key ein",
+	"Key-Server nicht erreichbar",
+	"Fehler des Key-Servers (%s)",
+	"Key-Prüfung fehlgeschlagen: %s",
+	"Suchen",
+	"%s öffnen",
+	"Dieser Tab ist gesperrt.",
+	"Oberfläche wird vorbereitet",
+	"Lade Inhalte",
+	"Design wird angewendet",
+	"Fast fertig",
+	"Bist du sicher?",
+	"OK",
+	"Anonym",
+	"Spieler",
+	"Online",
+	"%s ausgeblendet",
+	"Drücke %s oder nutze den Öffnen-Knopf, um es wieder anzuzeigen.",
+	"Tasten",
+	"AN",
+	"AUS",
+	"Noch keine Tasten belegt",
+	"Suchen...",
+	"Auswählen...",
+	"Hier eingeben...",
+	"Dieses Element ist gesperrt",
+	"Server wird geladen...",
+	"Beitreten",
+	"Kopiert!",
+	"Fehler",
+	"%s online",
+	"%s Mitglieder",
+	"Einladung kopiert: %s",
+	"Kopieren fehlgeschlagen, Einladung: %s",
+	"LÄUFT GERADE",
+	"Kein Titel geladen",
+	"Wähle einen Titel oder füge eine Audio-ID ein",
+	"Audio-ID, Discord-/Web-Link oder Datei",
+	"Ungültige Audio-ID",
+	"Audio wird geladen...",
+	"Audio konnte nicht geladen werden",
+	"Unbekannt",
+	"Eigenes",
+	"Titel",
+	"Neujahr in %s",
+	"Frohes neues Jahr %d!",
+}
+P["es"] = {
+	"Ajustes",
+	"Apariencia",
+	"Tema",
+	"Color de acento",
+	"Crea un tema 'Personalizado' a partir del actual",
+	"Fuente",
+	"Festividades",
+	"Celebración",
+	"Automático elige la festividad según la fecha de hoy",
+	"Automático (por fecha)",
+	"Navidad",
+	"Año Nuevo",
+	"Halloween",
+	"San Valentín",
+	"Pascua",
+	"Año Nuevo Lunar",
+	"Eid al-Fitr",
+	"Eid al-Adha",
+	"Decoraciones",
+	"Luces y dibujos de la festividad en las esquinas",
+	"Nevada",
+	"Nieve, hojas o corazones: delante del menú, detrás o en toda la pantalla",
+	"Desactivado",
+	"Delante",
+	"Detrás",
+	"Toda la pantalla",
+	"Efecto de luz",
+	"Cómo se encienden las luces",
+	"Parpadeo",
+	"Secuencia",
+	"Desvanecer",
+	"Fijo",
+	"Interfaz",
+	"Idioma",
+	"Automático usa tu idioma de Roblox",
+	"Automático",
+	"Escala de la interfaz",
+	"Haz la ventana más pequeña o más grande",
+	"Transparencia de la ventana",
+	"Ve el juego a través de la ventana",
+	"Animaciones",
+	"Lentas",
+	"Normales",
+	"Rápidas",
+	"Tecla para mostrar el menú",
+	"Marca de agua",
+	"Barra de FPS, ping y hora (arrástrala a donde quieras)",
+	"Lista de teclas",
+	"Tus teclas y cuáles están activas, en pantalla (arrástrala)",
+	"Sonidos",
+	"Activa o desactiva todos los sonidos",
+	"Volumen",
+	"Sonido de notificación",
+	"Predeterminado usa un sonido distinto para cada tipo",
+	"Predeterminado",
+	"Ninguno",
+	"Sonidos al pulsar",
+	"Botones, interruptores, listas y pestañas",
+	"Notificaciones",
+	"Posición",
+	"Abajo a la derecha",
+	"Arriba a la derecha",
+	"Abajo a la izquierda",
+	"Arriba a la izquierda",
+	"Info",
+	"Éxito",
+	"Aviso",
+	"Error",
+	"Esta es una notificación de información.",
+	"Esta es una notificación de éxito.",
+	"Esta es una notificación de aviso.",
+	"Esta es una notificación de error.",
+	"Fondo de la ventana",
+	"Imagen o GIF",
+	"ID de asset, enlace de imagen / GIF (también Discord) o archivo del workspace",
+	"Transparencia de la imagen",
+	"Aplicar",
+	"Quitar",
+	"Configuraciones",
+	"Se guarda en el disco",
+	"Solo en memoria",
+	"Las configuraciones se guardan en %s.",
+	"Este executor no tiene funciones de archivos; las configuraciones duran hasta que salgas.",
+	"Nombre de la configuración",
+	"Configuraciones guardadas",
+	"Guardar",
+	"Cargar",
+	"Eliminar",
+	"Configuración guardada",
+	"No se pudo guardar",
+	"Configuración cargada",
+	"No se pudo cargar",
+	"%s valores aplicados",
+	"Configuración eliminada",
+	"Carga automática",
+	"Carga la configuración elegida al ejecutar el script",
+	"Restablecer ajustes",
+	"Vuelve a los valores por defecto de este script",
+	"¿Restablecer ajustes?",
+	"El tema, la fuente, los sonidos y las demás opciones de esta página vuelven a sus valores por defecto.",
+	"Cancelar",
+	"Restablecer",
+	"Ajustes restablecidos",
+	"Valores por defecto restaurados.",
+	"Cerrar el script",
+	"Cierra el menú y detiene todo lo que hace el script",
+	"¿Cerrar el script?",
+	"El menú se cierra y sus funciones se detienen. Ejecuta el script otra vez para volver a abrirlo.",
+	"Cerrar",
+	"Sistema de claves",
+	"Introduce tu clave para continuar",
+	"Pega tu clave aquí...",
+	"Obtener clave",
+	"Verificar",
+	"Comprobando la clave...",
+	"Comprobando...",
+	"Clave aceptada. ¡Bienvenido!",
+	"Demasiadas claves incorrectas.",
+	"Clave no válida",
+	"Enlace de la clave copiado.",
+	"Invitación de Discord copiada.",
+	"Primero introduce una clave",
+	"No se pudo conectar con el servidor de claves",
+	"Error del servidor de claves (%s)",
+	"Falló la comprobación de la clave: %s",
+	"Buscar",
+	"Abrir %s",
+	"Esta pestaña está bloqueada.",
+	"Preparando la interfaz",
+	"Cargando recursos",
+	"Aplicando el tema",
+	"Casi listo",
+	"¿Estás seguro?",
+	"Aceptar",
+	"Anónimo",
+	"Jugador",
+	"En línea",
+	"%s oculto",
+	"Pulsa %s o usa el botón Abrir para volver a mostrarlo.",
+	"Teclas",
+	"ON",
+	"OFF",
+	"Aún no hay teclas asignadas",
+	"Buscar...",
+	"Seleccionar...",
+	"Escribe aquí...",
+	"Este elemento está bloqueado",
+	"Cargando servidor...",
+	"Unirse",
+	"¡Copiado!",
+	"Error",
+	"%s en línea",
+	"%s miembros",
+	"Invitación copiada: %s",
+	"No se pudo copiar, invitación: %s",
+	"REPRODUCIENDO",
+	"Ninguna pista cargada",
+	"Elige una pista o pega un ID de audio",
+	"ID de audio, enlace de Discord / web o archivo",
+	"ID de audio no válido",
+	"Cargando audio...",
+	"No se pudo cargar el audio",
+	"Desconocido",
+	"Personalizado",
+	"Pista",
+	"Año Nuevo en %s",
+	"¡Feliz Año Nuevo %d!",
+}
+P["fr"] = {
+	"Paramètres",
+	"Apparence",
+	"Thème",
+	"Couleur d'accent",
+	"Crée un thème 'Personnalisé' à partir de l'actuel",
+	"Police",
+	"Fêtes",
+	"Célébration",
+	"Auto choisit la fête selon la date du jour",
+	"Auto (selon la date)",
+	"Noël",
+	"Nouvel An",
+	"Halloween",
+	"Saint-Valentin",
+	"Pâques",
+	"Nouvel An lunaire",
+	"Aïd el-Fitr",
+	"Aïd el-Kébir",
+	"Décorations",
+	"Guirlande lumineuse et images de la fête dans les coins",
+	"Chute de neige",
+	"Neige, feuilles ou cœurs : devant le menu, derrière ou sur tout l'écran",
+	"Désactivé",
+	"Devant",
+	"Derrière",
+	"Tout l'écran",
+	"Effet lumineux",
+	"Comment les ampoules s'allument",
+	"Scintillement",
+	"Chenillard",
+	"Fondu",
+	"Fixe",
+	"Interface",
+	"Langue",
+	"Auto utilise la langue de ton Roblox",
+	"Auto",
+	"Taille de l'interface",
+	"Rendre la fenêtre plus petite ou plus grande",
+	"Transparence de la fenêtre",
+	"Voir le jeu à travers la fenêtre",
+	"Animations",
+	"Lentes",
+	"Normales",
+	"Rapides",
+	"Touche du menu",
+	"Filigrane",
+	"Barre FPS, ping et heure (déplaçable)",
+	"Liste des touches",
+	"Tes touches et celles qui sont actives, à l'écran (déplaçable)",
+	"Sons",
+	"Activer ou couper tous les sons",
+	"Volume",
+	"Son des notifications",
+	"Par défaut utilise un son différent pour chaque type",
+	"Par défaut",
+	"Aucun",
+	"Sons de clic",
+	"Boutons, interrupteurs, listes et onglets",
+	"Notifications",
+	"Position",
+	"En bas à droite",
+	"En haut à droite",
+	"En bas à gauche",
+	"En haut à gauche",
+	"Info",
+	"Succès",
+	"Avertissement",
+	"Erreur",
+	"Ceci est une notification d'information.",
+	"Ceci est une notification de succès.",
+	"Ceci est un avertissement.",
+	"Ceci est une notification d'erreur.",
+	"Fond de la fenêtre",
+	"Image ou GIF",
+	"ID d'asset, lien d'image / GIF (Discord aussi) ou fichier du workspace",
+	"Transparence de l'image",
+	"Appliquer",
+	"Retirer",
+	"Configurations",
+	"Enregistré sur le disque",
+	"Mémoire seulement",
+	"Les configurations sont enregistrées dans %s.",
+	"Cet exécuteur n'a pas de fonctions de fichiers ; les configurations durent jusqu'à ton départ.",
+	"Nom de la configuration",
+	"Configurations enregistrées",
+	"Enregistrer",
+	"Charger",
+	"Supprimer",
+	"Configuration enregistrée",
+	"Échec de l'enregistrement",
+	"Configuration chargée",
+	"Échec du chargement",
+	"%s valeurs appliquées",
+	"Configuration supprimée",
+	"Chargement auto",
+	"Charge la configuration choisie au lancement du script",
+	"Réinitialiser les paramètres",
+	"Revenir aux réglages par défaut de ce script",
+	"Réinitialiser les paramètres ?",
+	"Le thème, la police, les sons et les autres choix de cette page reviennent par défaut.",
+	"Annuler",
+	"Réinitialiser",
+	"Paramètres réinitialisés",
+	"Réglages par défaut rétablis.",
+	"Décharger le script",
+	"Ferme le menu et arrête tout ce que lance le script",
+	"Décharger le script ?",
+	"Le menu se ferme et ses fonctions s'arrêtent. Relance le script pour le retrouver.",
+	"Décharger",
+	"Système de clé",
+	"Entre ta clé pour continuer",
+	"Colle ta clé ici...",
+	"Obtenir une clé",
+	"Vérifier",
+	"Vérification de la clé...",
+	"Vérification...",
+	"Clé acceptée. Bienvenue !",
+	"Trop de clés incorrectes.",
+	"Clé invalide",
+	"Lien de la clé copié.",
+	"Invitation Discord copiée.",
+	"Entre d'abord une clé",
+	"Impossible de joindre le serveur de clés",
+	"Erreur du serveur de clés (%s)",
+	"Échec de la vérification : %s",
+	"Rechercher",
+	"Ouvrir %s",
+	"Cet onglet est verrouillé.",
+	"Préparation de l'interface",
+	"Chargement des ressources",
+	"Application du thème",
+	"Presque prêt",
+	"Tu es sûr ?",
+	"OK",
+	"Anonyme",
+	"Joueur",
+	"En ligne",
+	"%s masqué",
+	"Appuie sur %s ou utilise le bouton Ouvrir pour le réafficher.",
+	"Touches",
+	"ON",
+	"OFF",
+	"Aucune touche assignée",
+	"Rechercher...",
+	"Choisir...",
+	"Écris ici...",
+	"Cet élément est verrouillé",
+	"Chargement du serveur...",
+	"Rejoindre",
+	"Copié !",
+	"Échec",
+	"%s en ligne",
+	"%s membres",
+	"Invitation copiée : %s",
+	"Copie impossible, invitation : %s",
+	"EN COURS DE LECTURE",
+	"Aucune piste chargée",
+	"Choisis une piste ou colle un ID audio",
+	"ID audio, lien Discord / web ou fichier",
+	"ID audio invalide",
+	"Chargement de l'audio...",
+	"Impossible de charger l'audio",
+	"Inconnu",
+	"Personnalisé",
+	"Piste",
+	"Nouvel An dans %s",
+	"Bonne année %d !",
+}
+P["id"] = {
+	"Pengaturan",
+	"Tampilan",
+	"Tema",
+	"Warna aksen",
+	"Membuat tema 'Kustom' dari tema saat ini",
+	"Font",
+	"Hari raya",
+	"Perayaan",
+	"Otomatis memilih hari raya sesuai tanggal hari ini",
+	"Otomatis (sesuai tanggal)",
+	"Natal",
+	"Tahun Baru",
+	"Halloween",
+	"Hari Valentine",
+	"Paskah",
+	"Tahun Baru Imlek",
+	"Idulfitri",
+	"Iduladha",
+	"Dekorasi",
+	"Lampu hias dan gambar hari raya di sudut",
+	"Salju turun",
+	"Salju, daun, atau hati: di depan menu, di belakangnya, atau di seluruh layar",
+	"Mati",
+	"Di depan",
+	"Di belakang",
+	"Seluruh layar",
+	"Efek lampu",
+	"Cara lampu menyala",
+	"Berkelip",
+	"Berkejaran",
+	"Memudar",
+	"Tetap",
+	"Antarmuka",
+	"Bahasa",
+	"Otomatis memakai bahasa Roblox kamu",
+	"Otomatis",
+	"Skala antarmuka",
+	"Perkecil atau perbesar jendela",
+	"Transparansi jendela",
+	"Lihat game di balik jendela",
+	"Animasi",
+	"Lambat",
+	"Normal",
+	"Cepat",
+	"Tombol buka menu",
+	"Watermark",
+	"Bilah FPS, ping, dan jam (bisa digeser)",
+	"Daftar tombol",
+	"Tombolmu dan mana yang aktif, di layar (bisa digeser)",
+	"Suara",
+	"Nyalakan atau matikan semua suara",
+	"Volume",
+	"Suara notifikasi",
+	"Bawaan memakai suara berbeda untuk tiap jenis",
+	"Bawaan",
+	"Tidak ada",
+	"Suara klik",
+	"Tombol, sakelar, daftar, dan tab",
+	"Notifikasi",
+	"Posisi",
+	"Kanan bawah",
+	"Kanan atas",
+	"Kiri bawah",
+	"Kiri atas",
+	"Info",
+	"Berhasil",
+	"Peringatan",
+	"Kesalahan",
+	"Ini notifikasi info.",
+	"Ini notifikasi berhasil.",
+	"Ini notifikasi peringatan.",
+	"Ini notifikasi kesalahan.",
+	"Latar jendela",
+	"Gambar atau GIF",
+	"ID aset, tautan gambar / GIF (Discord juga bisa) atau file workspace",
+	"Transparansi gambar",
+	"Terapkan",
+	"Lepas",
+	"Konfigurasi",
+	"Disimpan ke disk",
+	"Hanya di memori",
+	"Konfigurasi disimpan di %s.",
+	"Executor ini tidak punya fungsi file; konfigurasi hilang saat kamu keluar.",
+	"Nama konfigurasi",
+	"Konfigurasi tersimpan",
+	"Simpan",
+	"Muat",
+	"Hapus",
+	"Konfigurasi disimpan",
+	"Gagal menyimpan",
+	"Konfigurasi dimuat",
+	"Gagal memuat",
+	"%s nilai diterapkan",
+	"Konfigurasi dihapus",
+	"Muat otomatis",
+	"Memuat konfigurasi terpilih saat skrip berjalan",
+	"Atur ulang pengaturan",
+	"Kembali ke bawaan skrip ini",
+	"Atur ulang pengaturan?",
+	"Tema, font, suara, dan pilihan lain di halaman ini kembali ke bawaan.",
+	"Batal",
+	"Atur ulang",
+	"Pengaturan diatur ulang",
+	"Bawaan dipulihkan.",
+	"Matikan skrip",
+	"Menutup menu dan menghentikan semua yang dijalankan skrip",
+	"Matikan skrip?",
+	"Menu tertutup dan fiturnya berhenti. Jalankan skrip lagi untuk membukanya.",
+	"Matikan",
+	"Sistem Key",
+	"Masukkan key untuk lanjut",
+	"Tempel key di sini...",
+	"Dapatkan Key",
+	"Verifikasi",
+	"Memeriksa key...",
+	"Memeriksa...",
+	"Key diterima. Selamat datang!",
+	"Terlalu banyak key salah.",
+	"Key tidak valid",
+	"Tautan key disalin.",
+	"Undangan Discord disalin.",
+	"Masukkan key dulu",
+	"Tidak bisa menghubungi server key",
+	"Kesalahan server key (%s)",
+	"Pemeriksaan key gagal: %s",
+	"Cari",
+	"Buka %s",
+	"Tab ini terkunci.",
+	"Menyiapkan antarmuka",
+	"Memuat aset",
+	"Menerapkan tema",
+	"Hampir siap",
+	"Kamu yakin?",
+	"OK",
+	"Anonim",
+	"Pemain",
+	"Online",
+	"%s disembunyikan",
+	"Tekan %s atau pakai tombol Buka untuk menampilkan lagi.",
+	"Tombol",
+	"ON",
+	"OFF",
+	"Belum ada tombol diatur",
+	"Cari...",
+	"Pilih...",
+	"Ketik di sini...",
+	"Elemen ini terkunci",
+	"Memuat server...",
+	"Gabung",
+	"Disalin!",
+	"Gagal",
+	"%s online",
+	"%s anggota",
+	"Undangan disalin: %s",
+	"Gagal menyalin, undangan: %s",
+	"SEDANG DIPUTAR",
+	"Belum ada lagu",
+	"Pilih lagu atau tempel ID audio",
+	"ID audio, tautan Discord / web, atau file",
+	"ID audio tidak valid",
+	"Memuat audio...",
+	"Gagal memuat audio",
+	"Tidak diketahui",
+	"Kustom",
+	"Lagu",
+	"Tahun Baru dalam %s",
+	"Selamat Tahun Baru %d!",
+}
+P["it"] = {
+	"Impostazioni",
+	"Aspetto",
+	"Tema",
+	"Colore principale",
+	"Crea un tema 'Personalizzato' da quello attuale",
+	"Carattere",
+	"Festività",
+	"Ricorrenza",
+	"Automatico sceglie la festività in base alla data di oggi",
+	"Automatico (per data)",
+	"Natale",
+	"Capodanno",
+	"Halloween",
+	"San Valentino",
+	"Pasqua",
+	"Capodanno lunare",
+	"Eid al-Fitr",
+	"Eid al-Adha",
+	"Decorazioni",
+	"Luci e immagini della festività negli angoli",
+	"Nevicata",
+	"Neve, foglie o cuori: davanti al menu, dietro o su tutto lo schermo",
+	"Disattivato",
+	"Davanti",
+	"Dietro",
+	"Tutto lo schermo",
+	"Effetto luci",
+	"Come si accendono le lampadine",
+	"Scintillio",
+	"Rincorsa",
+	"Dissolvenza",
+	"Fisso",
+	"Interfaccia",
+	"Lingua",
+	"Automatico usa la lingua di Roblox",
+	"Automatico",
+	"Scala interfaccia",
+	"Rendi la finestra più piccola o più grande",
+	"Trasparenza finestra",
+	"Vedi il gioco attraverso la finestra",
+	"Animazioni",
+	"Lente",
+	"Normali",
+	"Veloci",
+	"Tasto del menu",
+	"Filigrana",
+	"Barra FPS, ping e ora (trascinala dove vuoi)",
+	"Elenco tasti",
+	"I tuoi tasti e quali sono attivi, sullo schermo (trascinabile)",
+	"Suoni",
+	"Attiva o disattiva tutti i suoni",
+	"Volume",
+	"Suono notifiche",
+	"Predefinito usa un suono diverso per ogni tipo",
+	"Predefinito",
+	"Nessuno",
+	"Suoni dei clic",
+	"Pulsanti, interruttori, menu e schede",
+	"Notifiche",
+	"Posizione",
+	"In basso a destra",
+	"In alto a destra",
+	"In basso a sinistra",
+	"In alto a sinistra",
+	"Info",
+	"Successo",
+	"Avviso",
+	"Errore",
+	"Questa è una notifica informativa.",
+	"Questa è una notifica di successo.",
+	"Questo è un avviso.",
+	"Questa è una notifica di errore.",
+	"Sfondo della finestra",
+	"Immagine o GIF",
+	"ID asset, link immagine / GIF (anche Discord) o file del workspace",
+	"Trasparenza immagine",
+	"Applica",
+	"Rimuovi",
+	"Configurazioni",
+	"Salvato su disco",
+	"Solo in memoria",
+	"Le configurazioni sono salvate in %s.",
+	"Questo executor non ha funzioni per i file; le configurazioni durano finché non esci.",
+	"Nome configurazione",
+	"Configurazioni salvate",
+	"Salva",
+	"Carica",
+	"Elimina",
+	"Configurazione salvata",
+	"Salvataggio non riuscito",
+	"Configurazione caricata",
+	"Caricamento non riuscito",
+	"%s valori applicati",
+	"Configurazione eliminata",
+	"Caricamento automatico",
+	"Carica la configurazione scelta all'avvio dello script",
+	"Ripristina impostazioni",
+	"Torna alle impostazioni predefinite dello script",
+	"Ripristinare le impostazioni?",
+	"Tema, carattere, suoni e le altre scelte di questa pagina tornano ai valori predefiniti.",
+	"Annulla",
+	"Ripristina",
+	"Impostazioni ripristinate",
+	"Valori predefiniti ripristinati.",
+	"Chiudi lo script",
+	"Chiude il menu e ferma tutto ciò che lo script esegue",
+	"Chiudere lo script?",
+	"Il menu si chiude e le funzioni si fermano. Esegui di nuovo lo script per riaverlo.",
+	"Chiudi",
+	"Sistema di chiavi",
+	"Inserisci la tua chiave per continuare",
+	"Incolla qui la tua chiave...",
+	"Ottieni chiave",
+	"Verifica",
+	"Controllo della chiave...",
+	"Controllo...",
+	"Chiave accettata. Benvenuto!",
+	"Troppe chiavi sbagliate.",
+	"Chiave non valida",
+	"Link della chiave copiato.",
+	"Invito Discord copiato.",
+	"Prima inserisci una chiave",
+	"Impossibile raggiungere il server delle chiavi",
+	"Errore del server delle chiavi (%s)",
+	"Controllo della chiave non riuscito: %s",
+	"Cerca",
+	"Apri %s",
+	"Questa scheda è bloccata.",
+	"Preparazione dell'interfaccia",
+	"Caricamento risorse",
+	"Applicazione del tema",
+	"Quasi pronto",
+	"Sei sicuro?",
+	"OK",
+	"Anonimo",
+	"Giocatore",
+	"Online",
+	"%s nascosto",
+	"Premi %s o usa il pulsante Apri per riaprirlo.",
+	"Tasti",
+	"ON",
+	"OFF",
+	"Nessun tasto assegnato",
+	"Cerca...",
+	"Seleziona...",
+	"Scrivi qui...",
+	"Questo elemento è bloccato",
+	"Caricamento server...",
+	"Entra",
+	"Copiato!",
+	"Errore",
+	"%s online",
+	"%s membri",
+	"Invito copiato: %s",
+	"Impossibile copiare, invito: %s",
+	"IN RIPRODUZIONE",
+	"Nessuna traccia caricata",
+	"Scegli una traccia o incolla un ID audio",
+	"ID audio, link Discord / web o file",
+	"ID audio non valido",
+	"Caricamento audio...",
+	"Impossibile caricare l'audio",
+	"Sconosciuto",
+	"Personalizzato",
+	"Traccia",
+	"Capodanno tra %s",
+	"Buon anno %d!",
+}
+P["pl"] = {
+	"Ustawienia",
+	"Wygląd",
+	"Motyw",
+	"Kolor akcentu",
+	"Tworzy motyw 'Własny' na podstawie obecnego",
+	"Czcionka",
+	"Święta",
+	"Okazja",
+	"Automatycznie wybiera święto według dzisiejszej daty",
+	"Automatycznie (wg daty)",
+	"Boże Narodzenie",
+	"Nowy Rok",
+	"Halloween",
+	"Walentynki",
+	"Wielkanoc",
+	"Księżycowy Nowy Rok",
+	"Id al-Fitr",
+	"Id al-Adha",
+	"Dekoracje",
+	"Lampki i obrazki święta w rogach",
+	"Opady śniegu",
+	"Śnieg, liście lub serca: przed menu, za nim lub na całym ekranie",
+	"Wył.",
+	"Z przodu",
+	"Z tyłu",
+	"Cały ekran",
+	"Efekt świateł",
+	"Jak świecą żarówki",
+	"Migotanie",
+	"Biegnące",
+	"Przenikanie",
+	"Stałe",
+	"Interfejs",
+	"Język",
+	"Automatycznie używa języka Roblox",
+	"Automatycznie",
+	"Skala interfejsu",
+	"Zmniejsz lub powiększ okno",
+	"Przezroczystość okna",
+	"Widać grę przez okno",
+	"Animacje",
+	"Wolne",
+	"Normalne",
+	"Szybkie",
+	"Klawisz menu",
+	"Znak wodny",
+	"Pasek FPS, pingu i godziny (przeciągnij gdzie chcesz)",
+	"Lista klawiszy",
+	"Twoje klawisze i co jest włączone, na ekranie (przeciągnij)",
+	"Dźwięki",
+	"Włącz lub wyłącz wszystkie dźwięki",
+	"Głośność",
+	"Dźwięk powiadomień",
+	"Domyślny ma inny dźwięk dla każdego typu",
+	"Domyślny",
+	"Brak",
+	"Dźwięki kliknięć",
+	"Przyciski, przełączniki, listy i karty",
+	"Powiadomienia",
+	"Pozycja",
+	"Prawy dolny",
+	"Prawy górny",
+	"Lewy dolny",
+	"Lewy górny",
+	"Info",
+	"Sukces",
+	"Ostrzeżenie",
+	"Błąd",
+	"To jest powiadomienie informacyjne.",
+	"To jest powiadomienie o sukcesie.",
+	"To jest ostrzeżenie.",
+	"To jest powiadomienie o błędzie.",
+	"Tło okna",
+	"Obraz lub GIF",
+	"ID assetu, link do obrazu / GIF (też Discord) lub plik z workspace",
+	"Przezroczystość obrazu",
+	"Zastosuj",
+	"Usuń",
+	"Konfiguracje",
+	"Zapisywane na dysku",
+	"Tylko w pamięci",
+	"Konfiguracje są zapisywane w %s.",
+	"Ten executor nie ma funkcji plików; konfiguracje znikną po wyjściu.",
+	"Nazwa konfiguracji",
+	"Zapisane konfiguracje",
+	"Zapisz",
+	"Wczytaj",
+	"Usuń",
+	"Zapisano konfigurację",
+	"Nie udało się zapisać",
+	"Wczytano konfigurację",
+	"Nie udało się wczytać",
+	"Zastosowano wartości: %s",
+	"Usunięto konfigurację",
+	"Wczytuj automatycznie",
+	"Wczytuje wybraną konfigurację po uruchomieniu skryptu",
+	"Przywróć ustawienia",
+	"Powrót do domyślnych ustawień skryptu",
+	"Przywrócić ustawienia?",
+	"Motyw, czcionka, dźwięki i inne opcje na tej stronie wrócą do domyślnych.",
+	"Anuluj",
+	"Przywróć",
+	"Przywrócono ustawienia",
+	"Przywrócono wartości domyślne.",
+	"Wyłącz skrypt",
+	"Zamyka menu i zatrzymuje wszystko, co robi skrypt",
+	"Wyłączyć skrypt?",
+	"Menu się zamknie, a funkcje zatrzymają. Uruchom skrypt ponownie, aby je przywrócić.",
+	"Wyłącz",
+	"System kluczy",
+	"Wpisz klucz, aby kontynuować",
+	"Wklej tu klucz...",
+	"Zdobądź klucz",
+	"Sprawdź",
+	"Sprawdzanie klucza...",
+	"Sprawdzanie...",
+	"Klucz przyjęty. Witaj!",
+	"Zbyt wiele błędnych kluczy.",
+	"Nieprawidłowy klucz",
+	"Skopiowano link do klucza.",
+	"Skopiowano zaproszenie na Discorda.",
+	"Najpierw wpisz klucz",
+	"Brak połączenia z serwerem kluczy",
+	"Błąd serwera kluczy (%s)",
+	"Sprawdzanie klucza nie powiodło się: %s",
+	"Szukaj",
+	"Otwórz %s",
+	"Ta karta jest zablokowana.",
+	"Przygotowywanie interfejsu",
+	"Wczytywanie zasobów",
+	"Nakładanie motywu",
+	"Prawie gotowe",
+	"Na pewno?",
+	"OK",
+	"Anonim",
+	"Gracz",
+	"Online",
+	"Ukryto %s",
+	"Naciśnij %s lub użyj przycisku Otwórz, aby przywrócić.",
+	"Klawisze",
+	"WŁ.",
+	"WYŁ.",
+	"Brak przypisanych klawiszy",
+	"Szukaj...",
+	"Wybierz...",
+	"Wpisz tutaj...",
+	"Ten element jest zablokowany",
+	"Wczytywanie serwera...",
+	"Dołącz",
+	"Skopiowano!",
+	"Błąd",
+	"%s online",
+	"Członków: %s",
+	"Skopiowano zaproszenie: %s",
+	"Nie udało się skopiować, zaproszenie: %s",
+	"TERAZ GRA",
+	"Brak utworu",
+	"Wybierz utwór lub wklej ID audio",
+	"ID audio, link Discord / www lub plik",
+	"Nieprawidłowe ID audio",
+	"Wczytywanie audio...",
+	"Nie udało się wczytać audio",
+	"Nieznany",
+	"Własny",
+	"Utwór",
+	"Nowy Rok za %s",
+	"Szczęśliwego Nowego Roku %d!",
+}
+P["pt"] = {
+	"Configurações",
+	"Aparência",
+	"Tema",
+	"Cor de destaque",
+	"Cria um tema 'Personalizado' a partir do atual",
+	"Fonte",
+	"Datas festivas",
+	"Celebração",
+	"Automático escolhe a data festiva pela data de hoje",
+	"Automático (pela data)",
+	"Natal",
+	"Ano Novo",
+	"Halloween",
+	"Dia dos Namorados",
+	"Páscoa",
+	"Ano Novo Lunar",
+	"Eid al-Fitr",
+	"Eid al-Adha",
+	"Decorações",
+	"Luzes e desenhos da data nos cantos",
+	"Neve caindo",
+	"Neve, folhas ou corações: na frente do menu, atrás dele ou na tela inteira",
+	"Desligado",
+	"Na frente",
+	"Atrás",
+	"Tela inteira",
+	"Efeito de luz",
+	"Como as luzes acendem",
+	"Piscar",
+	"Sequência",
+	"Esmaecer",
+	"Fixo",
+	"Interface",
+	"Idioma",
+	"Automático usa o idioma do seu Roblox",
+	"Automático",
+	"Escala da interface",
+	"Deixe a janela menor ou maior",
+	"Transparência da janela",
+	"Veja o jogo através da janela",
+	"Animações",
+	"Lentas",
+	"Normais",
+	"Rápidas",
+	"Tecla para abrir o menu",
+	"Marca d'água",
+	"Barra de FPS, ping e hora (arraste para onde quiser)",
+	"Lista de teclas",
+	"Suas teclas e quais estão ligadas, na tela (arraste)",
+	"Sons",
+	"Liga ou desliga todos os sons",
+	"Volume",
+	"Som de notificação",
+	"Padrão usa um som diferente para cada tipo",
+	"Padrão",
+	"Nenhum",
+	"Sons de clique",
+	"Botões, chaves, listas e abas",
+	"Notificações",
+	"Posição",
+	"Inferior direito",
+	"Superior direito",
+	"Inferior esquerdo",
+	"Superior esquerdo",
+	"Info",
+	"Sucesso",
+	"Aviso",
+	"Erro",
+	"Esta é uma notificação de informação.",
+	"Esta é uma notificação de sucesso.",
+	"Esta é uma notificação de aviso.",
+	"Esta é uma notificação de erro.",
+	"Fundo da janela",
+	"Imagem ou GIF",
+	"ID de asset, link de imagem / GIF (Discord também) ou arquivo do workspace",
+	"Transparência da imagem",
+	"Aplicar",
+	"Remover",
+	"Configs",
+	"Salvo no disco",
+	"Só na memória",
+	"As configs ficam em %s.",
+	"Este executor não tem funções de arquivo; as configs duram até você sair.",
+	"Nome da config",
+	"Configs salvas",
+	"Salvar",
+	"Carregar",
+	"Excluir",
+	"Config salva",
+	"Falha ao salvar",
+	"Config carregada",
+	"Falha ao carregar",
+	"%s valores aplicados",
+	"Config excluída",
+	"Carregar automaticamente",
+	"Carrega a config escolhida quando o script roda",
+	"Redefinir configurações",
+	"Volta ao padrão deste script",
+	"Redefinir configurações?",
+	"Tema, fonte, sons e as outras opções desta página voltam ao padrão.",
+	"Cancelar",
+	"Redefinir",
+	"Configurações redefinidas",
+	"Padrões restaurados.",
+	"Fechar o script",
+	"Fecha o menu e para tudo o que o script roda",
+	"Fechar o script?",
+	"O menu fecha e as funções param. Rode o script de novo para trazê-lo de volta.",
+	"Fechar",
+	"Sistema de key",
+	"Digite sua key para continuar",
+	"Cole sua key aqui...",
+	"Pegar key",
+	"Verificar",
+	"Verificando a key...",
+	"Verificando...",
+	"Key aceita. Bem-vindo!",
+	"Muitas keys erradas.",
+	"Key inválida",
+	"Link da key copiado.",
+	"Convite do Discord copiado.",
+	"Digite uma key primeiro",
+	"Não foi possível acessar o servidor de keys",
+	"Erro no servidor de keys (%s)",
+	"Falha ao verificar a key: %s",
+	"Pesquisar",
+	"Abrir %s",
+	"Esta aba está bloqueada.",
+	"Preparando a interface",
+	"Carregando recursos",
+	"Aplicando o tema",
+	"Quase pronto",
+	"Tem certeza?",
+	"OK",
+	"Anônimo",
+	"Jogador",
+	"Online",
+	"%s oculto",
+	"Aperte %s ou use o botão Abrir para mostrar de novo.",
+	"Teclas",
+	"ON",
+	"OFF",
+	"Nenhuma tecla definida ainda",
+	"Pesquisar...",
+	"Selecionar...",
+	"Digite aqui...",
+	"Este item está bloqueado",
+	"Carregando servidor...",
+	"Entrar",
+	"Copiado!",
+	"Falhou",
+	"%s online",
+	"%s membros",
+	"Convite copiado: %s",
+	"Não deu para copiar, convite: %s",
+	"TOCANDO AGORA",
+	"Nenhuma faixa carregada",
+	"Escolha uma faixa ou cole um ID de áudio",
+	"ID de áudio, link do Discord / web ou arquivo",
+	"ID de áudio inválido",
+	"Carregando áudio...",
+	"Não foi possível carregar o áudio",
+	"Desconhecido",
+	"Personalizado",
+	"Faixa",
+	"Ano Novo em %s",
+	"Feliz Ano Novo %d!",
+}
+P["ru"] = {
+	"Настройки",
+	"Внешний вид",
+	"Тема",
+	"Акцентный цвет",
+	"Создаёт тему 'Своя' на основе текущей",
+	"Шрифт",
+	"Праздники",
+	"Праздник",
+	"Авто выбирает праздник по сегодняшней дате",
+	"Авто (по дате)",
+	"Рождество",
+	"Новый год",
+	"Хэллоуин",
+	"День святого Валентина",
+	"Пасха",
+	"Лунный Новый год",
+	"Ураза-байрам",
+	"Курбан-байрам",
+	"Украшения",
+	"Гирлянда и праздничные картинки по углам",
+	"Снегопад",
+	"Снег, листья или сердечки: перед меню, за ним или на весь экран",
+	"Выкл.",
+	"Спереди",
+	"Сзади",
+	"Весь экран",
+	"Эффект огней",
+	"Как горят лампочки",
+	"Мерцание",
+	"Бегущие огни",
+	"Затухание",
+	"Ровный",
+	"Интерфейс",
+	"Язык",
+	"Авто использует язык Roblox",
+	"Авто",
+	"Масштаб интерфейса",
+	"Сделать окно меньше или больше",
+	"Прозрачность окна",
+	"Видеть игру сквозь окно",
+	"Анимации",
+	"Медленно",
+	"Обычно",
+	"Быстро",
+	"Клавиша меню",
+	"Водяной знак",
+	"Панель FPS, пинга и времени (можно перетащить)",
+	"Список клавиш",
+	"Твои клавиши и что включено, на экране (можно перетащить)",
+	"Звуки",
+	"Включить или выключить все звуки",
+	"Громкость",
+	"Звук уведомлений",
+	"По умолчанию у каждого типа свой звук",
+	"По умолчанию",
+	"Нет",
+	"Звуки нажатий",
+	"Кнопки, переключатели, списки и вкладки",
+	"Уведомления",
+	"Положение",
+	"Снизу справа",
+	"Сверху справа",
+	"Снизу слева",
+	"Сверху слева",
+	"Инфо",
+	"Успех",
+	"Предупреждение",
+	"Ошибка",
+	"Это информационное уведомление.",
+	"Это уведомление об успехе.",
+	"Это предупреждение.",
+	"Это уведомление об ошибке.",
+	"Фон окна",
+	"Картинка или GIF",
+	"ID ассета, ссылка на картинку / GIF (можно Discord) или файл из workspace",
+	"Прозрачность картинки",
+	"Применить",
+	"Убрать",
+	"Конфиги",
+	"Сохраняется на диск",
+	"Только в памяти",
+	"Конфиги хранятся в %s.",
+	"У этого экзекутора нет функций файлов; конфиги живут до выхода из игры.",
+	"Имя конфига",
+	"Сохранённые конфиги",
+	"Сохранить",
+	"Загрузить",
+	"Удалить",
+	"Конфиг сохранён",
+	"Не удалось сохранить",
+	"Конфиг загружен",
+	"Не удалось загрузить",
+	"Применено значений: %s",
+	"Конфиг удалён",
+	"Автозагрузка",
+	"Загружать выбранный конфиг при запуске скрипта",
+	"Сбросить настройки",
+	"Вернуть стандартные настройки скрипта",
+	"Сбросить настройки?",
+	"Тема, шрифт, звуки и остальные настройки на этой странице вернутся к стандартным.",
+	"Отмена",
+	"Сбросить",
+	"Настройки сброшены",
+	"Стандартные значения восстановлены.",
+	"Выгрузить скрипт",
+	"Закрыть меню и остановить всё, что делает скрипт",
+	"Выгрузить скрипт?",
+	"Меню закроется, функции остановятся. Запусти скрипт снова, чтобы вернуть его.",
+	"Выгрузить",
+	"Система ключей",
+	"Введи ключ, чтобы продолжить",
+	"Вставь ключ сюда...",
+	"Получить ключ",
+	"Проверить",
+	"Проверка ключа...",
+	"Проверка...",
+	"Ключ принят. Добро пожаловать!",
+	"Слишком много неверных ключей.",
+	"Неверный ключ",
+	"Ссылка на ключ скопирована.",
+	"Приглашение в Discord скопировано.",
+	"Сначала введи ключ",
+	"Сервер ключей недоступен",
+	"Ошибка сервера ключей (%s)",
+	"Ошибка проверки ключа: %s",
+	"Поиск",
+	"Открыть %s",
+	"Эта вкладка заблокирована.",
+	"Подготовка интерфейса",
+	"Загрузка ресурсов",
+	"Применение темы",
+	"Почти готово",
+	"Ты уверен?",
+	"ОК",
+	"Аноним",
+	"Игрок",
+	"В сети",
+	"%s скрыт",
+	"Нажми %s или кнопку «Открыть», чтобы вернуть.",
+	"Клавиши",
+	"ВКЛ",
+	"ВЫКЛ",
+	"Клавиши ещё не назначены",
+	"Поиск...",
+	"Выбрать...",
+	"Введи здесь...",
+	"Этот элемент заблокирован",
+	"Загрузка сервера...",
+	"Войти",
+	"Скопировано!",
+	"Ошибка",
+	"%s в сети",
+	"Участников: %s",
+	"Приглашение скопировано: %s",
+	"Не удалось скопировать, приглашение: %s",
+	"СЕЙЧАС ИГРАЕТ",
+	"Трек не загружен",
+	"Выбери трек или вставь ID аудио",
+	"ID аудио, ссылка Discord / веб или файл",
+	"Неверный ID аудио",
+	"Загрузка аудио...",
+	"Не удалось загрузить аудио",
+	"Неизвестно",
+	"Своя",
+	"Трек",
+	"До Нового года %s",
+	"С Новым %d годом!",
+}
+P["tr"] = {
+	"Ayarlar",
+	"Görünüm",
+	"Tema",
+	"Vurgu rengi",
+	"Mevcut temadan 'Özel' bir tema oluşturur",
+	"Yazı tipi",
+	"Özel günler",
+	"Kutlama",
+	"Otomatik, bugünün tarihine göre özel günü seçer",
+	"Otomatik (tarihe göre)",
+	"Noel",
+	"Yılbaşı",
+	"Cadılar Bayramı",
+	"Sevgililer Günü",
+	"Paskalya",
+	"Ay Yeni Yılı",
+	"Ramazan Bayramı",
+	"Kurban Bayramı",
+	"Süslemeler",
+	"Işık zinciri ve köşelerde özel günün resimleri",
+	"Kar yağışı",
+	"Kar, yaprak ya da kalp: menünün önünde, arkasında ya da tüm ekranda",
+	"Kapalı",
+	"Önde",
+	"Arkada",
+	"Tüm ekran",
+	"Işık efekti",
+	"Ampullerin nasıl yandığı",
+	"Pırıltı",
+	"Kayan",
+	"Solma",
+	"Sabit",
+	"Arayüz",
+	"Dil",
+	"Otomatik, Roblox dilini kullanır",
+	"Otomatik",
+	"Arayüz boyutu",
+	"Pencereyi küçült ya da büyüt",
+	"Pencere saydamlığı",
+	"Oyunu pencerenin arkasından gör",
+	"Animasyonlar",
+	"Yavaş",
+	"Normal",
+	"Hızlı",
+	"Menü aç/kapat tuşu",
+	"Bilgi çubuğu",
+	"FPS, ping ve saat çubuğu (istediğin yere sürükle)",
+	"Tuş listesi",
+	"Tuşların ve hangilerinin açık olduğu, ekranda (istediğin yere sürükle)",
+	"Sesler",
+	"Tüm sesleri aç ya da kapat",
+	"Ses düzeyi",
+	"Bildirim sesi",
+	"Varsayılan, her tür için farklı bir ses kullanır",
+	"Varsayılan",
+	"Yok",
+	"Tıklama sesleri",
+	"Butonlar, anahtarlar, açılır listeler ve sekmeler",
+	"Bildirimler",
+	"Konum",
+	"Sağ alt",
+	"Sağ üst",
+	"Sol alt",
+	"Sol üst",
+	"Bilgi",
+	"Başarılı",
+	"Uyarı",
+	"Hata",
+	"Bu bir bilgi bildirimi.",
+	"Bu bir başarı bildirimi.",
+	"Bu bir uyarı bildirimi.",
+	"Bu bir hata bildirimi.",
+	"Pencere arka planı",
+	"Resim ya da GIF",
+	"Asset ID, resim / GIF linki (Discord da olur) ya da workspace dosyası",
+	"Resim saydamlığı",
+	"Uygula",
+	"Kaldır",
+	"Ayar dosyaları",
+	"Diske kaydedilir",
+	"Sadece bellekte",
+	"Ayar dosyaları %s klasöründe tutulur.",
+	"Bu executor'da dosya fonksiyonları yok; ayarlar oyundan çıkana kadar kalır.",
+	"Ayar dosyası adı",
+	"Kayıtlı ayar dosyaları",
+	"Kaydet",
+	"Yükle",
+	"Sil",
+	"Ayar dosyası kaydedildi",
+	"Kaydedilemedi",
+	"Ayar dosyası yüklendi",
+	"Yüklenemedi",
+	"%s değer uygulandı",
+	"Ayar dosyası silindi",
+	"Otomatik yükle",
+	"Script çalışınca seçili ayar dosyasını yükle",
+	"Ayarları sıfırla",
+	"Bu script'in varsayılan ayarlarına dön",
+	"Ayarlar sıfırlansın mı?",
+	"Tema, yazı tipi, sesler ve bu sayfadaki diğer seçimler varsayılana döner.",
+	"İptal",
+	"Sıfırla",
+	"Ayarlar sıfırlandı",
+	"Varsayılanlar geri yüklendi.",
+	"Script'i kapat",
+	"Menüyü kapat ve script'in çalıştırdığı her şeyi durdur",
+	"Script kapatılsın mı?",
+	"Menü kapanır ve özellikleri durur. Geri getirmek için script'i tekrar çalıştır.",
+	"Kapat",
+	"Key Sistemi",
+	"Devam etmek için key'ini gir",
+	"Key'ini buraya yapıştır...",
+	"Key Al",
+	"Doğrula",
+	"Key kontrol ediliyor...",
+	"Kontrol ediliyor...",
+	"Key kabul edildi. Hoş geldin!",
+	"Çok fazla yanlış key girildi.",
+	"Geçersiz key",
+	"Key linki panoya kopyalandı.",
+	"Discord daveti panoya kopyalandı.",
+	"Önce bir key gir",
+	"Key sunucusuna ulaşılamadı",
+	"Key sunucusu hatası (%s)",
+	"Key kontrolü başarısız: %s",
+	"Ara",
+	"%s menüsünü aç",
+	"Bu sekme kilitli.",
+	"Arayüz hazırlanıyor",
+	"Dosyalar yükleniyor",
+	"Tema uygulanıyor",
+	"Neredeyse hazır",
+	"Emin misin?",
+	"Tamam",
+	"Anonim",
+	"Oyuncu",
+	"Çevrimiçi",
+	"%s gizlendi",
+	"Geri açmak için %s tuşuna bas ya da Aç butonunu kullan.",
+	"Tuşlar",
+	"AÇIK",
+	"KAPALI",
+	"Henüz atanmış tuş yok",
+	"Ara...",
+	"Seç...",
+	"Buraya yaz...",
+	"Bu öğe kilitli",
+	"Sunucu yükleniyor...",
+	"Katıl",
+	"Kopyalandı!",
+	"Başarısız",
+	"%s çevrimiçi",
+	"%s üye",
+	"Davet kopyalandı: %s",
+	"Kopyalanamadı, davet: %s",
+	"ŞİMDİ ÇALIYOR",
+	"Parça yüklenmedi",
+	"Bir parça seç ya da ses ID'si yapıştır",
+	"Ses ID'si, Discord / web linki ya da dosya",
+	"Geçersiz ses ID'si",
+	"Ses yükleniyor...",
+	"Ses yüklenemedi",
+	"Bilinmiyor",
+	"Özel",
+	"Parça",
+	"Yeni yıla %s",
+	"Mutlu Yıllar %d!",
+}
+P["vi"] = {
+	"Cài đặt",
+	"Diện mạo",
+	"Chủ đề",
+	"Màu nhấn",
+	"Tạo chủ đề 'Tùy chỉnh' từ chủ đề hiện tại",
+	"Phông chữ",
+	"Ngày lễ",
+	"Dịp lễ",
+	"Tự động chọn ngày lễ theo ngày hôm nay",
+	"Tự động (theo ngày)",
+	"Giáng sinh",
+	"Năm mới",
+	"Halloween",
+	"Lễ Tình nhân",
+	"Lễ Phục sinh",
+	"Tết Nguyên Đán",
+	"Lễ Eid al-Fitr",
+	"Lễ Eid al-Adha",
+	"Trang trí",
+	"Dây đèn và hình ngày lễ ở các góc",
+	"Tuyết rơi",
+	"Tuyết, lá hoặc trái tim: trước menu, sau menu hoặc khắp màn hình",
+	"Tắt",
+	"Phía trước",
+	"Phía sau",
+	"Toàn màn hình",
+	"Hiệu ứng đèn",
+	"Cách bóng đèn sáng",
+	"Lấp lánh",
+	"Chạy đuổi",
+	"Mờ dần",
+	"Cố định",
+	"Giao diện",
+	"Ngôn ngữ",
+	"Tự động dùng ngôn ngữ Roblox của bạn",
+	"Tự động",
+	"Tỷ lệ giao diện",
+	"Thu nhỏ hoặc phóng to cửa sổ",
+	"Độ trong suốt cửa sổ",
+	"Nhìn thấy trò chơi qua cửa sổ",
+	"Hiệu ứng chuyển động",
+	"Chậm",
+	"Bình thường",
+	"Nhanh",
+	"Phím mở menu",
+	"Thanh thông tin",
+	"Thanh FPS, ping và giờ (kéo đi đâu cũng được)",
+	"Danh sách phím",
+	"Các phím của bạn và phím nào đang bật, trên màn hình (kéo được)",
+	"Âm thanh",
+	"Bật hoặc tắt mọi âm thanh",
+	"Âm lượng",
+	"Âm báo",
+	"Mặc định dùng âm khác nhau cho mỗi loại",
+	"Mặc định",
+	"Không có",
+	"Âm thanh khi bấm",
+	"Nút, công tắc, danh sách và thẻ",
+	"Thông báo",
+	"Vị trí",
+	"Dưới bên phải",
+	"Trên bên phải",
+	"Dưới bên trái",
+	"Trên bên trái",
+	"Thông tin",
+	"Thành công",
+	"Cảnh báo",
+	"Lỗi",
+	"Đây là thông báo thông tin.",
+	"Đây là thông báo thành công.",
+	"Đây là thông báo cảnh báo.",
+	"Đây là thông báo lỗi.",
+	"Nền cửa sổ",
+	"Ảnh hoặc GIF",
+	"ID asset, liên kết ảnh / GIF (cả Discord) hoặc tệp trong workspace",
+	"Độ trong suốt ảnh",
+	"Áp dụng",
+	"Gỡ bỏ",
+	"Cấu hình",
+	"Lưu vào ổ đĩa",
+	"Chỉ trong bộ nhớ",
+	"Cấu hình được lưu trong %s.",
+	"Executor này không có hàm tệp; cấu hình chỉ còn đến khi bạn thoát.",
+	"Tên cấu hình",
+	"Cấu hình đã lưu",
+	"Lưu",
+	"Tải",
+	"Xóa",
+	"Đã lưu cấu hình",
+	"Lưu thất bại",
+	"Đã tải cấu hình",
+	"Tải thất bại",
+	"Đã áp dụng %s giá trị",
+	"Đã xóa cấu hình",
+	"Tự động tải",
+	"Tải cấu hình đã chọn khi chạy script",
+	"Đặt lại cài đặt",
+	"Quay về mặc định của script này",
+	"Đặt lại cài đặt?",
+	"Chủ đề, phông chữ, âm thanh và các lựa chọn khác trên trang này sẽ về mặc định.",
+	"Hủy",
+	"Đặt lại",
+	"Đã đặt lại cài đặt",
+	"Đã khôi phục mặc định.",
+	"Tắt script",
+	"Đóng menu và dừng mọi thứ script đang chạy",
+	"Tắt script?",
+	"Menu sẽ đóng và các tính năng dừng lại. Chạy lại script để mở lại.",
+	"Tắt",
+	"Hệ thống key",
+	"Nhập key để tiếp tục",
+	"Dán key vào đây...",
+	"Lấy key",
+	"Xác minh",
+	"Đang kiểm tra key...",
+	"Đang kiểm tra...",
+	"Key hợp lệ. Chào mừng!",
+	"Nhập sai key quá nhiều lần.",
+	"Key không hợp lệ",
+	"Đã sao chép liên kết key.",
+	"Đã sao chép lời mời Discord.",
+	"Hãy nhập key trước",
+	"Không kết nối được máy chủ key",
+	"Lỗi máy chủ key (%s)",
+	"Kiểm tra key thất bại: %s",
+	"Tìm kiếm",
+	"Mở %s",
+	"Thẻ này đã bị khóa.",
+	"Đang chuẩn bị giao diện",
+	"Đang tải tài nguyên",
+	"Đang áp dụng chủ đề",
+	"Sắp xong",
+	"Bạn chắc chứ?",
+	"OK",
+	"Ẩn danh",
+	"Người chơi",
+	"Trực tuyến",
+	"Đã ẩn %s",
+	"Nhấn %s hoặc dùng nút Mở để hiện lại.",
+	"Phím tắt",
+	"BẬT",
+	"TẮT",
+	"Chưa gán phím nào",
+	"Tìm kiếm...",
+	"Chọn...",
+	"Nhập tại đây...",
+	"Mục này đã bị khóa",
+	"Đang tải máy chủ...",
+	"Tham gia",
+	"Đã chép!",
+	"Thất bại",
+	"%s trực tuyến",
+	"%s thành viên",
+	"Đã chép lời mời: %s",
+	"Không chép được, lời mời: %s",
+	"ĐANG PHÁT",
+	"Chưa có bài nào",
+	"Chọn bài hoặc dán ID âm thanh",
+	"ID âm thanh, liên kết Discord / web hoặc tệp",
+	"ID âm thanh không hợp lệ",
+	"Đang tải âm thanh...",
+	"Không tải được âm thanh",
+	"Không rõ",
+	"Tùy chỉnh",
+	"Bài hát",
+	"Năm mới sau %s",
+	"Chúc mừng năm mới %d!",
+}
+return { Keys = K, Packs = P, Names = { ["de"] = "Deutsch", ["es"] = "Español", ["fr"] = "Français", ["id"] = "Bahasa Indonesia", ["it"] = "Italiano", ["pl"] = "Polski", ["pt"] = "Português", ["ru"] = "Русский", ["tr"] = "Türkçe", ["vi"] = "Tiếng Việt" } }
 end
 
 __VMODULES["Core/Notify"] = function(require)
@@ -2134,6 +4231,7 @@ function Notify.Send(opts)
 	})
 	Util.Corner(16, card)
 	Util.Stroke(card, "Stroke", 0.9)
+	Util.NativeShadow(card, { Transparency = 0.6, Blur = 18, Y = 6 })
 	-- holidays: a small corner picture and a string of lights on the card
 	local festive = Seasonal.NotifyStyle()
 	if festive then Seasonal.Safe(Seasonal.DecorateCard, card, nil, festive, { Scale = 0.7, HatOffset = Vector2.new(2, 7), Corner = 16 }) end
@@ -2337,6 +4435,10 @@ __VMODULES["Core/Seasonal"] = function(require)
 --   NewYear     31 December - 1 January   Christmas plus fireworks and a countdown to midnight
 --   Halloween   24 October - 1 November   orange and purple lights, a pumpkin, a web, leaves, bats
 --   Valentine   10 - 15 February          red and pink lights, hearts
+--   Easter        Thursday before Easter - Easter Monday (worked out each year)   eggs, a bunny, petals
+--   LunarNewYear  the day before - 6 days after (dates to 2035)   a red lantern, plum blossom, fireworks
+--   EidFitr       Ramazan Bayramı: the day before and its 3 days (dates to 2035)   a crescent, a lantern, stars
+--   EidAdha       Kurban Bayramı: the day before and its 4 days (dates to 2035)    the same
 --
 --   CreateWindow({ Decorations = "Auto" })       -- the default: the style of the season, nothing otherwise
 --   CreateWindow({ Decorations = "Halloween" })  -- always this style
@@ -2362,7 +4464,7 @@ __VMODULES["Core/Seasonal"] = function(require)
 --   VeltroxUI.Seasonal.Calendar          -- the dates above; remove an entry to skip that season
 --   VeltroxUI.Seasonal.TimeOffset = 3600 -- seconds added to the clock (try a season or the countdown)
 --
--- All the pictures are in one small file (assets/seasonal/atlas-3.png), downloaded once while the
+-- All the pictures are in one small file (assets/seasonal/atlas-4.png), downloaded once while the
 -- library loads and then read from disk. It needs getcustomasset; without it the bulbs are drawn
 -- with frames and the snowflakes are round. A decoration that fails never stops the hub.
 
@@ -2371,6 +4473,7 @@ local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Assets = require("Core/Assets")
 
@@ -2402,11 +4505,68 @@ Seasonal.Presets = {
 		Left = "heart-bow", Right = "hearts", Bulbs = { 2, 7, 8, 7 }, Falling = "hearts", Theme = "Valentine",
 		WireColor = Color3.fromRGB(58, 24, 36),
 	},
+	Easter = {
+		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 18,
+		Mode = "Fade", Glow = true, Sparkles = true, SnowCap = false,
+		Left = "egg", Right = "bunny", Bulbs = { 1, 7, 3, 4, 6 }, Falling = "petals", Theme = "Spring",
+		WireColor = Color3.fromRGB(46, 70, 44),
+	},
+	LunarNewYear = {
+		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 16,
+		Mode = "Chase", Glow = true, Sparkles = true, SnowCap = false, Fireworks = true,
+		Left = "lantern", Right = "blossom", Bulbs = { 2, 1, 2, 5 }, Falling = "blossoms", Theme = "Lunar",
+		WireColor = Color3.fromRGB(70, 22, 16),
+	},
+	EidFitr = {
+		Lights = true, Hat = true, Holly = true, Snow = "Front", SnowAmount = 16,
+		Mode = "Twinkle", Glow = true, Sparkles = true, SnowCap = false,
+		Left = "crescent", Right = "fanoos", Bulbs = { 1, 3, 8, 1 }, Falling = "stars", Theme = "Eid",
+		WireColor = Color3.fromRGB(70, 56, 24),
+	},
 }
--- first match wins, so the New Year comes before Christmas; From/To are { month, day }
+Seasonal.Presets.EidAdha = table.clone(Seasonal.Presets.EidFitr)
+-- the day of Easter Sunday in `year` (Western churches), as month, day
+function Seasonal.Easter(year)
+	local fl = math.floor
+	local a, b, c = year % 19, fl(year / 100), year % 100
+	local d, e = fl(b / 4), b % 4
+	local f = fl((b + 8) / 25)
+	local g = fl((b - f + 1) / 3)
+	local h = (19 * a + b - d - g + 15) % 30
+	local i, k = fl(c / 4), c % 4
+	local l = (32 + 2 * e + 2 * i - h - k) % 7
+	local m = fl((a + 11 * h + 22 * l) / 451)
+	local n = h + l - 7 * m + 114
+	return fl(n / 31), n % 31 + 1
+end
+
+-- holidays that move each year: the first day, by year (a day may be off by one in some countries,
+-- so the decorations start a day early)
+Seasonal.Dates = {
+	LunarNewYear = {
+		[2026] = { 2, 17 }, [2027] = { 2, 6 }, [2028] = { 1, 26 }, [2029] = { 2, 13 }, [2030] = { 2, 3 },
+		[2031] = { 1, 23 }, [2032] = { 2, 11 }, [2033] = { 1, 31 }, [2034] = { 2, 19 }, [2035] = { 2, 8 },
+	},
+	EidFitr = {
+		[2026] = { 3, 20 }, [2027] = { 3, 9 }, [2028] = { 2, 26 }, [2029] = { 2, 14 }, [2030] = { 2, 4 },
+		[2031] = { 1, 24 }, [2032] = { 1, 14 }, [2033] = { { 1, 2 }, { 12, 23 } }, [2034] = { 12, 12 }, [2035] = { 12, 1 },
+	},
+	EidAdha = {
+		[2026] = { 5, 27 }, [2027] = { 5, 16 }, [2028] = { 5, 5 }, [2029] = { 4, 24 }, [2030] = { 4, 13 },
+		[2031] = { 4, 2 }, [2032] = { 3, 22 }, [2033] = { 3, 11 }, [2034] = { 3, 1 }, [2035] = { 2, 18 },
+	},
+}
+
+-- first match wins, so short holidays come before long ones (the New Year and the Eids before the
+-- weeks of Christmas); From/To are { month, day }. An entry with Date = function(year) -> month, day
+-- (or a Seasonal.Dates table) runs Before days early and lasts Days days.
 Seasonal.Calendar = {
 	{ Style = "Halloween", From = { 10, 24 }, To = { 11, 1 } },
 	{ Style = "NewYear", From = { 12, 31 }, To = { 1, 1 } },
+	{ Style = "EidFitr", Date = Seasonal.Dates.EidFitr, Before = 1, Days = 3 },
+	{ Style = "EidAdha", Date = Seasonal.Dates.EidAdha, Before = 1, Days = 4 },
+	{ Style = "LunarNewYear", Date = Seasonal.Dates.LunarNewYear, Before = 1, Days = 7 },
+	{ Style = "Easter", Date = Seasonal.Easter, Before = 3, Days = 2 },
 	{ Style = "Christmas", From = { 12, 1 }, To = { 1, 6 } },
 	{ Style = "Valentine", From = { 2, 10 }, To = { 2, 15 } },
 }
@@ -2442,13 +4602,41 @@ function Seasonal.Today()
 end
 
 -- the style of the season on `date` (default: today), or nil
+-- a day count for comparing dates (both read the same way, so the time zone doesn't matter)
+local function dayNumber(year, month, day)
+	return math.floor(os.time({ year = year, month = month, day = day, hour = 12 }) / 86400)
+end
+
+local function onMovingDay(e, date)
+	local today = dayNumber(date.year, date.month, date.day)
+	for year = date.year, date.year + 1 do -- a holiday early in January starts in December
+		local starts = {}
+		if type(e.Date) == "function" then
+			local ok, m, d = pcall(e.Date, year)
+			if ok and m then starts = { { m, d } } end
+		elseif type(e.Date) == "table" then
+			local v = e.Date[year]
+			if type(v) == "table" then starts = type(v[1]) == "table" and v or { v } end
+		end
+		for _, md in ipairs(starts) do
+			local first = dayNumber(year, md[1], md[2])
+			if today >= first - (e.Before or 0) and today < first + (e.Days or 1) then return true end
+		end
+	end
+	return false
+end
+
 function Seasonal.Season(date)
 	date = date or Seasonal.Today()
 	local md = date.month * 100 + date.day
 	for _, e in ipairs(Seasonal.Calendar) do
-		local from, to = e.From[1] * 100 + e.From[2], e.To[1] * 100 + e.To[2]
-		local inside
-		if from <= to then inside = md >= from and md <= to else inside = md >= from or md <= to end
+		local inside = false
+		if e.Date then
+			inside = onMovingDay(e, date)
+		elseif e.From and e.To then
+			local from, to = e.From[1] * 100 + e.From[2], e.To[1] * 100 + e.To[2]
+			if from <= to then inside = md >= from and md <= to else inside = md >= from or md <= to end
+		end
 		if inside and Seasonal.Presets[e.Style] then return e.Style end
 	end
 	return nil
@@ -2570,6 +4758,14 @@ local ATLAS = {
 	["heart-bow"] = { 140, 140, 128, 128 },
 	hearts = { 276, 140, 128, 128 },
 	bat = { 412, 144, 64, 40 },
+	egg = { 4, 404, 128, 128 },
+	bunny = { 140, 404, 128, 128 },
+	lantern = { 276, 404, 128, 128 },
+	petal = { 412, 404, 32, 32 },
+	star = { 448, 404, 32, 32 },
+	blossom = { 4, 540, 128, 128 },
+	crescent = { 140, 540, 128, 128 },
+	fanoos = { 276, 540, 128, 128 },
 	bulbs = { 4, 276, 320, 64 },        -- eight bulbs, 40 x 64 each, in the order of BulbColors
 	["cap-left"] = { 4, 348, 52, 48 },
 	["cap-middle"] = { 72, 348, 360, 48 },
@@ -2578,7 +4774,7 @@ local ATLAS = {
 Seasonal.Atlas = ATLAS
 
 -- players keep a downloaded copy: give the file a new name when the art changes
-Seasonal.AtlasFile = "atlas-3.png"
+Seasonal.AtlasFile = "atlas-4.png"
 
 local atlasId, atlasFor          -- content id of the atlas, and the URL it came from
 local waiting, loading, failedAt = {}, false, nil
@@ -3031,6 +5227,12 @@ local CORNERS = {
 	holly = { Size = 52, X = -14, Y = -2, Tilt = 14, Room = 50 },
 	web = { Size = 70, X = -33, Y = 33, Tilt = 0, Room = 60, Inside = true },
 	hearts = { Size = 50, X = -14, Y = -4, Tilt = 10, Room = 48 },
+	egg = { Size = 56, X = 18, Y = -8, Tilt = -10, Room = 52 },
+	lantern = { Size = 56, X = 16, Y = -10, Tilt = -6, Room = 50 },
+	crescent = { Size = 54, X = 16, Y = -8, Tilt = -8, Room = 50 },
+	bunny = { Size = 54, X = -16, Y = -8, Tilt = 10, Room = 50 },
+	blossom = { Size = 66, X = -26, Y = 14, Tilt = 0, Room = 58 },
+	fanoos = { Size = 56, X = -16, Y = -4, Tilt = 4, Room = 50 },
 }
 Seasonal.Corners = CORNERS
 
@@ -3131,6 +5333,18 @@ local FALLING = {
 	hearts = {
 		Picture = "heart", All = true, Size = { 9, 14 }, Speed = 0.7, Spin = 14, Rise = true,
 		Colors = { Color3.fromRGB(255, 92, 140), Color3.fromRGB(240, 48, 84), Color3.fromRGB(255, 170, 200) },
+	},
+	petals = {
+		Picture = "petal", All = true, Size = { 9, 13 }, Speed = 0.6, Spin = 60,
+		Colors = { Color3.fromRGB(255, 190, 220), Color3.fromRGB(190, 230, 160), Color3.fromRGB(255, 236, 150), Color3.fromRGB(180, 210, 255) },
+	},
+	blossoms = {
+		Picture = "petal", All = true, Size = { 9, 13 }, Speed = 0.6, Spin = 60,
+		Colors = { Color3.fromRGB(255, 160, 190), Color3.fromRGB(255, 110, 140), Color3.fromRGB(255, 210, 222) },
+	},
+	stars = {
+		Picture = "star", All = true, Size = { 7, 12 }, Speed = 0.5, Spin = 30,
+		Colors = { Color3.fromRGB(255, 214, 100), Color3.fromRGB(255, 236, 170), Color3.fromRGB(255, 190, 70) },
 	},
 }
 Seasonal.Falling = FALLING
@@ -3522,32 +5736,12 @@ local function newBats(gui, main)
 end
 
 -- New Year countdown --------------------------------------------------------------------------
--- In the player's language when it is one of these; Seasonal.Text overrides it (see the header).
-local TEXTS = {
-	en = { Countdown = "New Year in %s", Greeting = "Happy New Year %d!" },
-	tr = { Countdown = "Yeni yıla %s", Greeting = "Mutlu Yıllar %d!" },
-	es = { Countdown = "Año Nuevo en %s", Greeting = "¡Feliz Año Nuevo %d!" },
-	pt = { Countdown = "Ano Novo em %s", Greeting = "Feliz Ano Novo %d!" },
-	de = { Countdown = "Neujahr in %s", Greeting = "Frohes neues Jahr %d!" },
-	fr = { Countdown = "Nouvel An dans %s", Greeting = "Bonne année %d !" },
-	ru = { Countdown = "До Нового года %s", Greeting = "С Новым %d годом!" },
-}
-Seasonal.Texts = TEXTS
+-- In the player's language (Core/Locale); Seasonal.Text overrides it (see the header).
 Seasonal.Text = nil -- { Countdown = "...%s...", Greeting = "...%d..." }
 
-local function language()
-	local id
-	pcall(function() id = game:GetService("Players").LocalPlayer.LocaleId end)
-	if type(id) ~= "string" or id == "" then
-		pcall(function() id = game:GetService("LocalizationService").RobloxLocaleId end)
-	end
-	return type(id) == "string" and id:sub(1, 2):lower() or "en"
-end
-
 local function texts()
-	local base = TEXTS[language()] or TEXTS.en
 	local custom = type(Seasonal.Text) == "table" and Seasonal.Text or {}
-	return custom.Countdown or base.Countdown, custom.Greeting or base.Greeting
+	return custom.Countdown or Locale.T("New Year in %s"), custom.Greeting or Locale.T("Happy New Year %d!")
 end
 
 -- seconds to the next midnight of 1 January, the year that starts then, and whether it is
@@ -4067,6 +6261,30 @@ Theme.Themes = {
 		Placeholder = rgb(150, 112, 128), Toggle = rgb(66, 36, 51), Icon = rgb(255, 196, 214),
 		Highlight = rgb(255, 196, 92), Overlay = rgb(10, 5, 8), Notification = rgb(28, 14, 22),
 	},
+	Spring = {
+		Accent = rgb(126, 214, 140), AccentText = rgb(16, 26, 18),
+		Background = rgb(18, 16, 26), Topbar = rgb(18, 16, 26), Sidebar = rgb(18, 16, 26),
+		Content = rgb(26, 23, 37), Element = rgb(37, 33, 52), ElementHover = rgb(48, 43, 66),
+		Section = rgb(31, 28, 44), Text = rgb(246, 244, 255), SubText = rgb(184, 176, 214),
+		Placeholder = rgb(130, 124, 160), Toggle = rgb(56, 50, 76), Icon = rgb(255, 200, 226),
+		Highlight = rgb(255, 214, 110), Overlay = rgb(8, 7, 12), Notification = rgb(22, 20, 32),
+	},
+	Lunar = {
+		Accent = rgb(240, 62, 56), AccentText = rgb(255, 255, 255),
+		Background = rgb(22, 10, 10), Topbar = rgb(22, 10, 10), Sidebar = rgb(22, 10, 10),
+		Content = rgb(32, 14, 14), Element = rgb(46, 20, 20), ElementHover = rgb(60, 26, 26),
+		Section = rgb(38, 16, 16), Text = rgb(255, 244, 232), SubText = rgb(214, 170, 150),
+		Placeholder = rgb(150, 112, 100), Toggle = rgb(70, 32, 30), Icon = rgb(255, 206, 120),
+		Highlight = rgb(255, 196, 64), Overlay = rgb(10, 4, 4), Notification = rgb(28, 12, 12),
+	},
+	Eid = {
+		Accent = rgb(232, 186, 80), AccentText = rgb(22, 20, 12),
+		Background = rgb(10, 20, 18), Topbar = rgb(10, 20, 18), Sidebar = rgb(10, 20, 18),
+		Content = rgb(14, 28, 25), Element = rgb(20, 40, 36), ElementHover = rgb(28, 52, 47),
+		Section = rgb(17, 34, 30), Text = rgb(240, 248, 240), SubText = rgb(160, 196, 184),
+		Placeholder = rgb(110, 140, 130), Toggle = rgb(32, 58, 52), Icon = rgb(240, 206, 130),
+		Highlight = rgb(64, 200, 170), Overlay = rgb(4, 10, 9), Notification = rgb(12, 24, 22),
+	},
 	Light = {
 		Accent = rgb(37, 99, 235), AccentText = rgb(255, 255, 255),
 		Background = rgb(236, 237, 241), Topbar = rgb(236, 237, 241), Sidebar = rgb(236, 237, 241),
@@ -4077,7 +6295,7 @@ Theme.Themes = {
 	},
 }
 
-Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Christmas", "Frost", "Halloween", "Valentine", "Light" }
+Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Christmas", "Frost", "Halloween", "Valentine", "Spring", "Lunar", "Eid", "Light" }
 Theme.CurrentName = "Dark"
 Theme.Current = Theme.Themes.Dark
 Theme.StrokeTransparency = { Dark = 0.93, Light = 0.9 }
@@ -4342,6 +6560,34 @@ end
 
 function Util.Round(parent)
 	return Util.New("UICorner", { CornerRadius = UDim.new(1, 0), Parent = parent })
+end
+
+-- Roblox's own soft shadow (UIShadow) under `frame`, where the client has it; nil otherwise (then
+-- the caller keeps its picture shadow, or none). On a CanvasGroup it fades with the group.
+-- Util.NativeEffects = false turns it off.
+Util.NativeEffects = true
+local nativeShadow = nil -- nil = not tried yet
+function Util.NativeShadow(frame, o)
+	if Util.NativeEffects == false or nativeShadow == false then return nil end
+	local ok, s = pcall(Instance.new, "UIShadow")
+	if not ok or not s then nativeShadow = false return nil end
+	nativeShadow = true
+	o = o or {}
+	local base = o.Transparency or 0.55
+	local set = pcall(function()
+		s.Color = o.Color or Color3.new(0, 0, 0)
+		s.BlurRadius = UDim.new(0, o.Blur or 24)
+		s.Offset = UDim2.fromOffset(0, o.Y or 8)
+		s.Transparency = base
+	end)
+	if not set then s:Destroy() nativeShadow = false return nil end
+	if frame:IsA("CanvasGroup") then
+		local function follow() s.Transparency = base + (1 - base) * frame.GroupTransparency end
+		follow()
+		frame:GetPropertyChangedSignal("GroupTransparency"):Connect(follow)
+	end
+	s.Parent = frame
+	return s
 end
 
 function Util.Stroke(parent, themeKey, transparency, thickness)
@@ -5046,6 +7292,7 @@ __VMODULES["Elements/Base"] = function(require)
 -- hover feedback and the Lock/Unlock overlay.
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Watch = require("Core/Watch")
@@ -5121,7 +7368,7 @@ function Base.new(container, opts, kind)
 
 	self.TitleLabel = Util.Label({
 		Name = "Title",
-		Text = tostring(self.Title),
+		Text = Locale.U(self.Title),
 		TextSize = 15,
 		Weight = Enum.FontWeight.SemiBold,
 		Color = opts.TitleColor or "Text",
@@ -5133,7 +7380,7 @@ function Base.new(container, opts, kind)
 	})
 	self.DescLabel = Util.Label({
 		Name = "Desc",
-		Text = tostring(self.Desc or ""),
+		Text = self.Desc ~= nil and Locale.U(self.Desc) or "",
 		TextSize = 13,
 		Weight = Enum.FontWeight.Regular,
 		Color = opts.DescColor or "SubText",
@@ -5172,6 +7419,7 @@ function Base.new(container, opts, kind)
 
 	-- Search registry
 	if container.RegisterElement then container:RegisterElement(self) end
+	Locale.Track(self)
 	return self
 end
 
@@ -5206,12 +7454,12 @@ end
 
 function Base:SetTitle(text)
 	self.Title = text
-	self.TitleLabel.Text = tostring(text)
+	self.TitleLabel.Text = Locale.For(self)(text)
 end
 
 function Base:SetDesc(text)
 	self.Desc = text
-	self.DescLabel.Text = tostring(text or "")
+	self.DescLabel.Text = text ~= nil and Locale.For(self)(text) or ""
 	self.DescLabel.Visible = text ~= nil and text ~= ""
 end
 
@@ -5232,7 +7480,7 @@ end
 
 function Base:Lock(message)
 	if self.Locked then
-		if self.LockLabel then self.LockLabel.Text = tostring(message or "This element is locked") end
+		if self.LockLabel then self.LockLabel.Text = message and tostring(message) or Locale.T("This element is locked") end
 		return
 	end
 	self.Locked = true
@@ -5258,7 +7506,7 @@ function Base:Lock(message)
 	Util.List(row, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
 	local icon = Icons.Create("lock", { Size = 17, Color = "Text", ZIndex = 22, Parent = row })
 	local label = Util.Label({
-		Text = tostring(message or "This element is locked"),
+		Text = message and tostring(message) or Locale.T("This element is locked"),
 		TextSize = 15,
 		Weight = Enum.FontWeight.SemiBold,
 		AutomaticSize = Enum.AutomaticSize.X,
@@ -5686,6 +7934,7 @@ __VMODULES["Elements/Container"] = function(require)
 -- Mixin that gives tabs, sections and groups every element constructor.
 -- A container must provide: Holder (Frame), Window, Library.
 
+local Locale = require("Core/Locale")
 local Container = {}
 
 local Button = require("Elements/Button")
@@ -5711,6 +7960,7 @@ local function track(container, el, opts)
 	order = order + 1
 	if el and el.Frame then el.Frame.LayoutOrder = order end
 	if el and type(opts) == "table" and opts.Tooltip and el.SetTooltip then el:SetTooltip(opts.Tooltip) end
+	if type(el) == "table" and container._builtin then Locale.Builtin(el) end
 	if type(el) == "table" then
 		-- sections, groups and the other layout pieces get ShowWhen too
 		if el.ShowWhen == nil then
@@ -5775,6 +8025,7 @@ local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
+local Locale = require("Core/Locale")
 
 local Players = game:GetService("Players")
 
@@ -5849,10 +8100,11 @@ return function(container, opts)
 		Icons.Create("search", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = sb })
 		searchBox = Util.New("TextBox", {
 			BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -40, 1, 0),
-			Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, FontFace = Util.Font(),
+			Text = "", ClearTextOnFocus = false, FontFace = Util.Font(),
 			TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
 			ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" }, Parent = sb,
 		})
+		Locale.Bind(searchBox, "PlaceholderText", "Search...")
 	end
 
 	local list = Util.New("ScrollingFrame", {
@@ -5873,12 +8125,27 @@ return function(container, opts)
 		return self.Value == name
 	end
 
+	-- the text a value shows: its Label (else the value) in the player's language; player and team
+	-- lists show the plain name
+	local function shownOf(name)
+		if special then return name end
+		local tr = Locale.For(self)
+		for _, v in ipairs(self.Values) do
+			if titleOf(v) == name then
+				return tr(type(v) == "table" and v.Label and tostring(v.Label) or name)
+			end
+		end
+		return tr(name)
+	end
+
 	local function displayText()
 		if multi then
-			if #self.Value == 0 then return "None" end
-			return table.concat(self.Value, ", ")
+			if #self.Value == 0 then return Locale.T("None") end
+			local shown = {}
+			for i, v in ipairs(self.Value) do shown[i] = shownOf(v) end
+			return table.concat(shown, ", ")
 		end
-		return self.Value ~= nil and tostring(self.Value) or "Select..."
+		return self.Value ~= nil and shownOf(tostring(self.Value)) or Locale.T("Select...")
 	end
 
 	local function renderRows()
@@ -5941,6 +8208,7 @@ return function(container, opts)
 			Util.Corner(8, frame)
 			local x = 10
 			local shown = type(v) == "table" and v.Label and tostring(v.Label) or name
+			if not special then shown = Locale.For(self)(shown) end
 			if type(v) == "table" and v.Image then
 				local pic = Util.New("ImageLabel", {
 					Image = tostring(v.Image), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0),
@@ -6041,6 +8309,12 @@ return function(container, opts)
 	end
 
 	build()
+
+	-- a new language: the rows and the pill show the new words
+	function self:_localize()
+		build()
+		applySearch()
+	end
 
 	if searchBox then
 		table.insert(self.Connections, searchBox:GetPropertyChangedSignal("Text"):Connect(function()
@@ -6150,6 +8424,7 @@ __VMODULES["Elements/Extra"] = function(require)
 -- Code block, Image, Progress bar and Discord invite card.
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Assets = require("Core/Assets")
@@ -6425,7 +8700,7 @@ end
 function Extra.Discord(container, opts)
 	opts = opts or {}
 	local code = inviteCode(opts.Invite)
-	local self = Base.new(container, { Title = opts.Title or "Discord", Desc = opts.Desc or "Loading server...", RightWidth = 84, RightHeight = 32, MinHeight = 48 }, "Discord")
+	local self = Base.new(container, { Title = opts.Title or "Discord", Desc = opts.Desc or Locale.T("Loading server..."), RightWidth = 84, RightHeight = 32, MinHeight = 48 }, "Discord")
 	self.Invite = code
 
 	-- server icon in front of the texts
@@ -6443,7 +8718,7 @@ function Extra.Discord(container, opts)
 	})
 	Util.Corner(9, join)
 	local joinLabel = Util.Label({
-		Text = "Join", TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = Color3.new(1, 1, 1),
+		Text = Locale.T("Join"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = Color3.new(1, 1, 1),
 		Size = UDim2.fromScale(1, 1), TextXAlignment = Enum.TextXAlignment.Center, Parent = join,
 	})
 	table.insert(self.Connections, join.MouseEnter:Connect(function() Util.Tween(join, 0.15, { BackgroundColor3 = Color3.fromRGB(71, 82, 196) }) end))
@@ -6452,15 +8727,15 @@ function Extra.Discord(container, opts)
 		if self.Locked or not code then return end
 		local link = "https://discord.gg/" .. code
 		local ok = copy(link)
-		joinLabel.Text = ok and "Copied!" or "Failed"
+		joinLabel.Text = Locale.T(ok and "Copied!" or "Failed")
 		if self.Library then
 			self.Library:Notify({
 				Title = "Discord", Icon = "message-circle", Type = ok and "Success" or "Error",
-				Content = ok and ("Invite copied: " .. link) or ("Could not copy, invite: " .. link),
+				Content = ok and Locale.T("Invite copied: %s", link) or Locale.T("Could not copy, invite: %s", link),
 			})
 		end
 		if opts.Callback then Util.SafeCall(opts.Callback, link) end
-		task.delay(1.5, function() if joinLabel.Parent then joinLabel.Text = "Join" end end)
+		task.delay(1.5, function() if joinLabel.Parent then joinLabel.Text = Locale.T("Join") end end)
 	end))
 
 	function self:Refresh()
@@ -6479,7 +8754,7 @@ function Extra.Discord(container, opts)
 			self:SetTitle(opts.Title or g.name or "Discord")
 			local online, total = data.approximate_presence_count, data.approximate_member_count
 			if online and total then
-				self:SetDesc('<font color="#43B581">●</font> ' .. formatCount(online) .. ' online   <font color="#99AAB5">●</font> ' .. formatCount(total) .. " members")
+				self:SetDesc('<font color="#43B581">●</font> ' .. Locale.T("%s online", formatCount(online)) .. '   <font color="#99AAB5">●</font> ' .. Locale.T("%s members", formatCount(total)))
 			else
 				self:SetDesc("discord.gg/" .. code)
 			end
@@ -6505,6 +8780,7 @@ __VMODULES["Elements/Input"] = function(require)
 -- opts: Title, Desc, Icon, Placeholder, Default, Numeric, MultiLine, Live, ClearOnFocus, MaxLength, Flag, Callback
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
 
@@ -6543,7 +8819,7 @@ return function(container, opts)
 		Size = multiLine and UDim2.new(1, -leftPad - 10, 0, 0) or UDim2.new(1, -leftPad - 10, 1, 0),
 		AutomaticSize = multiLine and Enum.AutomaticSize.Y or Enum.AutomaticSize.None,
 		Text = self.Value,
-		PlaceholderText = opts.Placeholder or "Type here...",
+		PlaceholderText = opts.Placeholder or Locale.T("Type here..."),
 		ClearTextOnFocus = opts.ClearOnFocus == true,
 		MultiLine = multiLine,
 		TextWrapped = multiLine,
@@ -6618,6 +8894,7 @@ __VMODULES["Elements/Keybind"] = function(require)
 --       KeyList (false: leave it out of the keybind list)
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
 local Watch = require("Core/Watch")
@@ -6668,7 +8945,7 @@ return function(container, opts)
 			label.Text = "..."
 			label.TextColor3 = Theme.Get("Accent")
 		else
-			label.Text = Util.ShortKey(self.Value)
+			label.Text = self.Value and Util.ShortKey(self.Value) or Locale.T("None")
 			label.TextColor3 = self.Value and Theme.Get("Text") or Theme.Get("Placeholder")
 		end
 	end
@@ -6760,6 +9037,7 @@ __VMODULES["Elements/MusicPlayer"] = function(require)
 -- opts: Title, Tracks = { { Name, Id, Artist } }, Volume (0-100), Loop, AutoNext, AllowCustom, Flag, OnTrackChanged
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
@@ -6840,7 +9118,7 @@ return function(container, opts)
 	self.Tracks = {}
 	for _, t in ipairs(opts.Tracks or {}) do
 		local id = normalizeId(t.Id or t.SoundId)
-		if id then table.insert(self.Tracks, { Name = t.Name or t.Title or "Track", Artist = t.Artist or "Unknown", Id = id }) end
+		if id then table.insert(self.Tracks, { Name = t.Name or t.Title or Locale.T("Track"), Artist = t.Artist or Locale.T("Unknown"), Id = id }) end
 	end
 	self.Index = 0
 	self.Volume = math.clamp(tonumber(opts.Volume) or 50, 0, 100)
@@ -6876,15 +9154,15 @@ return function(container, opts)
 	})
 	Util.List(info, 2, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
 	Util.Label({
-		Text = string.upper(tostring(opts.Title or "Now Playing")), TextSize = 11, Weight = Enum.FontWeight.Bold,
+		Text = opts.Title and string.upper(tostring(opts.Title)) or Locale.T("NOW PLAYING"), TextSize = 11, Weight = Enum.FontWeight.Bold,
 		Color = "Accent", Size = UDim2.new(1, 0, 0, 14), Parent = info,
 	})
 	local trackLabel = Util.Label({
-		Text = "No track loaded", TextSize = 17, Weight = Enum.FontWeight.Bold, Size = UDim2.new(1, 0, 0, 22),
+		Text = Locale.T("No track loaded"), TextSize = 17, Weight = Enum.FontWeight.Bold, Size = UDim2.new(1, 0, 0, 22),
 		TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = 2, Parent = info,
 	})
 	local artistLabel = Util.Label({
-		Text = "Pick a track or paste an audio ID", TextSize = 13, Color = "SubText", Size = UDim2.new(1, 0, 0, 16),
+		Text = Locale.T("Pick a track or paste an audio ID"), TextSize = 13, Color = "SubText", Size = UDim2.new(1, 0, 0, 16),
 		TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = 3, Parent = info,
 	})
 
@@ -6964,7 +9242,7 @@ return function(container, opts)
 	Icons.Create("music-2", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = idPill })
 	local idBox = Util.New("TextBox", {
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -42, 1, 0), Text = "",
-		PlaceholderText = "Audio ID, Discord / web link or file", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 13,
+		PlaceholderText = Locale.T("Audio ID, Discord / web link or file"), ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left, ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" }, Parent = idPill,
 	})
 	local loadBtn = Util.New("TextButton", {
@@ -6976,7 +9254,7 @@ return function(container, opts)
 	Util.List(loadInner, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
 	Icons.Create("play", { Size = 13, Color = "AccentText", Parent = loadInner })
 	Util.Label({
-		Text = "Load", TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "AccentText",
+		Text = Locale.T("Load"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "AccentText",
 		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = loadInner,
 	})
 
@@ -7065,14 +9343,14 @@ return function(container, opts)
 		local clean = normalizeId(id)
 		if not clean then
 			if self.Library and self.Library.Notify then
-				self.Library:Notify({ Title = "Invalid audio ID", Content = tostring(id), Type = "Error", Duration = 3 })
+				self.Library:Notify({ Title = Locale.T("Invalid audio ID"), Content = tostring(id), Type = "Error", Duration = 3 })
 			end
 			return false
 		end
 		local found
 		for i, t in ipairs(self.Tracks) do if t.Id == clean then found = i end end
 		if not found then
-			table.insert(self.Tracks, { Name = name or nameFromSource(clean), Artist = artist or "Custom", Id = clean })
+			table.insert(self.Tracks, { Name = name or nameFromSource(clean), Artist = artist or Locale.T("Custom"), Id = clean })
 			found = #self.Tracks
 			buildRows()
 		end
@@ -7103,7 +9381,7 @@ return function(container, opts)
 			return
 		end
 		-- web link / file: download through Assets first
-		artistLabel.Text = "Loading audio..."
+		artistLabel.Text = Locale.T("Loading audio...")
 		task.spawn(function()
 			local contentId, err = Assets.Resolve(t.Id, "audio")
 			if token ~= self._loadToken then return end
@@ -7114,7 +9392,7 @@ return function(container, opts)
 				renderTrack()
 				renderPlay()
 				if self.Library then
-					self.Library:Notify({ Title = "Could not load audio", Content = tostring(err), Type = "Error", Duration = 5 })
+					self.Library:Notify({ Title = Locale.T("Could not load audio"), Content = tostring(err), Type = "Error", Duration = 5 })
 				end
 			end
 		end)
@@ -7170,7 +9448,7 @@ return function(container, opts)
 		self.Tracks = {}
 		for _, t in ipairs(list or {}) do
 			local id = normalizeId(t.Id or t.SoundId)
-			if id then table.insert(self.Tracks, { Name = t.Name or "Track", Artist = t.Artist or "Unknown", Id = id }) end
+			if id then table.insert(self.Tracks, { Name = t.Name or Locale.T("Track"), Artist = t.Artist or Locale.T("Unknown"), Id = id }) end
 		end
 		self.Index = 0
 		buildRows()
@@ -7341,6 +9619,7 @@ __VMODULES["Elements/Section"] = function(require)
 -- A Section is a collapsible container that accepts every element method.
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Icons = require("Core/Icons")
 
 local Layout = {}
@@ -7391,7 +9670,7 @@ function Layout.Section(container, opts)
 	})
 	Util.List(texts, 2)
 	section.TitleLabel = Util.Label({
-		Text = tostring(section.Title), TextSize = opts.TextSize or 17, Weight = Enum.FontWeight.SemiBold,
+		Text = Locale.U(section.Title), TextSize = opts.TextSize or 17, Weight = Enum.FontWeight.SemiBold,
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, Parent = texts,
 	})
 	if opts.Desc then
@@ -7430,8 +9709,9 @@ function Layout.Section(container, opts)
 	end
 	function section:SetTitle(t)
 		self.Title = t
-		self.TitleLabel.Text = tostring(t)
+		self.TitleLabel.Text = Locale.For(self)(t)
 	end
+	Locale.Track(section)
 	function section:SetVisible(v) frame.Visible = v and true or false end
 	function section:Destroy() frame:Destroy() end
 	-- search: forward registrations to the owning tab
@@ -7654,6 +9934,7 @@ __VMODULES["Elements/Toggle"] = function(require)
 -- clears it); with a Flag, configs save the key as "<Flag>/Key".
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
@@ -7744,7 +10025,7 @@ return function(container, opts)
 			keyLabel.Text = "..."
 			keyLabel.TextColor3 = Theme.Get("Accent")
 		else
-			keyLabel.Text = Util.ShortKey(self.Keybind)
+			keyLabel.Text = self.Keybind and Util.ShortKey(self.Keybind) or Locale.T("None")
 			keyLabel.TextColor3 = self.Keybind and Theme.Get("Text") or Theme.Get("Placeholder")
 		end
 	end
@@ -7873,6 +10154,381 @@ return function(container, opts)
 end
 end
 
+__VMODULES["init"] = function(require)
+-- VeltroxUI — modern Roblox UI library
+-- Entry module: exposes CreateWindow, Notify, theming, icons and config.
+
+local Util = require("Core/Util")
+local Theme = require("Core/Theme")
+local Icons = require("Core/Icons")
+local Config = require("Core/Config")
+local Notify = require("Core/Notify")
+local Window = require("Window/Window")
+local KeySystem = require("Core/KeySystem")
+local Sounds = require("Core/Sounds")
+local Seasonal = require("Core/Seasonal")
+local Locale = require("Core/Locale")
+
+local VeltroxUI = {
+	Version = "1.8.0",
+	Flags = {},
+	Windows = {},
+	Theme = Theme,
+	Themes = Theme.Themes,
+	Icons = Icons,
+	Config = Config,
+	Util = Util,
+	Assets = require("Core/Assets"),
+	Gif = require("Core/Gif"), -- .Decode(data, opts, onFrame), .EncodePNG(...)
+	NotifyConfig = Notify, -- .Max, .Width, .Position
+	Sounds = Sounds, -- .Volume, .Notify, .UI, .Presets, .Play(src)
+	Seasonal = Seasonal, -- .Season(), .Calendar, .Presets, .BulbColors, .TimeOffset
+	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
+}
+
+-- Re-execution: shut the previous copy down completely (its key listeners included),
+-- otherwise the old copy keeps reacting to input and can tear down the new GUI.
+-- "__VertoxUI_Instance" is the key used before the rename; checking it shuts old copies down too.
+local genv = (type(getgenv) == "function" and getgenv()) or _G
+for _, key in ipairs({ "__VeltroxUI_Instance", "__VertoxUI_Instance" }) do
+	local previous = rawget(genv, key)
+	if type(previous) == "table" and type(previous.Destroy) == "function" and not previous.Destroyed then
+		pcall(previous.Destroy, previous)
+	end
+	rawset(genv, key, VeltroxUI)
+end
+
+-- In season, start downloading the decorations' pictures while the script builds its window
+-- (deferred, so a script that changes Seasonal.Default or Seasonal.BaseURL first is respected)
+task.defer(function()
+	if not VeltroxUI.Destroyed and Seasonal.Safe(Seasonal.Resolve, nil) then Seasonal.Safe(Seasonal.Preload) end
+end)
+
+local function ensureGui(self)
+	if self.Destroyed then return nil end
+	if self.ScreenGui and self.ScreenGui.Parent then return self.ScreenGui end
+	local parent = Util.GetGuiParent()
+	-- leftover GUI from an older build that had no shutdown hook
+	if not self.ScreenGui then
+		pcall(function()
+			for _, name in ipairs({ "VeltroxUI", "VertoxUI" }) do
+				local old = parent:FindFirstChild(name)
+				if old and old:IsA("ScreenGui") then old:Destroy() end
+			end
+		end)
+	end
+	local gui = Util.New("ScreenGui", {
+		Name = "VeltroxUI",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 999,
+	})
+	Util.Protect(gui)
+	gui.Parent = parent
+	self.ScreenGui = gui
+	Notify.Init(gui)
+	Sounds.Preload()
+	return gui
+end
+
+function VeltroxUI:CreateWindow(opts)
+	opts = opts or {}
+	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
+	ensureGui(self)
+	if opts.Language ~= nil then Locale.Set(opts.Language) end
+	-- holidays: decorations everywhere in season, and the season's theme when the script picked none
+	local festive = Seasonal.Safe(Seasonal.Resolve, opts.Decorations)
+	if opts.Theme then
+		Theme.Set(opts.Theme, true)
+	elseif festive and not self._themeChosen and Theme.Themes[festive.Theme or "Christmas"] then
+		Theme.Set(festive.Theme or "Christmas", true)
+	end
+	if opts.IconType then Icons.SetType(opts.IconType) end
+	if opts.Font then Util.FontFamily = Util.ResolveFont(opts.Font) or Util.FontFamily end
+	if opts.AnimationSpeed ~= nil then self:SetAnimationSpeed(opts.AnimationSpeed) end
+	if opts.Sounds ~= nil then
+		if type(opts.Sounds) == "table" then Sounds.Configure(opts.Sounds) else Sounds.Enabled = opts.Sounds and true or false end
+	end
+	if opts.KeySystem then
+		local ks = type(opts.KeySystem) == "table" and opts.KeySystem or {}
+		ks.Title = ks.Title or opts.Title
+		ks.Logo = ks.Logo or opts.Logo
+		ks.Icon = ks.Icon or (not opts.Logo and opts.Icon) or nil
+		ks.Folder = ks.Folder or (type(opts.Config) == "table" and opts.Config.Folder) or "VeltroxUI"
+		if ks.Decorations == nil then ks.Decorations = opts.Decorations end
+		if not self:KeySystem(ks) then
+			-- closed without a valid key: shut down and stop the calling script here
+			self:Destroy()
+			coroutine.yield()
+			return nil
+		end
+	end
+	local win = Window.new(self, opts)
+	table.insert(self.Windows, win)
+	return win
+end
+
+-- Blocking key prompt; returns valid:boolean, key:string?
+-- (CreateWindow runs this for you when opts.KeySystem is set)
+function VeltroxUI:KeySystem(opts)
+	local gui = ensureGui(self)
+	if not gui then return false end
+	return KeySystem.Prompt(gui, opts or {})
+end
+
+function VeltroxUI:ClearSavedKey(folder)
+	KeySystem.ClearSaved({ Folder = folder })
+end
+
+function VeltroxUI:Notify(opts)
+	if not ensureGui(self) then return nil end
+	for _, w in ipairs(self.Windows) do
+		if w._introRunning then
+			-- keep the loading screen clean: show it once the window is open
+			local real = nil
+			local proxy = setmetatable({}, {
+				__index = function(_, k)
+					return function(_, ...)
+						if real and type(real[k]) == "function" then return real[k](real, ...) end
+					end
+				end,
+			})
+			task.spawn(function()
+				while w._introRunning and not self.Destroyed do task.wait(0.05) end
+				if self.Destroyed then return end
+				task.wait(0.3)
+				real = Notify.Send(opts)
+			end)
+			return proxy
+		end
+	end
+	return Notify.Send(opts)
+end
+
+-- "BottomRight" | "TopRight" | "BottomLeft" | "TopLeft"
+function VeltroxUI:SetNotifyPosition(position)
+	Notify.SetPosition(position)
+end
+
+function VeltroxUI:SetTheme(name)
+	self._themeChosen = true
+	return Theme.Set(name)
+end
+
+-- fn(name, palette) runs after every theme change; returns a connection with :Disconnect()
+function VeltroxUI:OnThemeChanged(fn)
+	assert(type(fn) == "function", "OnThemeChanged expects a function")
+	return Theme.OnChanged(function(palette, name) fn(name, palette) end)
+end
+
+-- palette: { Accent = Color3 | "#hex", Background = ..., ... } — missing keys inherit from Dark
+function VeltroxUI:AddTheme(name, palette)
+	return Theme.Add(name, palette)
+end
+
+function VeltroxUI:GetThemes()
+	local list = {}
+	for _, n in ipairs(Theme.Order) do table.insert(list, n) end
+	return list
+end
+
+function VeltroxUI:GetCurrentTheme()
+	return Theme.CurrentName
+end
+
+-- SetFont("Montserrat" | "rbxasset://fonts/families/X.json" | Enum.Font): text on screen changes too
+function VeltroxUI:SetFont(font)
+	return Util.SetFont(font, { self.ScreenGui })
+end
+
+function VeltroxUI:GetFonts()
+	return table.clone(Util.FontPresets)
+end
+
+-- 1 = normal, 2 = faster, 0.5 = slower, 0 = no animations
+function VeltroxUI:SetAnimationSpeed(speed)
+	Util.AnimationSpeed = math.clamp(tonumber(speed) or 1, 0, 4)
+end
+
+-- Sounds ---------------------------------------------------------------------
+-- SetNotifySound(false | true)             -> notification sounds off / on
+-- SetNotifySound("Chime")                  -> one sound for every type
+-- SetNotifySound("Error", "Ding")          -> sound for one type ("Info" | "Success" | "Warning" | "Error")
+-- A sound is a preset name (VeltroxUI.Sounds.Presets), an asset id, a link or a workspace file.
+function VeltroxUI:SetNotifySound(a, b)
+	local cfg = Sounds.Notify
+	if type(a) == "boolean" and b == nil then
+		cfg.Enabled = a
+	elseif b ~= nil then
+		cfg[tostring(a)] = b
+		cfg.Enabled = true
+	else
+		for _, k in ipairs({ "Default", "Info", "Success", "Warning", "Error" }) do cfg[k] = a end
+		cfg.Enabled = a ~= nil and a ~= false
+	end
+	Sounds.Preload()
+end
+
+-- true from 1 December to 6 January (handy for seasonal content of your own)
+function VeltroxUI:IsChristmas()
+	return Seasonal.IsChristmas()
+end
+
+-- the holiday today: "Christmas", "NewYear", "Halloween", "Valentine", "Easter", "LunarNewYear",
+-- "EidFitr", "EidAdha" or nil (see Seasonal.Calendar)
+function VeltroxUI:Season()
+	return Seasonal.Season()
+end
+
+-- Languages ------------------------------------------------------------------------
+-- The library's own words (settings page, key screen, dialogs, lists) follow the player's Roblox
+-- language: English, Türkçe, Español, Português, Français, Deutsch, Русский, Italiano, Polski,
+-- Bahasa Indonesia, Tiếng Việt. Players can switch on the settings page.
+
+-- "tr", "pt-br", "Türkçe" ... or "Auto" (the player's Roblox language); changes everything at once
+function VeltroxUI:SetLanguage(code)
+	return Locale.Set(code)
+end
+
+-- the language in use, as a code ("en", "tr", ...)
+function VeltroxUI:GetLanguage()
+	return Locale.Current()
+end
+
+-- { { Code = "en", Name = "English" }, { Code = "tr", Name = "Türkçe" }, ... }
+function VeltroxUI:GetLanguages()
+	local out = {}
+	for _, code in ipairs(Locale.List()) do table.insert(out, { Code = code, Name = Locale.Names[code] }) end
+	return out
+end
+
+-- translate your own hub: element, section and tab titles (and dropdown options) that match a key
+-- show the translation for players of that language, and switch with the language
+--   VeltroxUI:AddTranslations("tr", { ["Auto Farm"] = "Otomatik Farm", ["Fly"] = "Uçuş" })
+-- a new code adds a whole language (give its name as the third argument)
+function VeltroxUI:AddTranslations(code, map, name)
+	Locale.Add(code, map, name)
+end
+
+-- text in the current language (your translations first, then the built-in ones);
+-- extra arguments fill %s / %d like string.format
+function VeltroxUI:Translate(text, ...)
+	return Locale.T(text, ...)
+end
+VeltroxUI.T = VeltroxUI.Translate
+
+-- fn(code) runs whenever the language changes; returns { Disconnect }
+function VeltroxUI:OnLanguageChanged(fn)
+	return Locale.OnChanged(fn)
+end
+
+-- master volume: 0 - 1 (or 0 - 100)
+function VeltroxUI:SetSoundVolume(v)
+	Sounds.SetVolume(v)
+end
+
+-- SetUISounds(true | false) or SetUISounds({ Click = "Pop", Toggle = "Bubble", Tab = "Click", Volume = 0.6 })
+function VeltroxUI:SetUISounds(v)
+	if type(v) == "table" then
+		Sounds.Configure({ UI = v })
+	else
+		Sounds.UI.Enabled = v and true or false
+		Sounds.Preload()
+	end
+end
+
+function VeltroxUI:PlaySound(src, volume)
+	Sounds.Play(src, volume)
+end
+
+-- Cleanup --------------------------------------------------------------------
+-- The library unloads when the script runs again, when the player presses "Unload" on the settings
+-- page, or on VeltroxUI:Unload(). These stop what your script started with it:
+--   VeltroxUI:OnUnload(fn)            fn() runs on unload (put walk speed back, remove your ESP, ...)
+--   VeltroxUI:Connect(signal, fn)     a connection that is disconnected on unload
+--   VeltroxUI:Spawn(fn, ...)          a thread that is stopped on unload
+--   VeltroxUI:Loop(seconds, fn)       fn() every `seconds` until unload (an error doesn't stop it)
+--   VeltroxUI.Unloaded                true once unloaded (for loops of your own)
+local function cleanupList(self, key)
+	local list = rawget(self, key)
+	if not list then
+		list = {}
+		rawset(self, key, list)
+	end
+	return list
+end
+
+function VeltroxUI:OnUnload(fn)
+	assert(type(fn) == "function", "OnUnload expects a function")
+	local list = cleanupList(self, "_unloadFns")
+	table.insert(list, fn)
+	return {
+		Disconnect = function()
+			for i, f in ipairs(list) do if f == fn then table.remove(list, i) break end end
+		end,
+	}
+end
+
+function VeltroxUI:Connect(signal, fn)
+	local conn = signal:Connect(fn)
+	table.insert(cleanupList(self, "_unloadConns"), conn)
+	if self.Destroyed then conn:Disconnect() end
+	return conn
+end
+
+function VeltroxUI:Spawn(fn, ...)
+	local thread = task.spawn(fn, ...)
+	table.insert(cleanupList(self, "_unloadThreads"), thread)
+	return thread
+end
+
+function VeltroxUI:Loop(seconds, fn)
+	assert(type(fn) == "function", "Loop expects (seconds, function)")
+	return self:Spawn(function()
+		while not self.Destroyed do
+			local ok, err = pcall(fn)
+			if not ok then warn("[VeltroxUI] loop error: " .. tostring(err)) end
+			task.wait(tonumber(seconds) or 0)
+		end
+	end)
+end
+
+function VeltroxUI:Destroy()
+	if self.Destroyed then return end
+	self.Destroyed = true
+	self.Unloaded = true
+	-- the script's own cleanup first, while its window still exists; each in its own thread,
+	-- so one that errors or waits doesn't hold up the others
+	for _, fn in ipairs(rawget(self, "_unloadFns") or {}) do
+		task.spawn(function()
+			local ok, err = pcall(fn)
+			if not ok then warn("[VeltroxUI] OnUnload error: " .. tostring(err)) end
+		end)
+	end
+	Util.Disconnect(rawget(self, "_unloadConns"))
+	local current = coroutine.running()
+	for _, thread in ipairs(rawget(self, "_unloadThreads") or {}) do
+		if thread ~= current then pcall(task.cancel, thread) end
+	end
+	for i = #self.Windows, 1, -1 do
+		pcall(function() self.Windows[i]:Destroy() end)
+	end
+	table.clear(self.Flags)
+	self._watchItems, self._watchListeners, self._keyed = nil, nil, nil
+	pcall(Locale.Reset)
+	pcall(self.Assets.Shutdown)
+	if self.ScreenGui then self.ScreenGui:Destroy() end
+	self.ScreenGui = nil
+end
+VeltroxUI.Unload = VeltroxUI.Destroy
+
+-- start fetching the remote icon pack early (non-blocking)
+Icons.Preload()
+
+return VeltroxUI
+end
+
 __VMODULES["Window/KeyList"] = function(require)
 -- VeltroxUI / Window / KeyList
 -- A small panel on screen with the keys that are bound: toggles with a Keybind and keybinds, with
@@ -7880,6 +10536,7 @@ __VMODULES["Window/KeyList"] = function(require)
 -- opts: Title ("Keybinds"), Position (UDim2), Width (200)
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Watch = require("Core/Watch")
@@ -7905,10 +10562,11 @@ return function(window, opts)
 	local accent = Util.New("Frame", { Size = UDim2.fromOffset(3, 14), ThemeTag = { BackgroundColor3 = "Accent" }, ZIndex = 151, Parent = header })
 	Util.Round(accent)
 	Icons.Create("keyboard", { Size = 15, Color = "Accent", LayoutOrder = 1, ZIndex = 151, Parent = header })
-	Util.Label({
-		Text = tostring(opts.Title or "Keybinds"), TextSize = 13, Weight = Enum.FontWeight.SemiBold,
+	local titleLabel = Util.Label({
+		TextSize = 13, Weight = Enum.FontWeight.SemiBold,
 		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1), LayoutOrder = 2, ZIndex = 151, Parent = header,
 	})
+	if opts.Title then titleLabel.Text = Locale.U(opts.Title) else Locale.Bind(titleLabel, "Text", "Keybinds") end
 
 	local rows = Util.New("Frame", {
 		Name = "Rows", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
@@ -7943,15 +10601,15 @@ return function(window, opts)
 		})
 		local hasState = info.On ~= nil
 		Util.Label({
-			Text = tostring(info.Title or ""), TextSize = 13, Color = (info.On == false) and "SubText" or "Text",
-			Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, hasState and -94 or -54, 1, 0),
+			Text = Locale.U(info.Title or ""), TextSize = 13, Color = (info.On == false) and "SubText" or "Text",
+			Position = UDim2.fromOffset(54, 0), Size = UDim2.new(1, hasState and -102 or -54, 1, 0),
 			TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 151, Parent = r,
 		})
 		if hasState then
 			Util.Label({
-				Text = info.On and "ON" or "OFF", TextSize = 11, Weight = Enum.FontWeight.Bold,
+				Text = Locale.T(info.On and "ON" or "OFF"), TextSize = 11, Weight = Enum.FontWeight.Bold,
 				Color = info.On and "Accent" or "Placeholder", AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0),
-				Size = UDim2.new(0, 36, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 151, Parent = r,
+				Size = UDim2.new(0, 44, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 151, Parent = r,
 			})
 		end
 		return r
@@ -7972,7 +10630,7 @@ return function(window, opts)
 		table.clear(made)
 		if #list == 0 then
 			table.insert(made, Util.Label({
-				Text = "No keys bound yet", TextSize = 12, Color = "Placeholder", Size = UDim2.new(1, 0, 0, 18),
+				Text = Locale.T("No keys bound yet"), TextSize = 12, Color = "Placeholder", Size = UDim2.new(1, 0, 0, 18),
 				ZIndex = 151, Parent = rows,
 			}))
 		else
@@ -7995,13 +10653,16 @@ return function(window, opts)
 
 	local listen = Watch.Listen(lib, function() render(false) end)
 	local themeConn = Theme.OnChanged(function() render(true) end) -- the rows' colours
-	local drags = Util.MakeDraggable(frame, frame)
+	local langConn = Locale.OnChanged(function() render(true) end) -- ON / OFF and the titles
+	local drags = Util.MakeDraggable(frame, frame, function(pos) window:_savePosition("Keybinds", pos) end)
+	window:_restorePosition("Keybinds", frame)
 
 	function kl:Refresh() render(true) end
 	function kl:SetVisible(v) frame.Visible = v and true or false end
 	function kl:Destroy()
 		listen.Disconnect()
 		themeConn.Disconnect()
+		langConn.Disconnect()
 		Util.Disconnect(drags)
 		if kl.Decorations then pcall(kl.Decorations.Destroy, kl.Decorations) kl.Decorations = nil end
 		frame:Destroy()
@@ -8031,11 +10692,17 @@ local Sounds = require("Core/Sounds")
 local Notify = require("Core/Notify")
 local Config = require("Core/Config")
 local Seasonal = require("Core/Seasonal")
+local Locale = require("Core/Locale")
+local T = Locale.T
 
 local ANIMATIONS = { "Off", "Slow", "Normal", "Fast" }
 local ANIMATION_SPEED = { Off = 0, Slow = 0.6, Normal = 1, Fast = 1.6 }
 local POSITIONS = { "Bottom Right", "Top Right", "Bottom Left", "Top Left" }
 local NOTIFY_KEYS = { "Default", "Info", "Success", "Warning", "Error" }
+local SAMPLE_NOTIFY = {
+	Info = "This is an info notification.", Success = "This is a success notification.",
+	Warning = "This is a warning notification.", Error = "This is an error notification.",
+}
 local SNOW_LABELS = { "Off", "In front", "Behind", "Whole screen" }
 local SNOW_LAYER = { ["In front"] = "Front", Behind = "Back", ["Whole screen"] = "Screen" }
 
@@ -8046,10 +10713,14 @@ local function snowLabel(layer)
 	return "Off"
 end
 
-local STYLE_LABELS = { "Auto (by date)", "Christmas", "New Year", "Halloween", "Valentine's Day" }
+local STYLE_LABELS = {
+	"Auto (by date)", "Christmas", "New Year", "Halloween", "Valentine's Day", "Easter", "Lunar New Year",
+	"Eid al-Fitr", "Eid al-Adha",
+}
 local STYLE_VALUE = {
 	["Auto (by date)"] = "Auto", Christmas = "Christmas", ["New Year"] = "NewYear",
-	Halloween = "Halloween", ["Valentine's Day"] = "Valentine",
+	Halloween = "Halloween", ["Valentine's Day"] = "Valentine", Easter = "Easter",
+	["Lunar New Year"] = "LunarNewYear", ["Eid al-Fitr"] = "EidFitr", ["Eid al-Adha"] = "EidAdha",
 }
 
 local function decorated(cfg)
@@ -8120,6 +10791,7 @@ return function(window, opts)
 		holidayStyle = styleLabel(styleOf(window)),
 		snow = snowLabel(window:GetDecorations() and window:GetDecorations().Snow),
 		lightMode = window:GetDecorations() and window:GetDecorations().Mode or "Twinkle",
+		language = Locale.Chosen() or "Auto",
 	}
 	local notifyDefaults = {}
 	for _, k in ipairs(NOTIFY_KEYS) do notifyDefaults[k] = Sounds.Notify[k] end
@@ -8231,6 +10903,7 @@ return function(window, opts)
 
 	-- p holds only the values to apply
 	local function applyValues(p)
+		if p.language ~= nil then Locale.Set(p.language) end
 		if p.theme ~= nil then
 			if p.theme == "Custom" and p.accent then
 				applyAccent(p.accent, p.baseTheme)
@@ -8275,6 +10948,8 @@ return function(window, opts)
 	-- page ---------------------------------------------------------------------
 	local tabOpts = { Title = opts.Title or "Settings", Icon = opts.Icon or "settings", IconColor = opts.IconColor }
 	local tab = opts.Category and opts.Category:Tab(tabOpts) or window:Tab(tabOpts)
+	-- this page is the library's own: its words come in the player's language
+	Locale.Builtin(tab)
 	local function on(key) return opts[key] ~= false end
 	local ui = {}
 
@@ -8335,7 +11010,7 @@ return function(window, opts)
 		local sec = tab:Section({ Title = "Holiday", Icon = "snowflake" })
 		local cfg = window:GetDecorations()
 		ui.holidayStyle = sec:Dropdown({
-			Title = "Season", Desc = "Auto follows the date: Christmas, New Year, Halloween, Valentine's Day",
+			Title = "Season", Desc = "Auto picks the holiday from today's date",
 			Values = STYLE_LABELS, Default = styleLabel(styleOf(window)),
 			Callback = function(label)
 				if not label then return end
@@ -8373,6 +11048,17 @@ return function(window, opts)
 
 	if on("Interface") then
 		local sec = tab:Section({ Title = "Interface", Icon = "monitor" })
+		local languages = { { Title = "Auto", Label = "Auto" } }
+		for _, code in ipairs(Locale.List()) do table.insert(languages, { Title = code, Label = Locale.Names[code] }) end
+		ui.language = sec:Dropdown({
+			Title = "Language", Desc = "Auto uses your Roblox language",
+			Values = languages, Default = Locale.Chosen() or "Auto", Search = false,
+			Callback = function(code)
+				if not code then return end
+				Locale.Set(code)
+				set("language", code)
+			end,
+		})
 		ui.scale = sec:Slider({
 			Title = "UI scale", Desc = "Make the window smaller or bigger", Min = 0.6, Max = 1.4, Step = 0.05,
 			Default = window.ScaleMultiplier or 1,
@@ -8404,7 +11090,7 @@ return function(window, opts)
 			FireOnStart = false,
 			Callback = function(v) setWatermark(v) set("watermark", v) end,
 		})
-		ui.keyList = sec:Toggle({
+		ui.keyList = not Util.IsMobile() and sec:Toggle({
 			Title = "Keybind list", Desc = "Your keys and which are on, on screen (drag it anywhere)", Default = window._keyList ~= nil,
 			FireOnStart = false,
 			Callback = function(v) setKeyList(v) set("keyList", v) end,
@@ -8464,7 +11150,7 @@ return function(window, opts)
 			row:Button({
 				Title = kind, Center = true,
 				Callback = function()
-					lib:Notify({ Title = kind, Content = "This is " .. (kind == "Info" and "an " or "a ") .. kind:lower() .. " notification.", Type = kind, Duration = 3 })
+					lib:Notify({ Title = T(kind), Content = T(SAMPLE_NOTIFY[kind]), Type = kind, Duration = 3 })
 				end,
 			})
 		end
@@ -8508,13 +11194,20 @@ return function(window, opts)
 	if on("Configs") then
 		local CM = window.ConfigManager
 		local sec = tab:Section({ Title = "Configs", Icon = "save", Opened = false })
-		sec:Paragraph({
+		local where = sec:Paragraph({
 			Title = CM.Persistent and "Saved to disk" or "Memory only",
-			Desc = CM.Persistent and ("Configs are stored in <b>" .. CM.ConfigFolder .. "</b>.")
+			Desc = CM.Persistent and T("Configs are stored in %s.", "<b>" .. CM.ConfigFolder .. "</b>")
 				or "This executor has no file functions; configs last until you leave.",
 			Icon = CM.Persistent and "folder" or "triangle-alert",
 			Color = CM.Persistent and "Success" or "Warning",
 		})
+		if CM.Persistent and where then
+			function where:_localize(tr)
+				self.Desc = tr("Configs are stored in %s.", "<b>" .. CM.ConfigFolder .. "</b>")
+				self.DescLabel.Text = self.Desc
+			end
+			Locale.Apply(where)
+		end
 		local name = "default"
 		sec:Input({ Title = "Config name", Placeholder = "default", Default = name, Callback = function(t)
 			if t ~= "" then name = t end
@@ -8527,20 +11220,20 @@ return function(window, opts)
 		row:Button({ Title = "Save", Icon = "save", Variant = "Primary", Callback = function()
 			local ok, res = CM:Save(name)
 			refresh()
-			lib:Notify({ Title = ok and "Config saved" or "Save failed", Content = tostring(res), Type = ok and "Success" or "Error", Duration = 3 })
+			lib:Notify({ Title = T(ok and "Config saved" or "Save failed"), Content = tostring(res), Type = ok and "Success" or "Error", Duration = 3 })
 		end })
 		row:Button({ Title = "Load", Icon = "download", Center = true, Callback = function()
 			local ok, res = CM:Load(name)
 			lib:Notify({
-				Title = ok and "Config loaded" or "Load failed",
-				Content = ok and (tostring(res) .. " values applied") or tostring(res),
+				Title = T(ok and "Config loaded" or "Load failed"),
+				Content = ok and T("%s values applied", tostring(res)) or tostring(res),
 				Type = ok and "Success" or "Error", Duration = 3,
 			})
 		end })
 		row:Button({ Title = "Delete", Icon = "trash-2", Variant = "Danger", Callback = function()
 			CM:Delete(name)
 			refresh()
-			lib:Notify({ Title = "Config deleted", Content = name, Type = "Warning", Duration = 3 })
+			lib:Notify({ Title = T("Config deleted"), Content = name, Type = "Warning", Duration = 3 })
 		end })
 		sec:Toggle({
 			Title = "Auto load", Desc = "Load the selected config when the script runs", Default = CM:GetAutoLoad() ~= nil,
@@ -8572,23 +11265,24 @@ return function(window, opts)
 		quiet(ui.decorations, decorated(window:GetDecorations()))
 		quiet(ui.snow, snowLabel(window:GetDecorations() and window:GetDecorations().Snow))
 		quiet(ui.lightMode, window:GetDecorations() and window:GetDecorations().Mode or "Twinkle")
+		quiet(ui.language, Locale.Chosen() or "Auto")
 	end
 
 	tab:Button({
 		Title = "Reset settings", Desc = "Back to the defaults of this script", Icon = "rotate-ccw", Variant = "Danger",
 		Callback = function()
 			window:Dialog({
-				Title = "Reset settings?",
-				Content = "Theme, font, sounds and the other choices on this page go back to their defaults.",
+				Title = T("Reset settings?"),
+				Content = T("Theme, font, sounds and the other choices on this page go back to their defaults."),
 				Icon = "rotate-ccw",
 				Buttons = {
-					{ Title = "Cancel" },
-					{ Title = "Reset", Variant = "Danger", Callback = function()
+					{ Title = T("Cancel") },
+					{ Title = T("Reset"), Variant = "Danger", Callback = function()
 						prefs = {}
 						apply(defaults)
 						syncControls()
 						if saveEnabled then FS.Delete(path) end
-						lib:Notify({ Title = "Settings reset", Content = "Defaults restored.", Type = "Success", Duration = 3 })
+						lib:Notify({ Title = T("Settings reset"), Content = T("Defaults restored."), Type = "Success", Duration = 3 })
 					end },
 				},
 			})
@@ -8600,12 +11294,12 @@ return function(window, opts)
 			Title = "Unload script", Desc = "Close the menu and stop everything the script runs", Icon = "power", Variant = "Danger",
 			Callback = function()
 				window:Dialog({
-					Title = "Unload the script?",
-					Content = "The menu closes and its features stop. Run the script again to bring it back.",
+					Title = T("Unload the script?"),
+					Content = T("The menu closes and its features stop. Run the script again to bring it back."),
 					Icon = "power",
 					Buttons = {
-						{ Title = "Cancel" },
-						{ Title = "Unload", Variant = "Danger", Callback = function() lib:Unload() end },
+						{ Title = T("Cancel") },
+						{ Title = T("Unload"), Variant = "Danger", Callback = function() lib:Unload() end },
 					},
 				})
 			end,
@@ -8628,6 +11322,8 @@ local Icons = require("Core/Icons")
 local Config = require("Core/Config")
 local Assets = require("Core/Assets")
 local Container = require("Elements/Container")
+local Locale = require("Core/Locale")
+local HttpService = game:GetService("HttpService")
 
 local UIS = Util.Services.UserInputService
 local RunService = Util.Services.RunService
@@ -8656,13 +11352,19 @@ end
 function Tab:Select() self.Window:SelectTab(self) end
 function Tab:SetTitle(t)
 	self.Title = t
-	self.TitleLabel.Text = tostring(t)
+	self.TitleLabel.Text = Locale.For(self)(t)
+end
+-- search finds the words the player sees (in their language) and the original ones
+local function shows(obj, q)
+	if obj.Title and tostring(obj.Title):lower():find(q, 1, true) then return true end
+	local label = obj.TitleLabel
+	return typeof(label) == "Instance" and label.Text:lower():find(q, 1, true) ~= nil
 end
 function Tab:Matches(q)
 	if q == "" then return true end
-	if self.Title:lower():find(q, 1, true) then return true end
+	if shows(self, q) then return true end
 	for _, el in ipairs(self.SearchIndex) do
-		if el.Title and tostring(el.Title):lower():find(q, 1, true) then return true end
+		if shows(el, q) then return true end
 	end
 	return false
 end
@@ -8727,11 +11429,12 @@ local function createTab(window, parentList, opts, category)
 		end
 	end
 	tab.TitleLabel = Util.Label({
-		Text = tab.Title, TextSize = 15, Color = "SubText", Weight = Enum.FontWeight.Medium,
+		Text = Locale.U(tab.Title), TextSize = 15, Color = "SubText", Weight = Enum.FontWeight.Medium,
 		Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 8), 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = btn,
 	})
 	tab.TabButton = btn
 	tab.Stroke = stroke
+	Locale.Track(tab)
 
 	-- page
 	local page = Util.New("ScrollingFrame", {
@@ -8764,7 +11467,7 @@ local function createTab(window, parentList, opts, category)
 	end)
 	btn.MouseButton1Click:Connect(function()
 		if tab.Locked then
-			window.Library:Notify({ Title = tab.Title, Content = tab.LockMessage or "This tab is locked.", Type = "Warning", Icon = "lock", Duration = 3 })
+			window.Library:Notify({ Title = tab.TitleLabel.Text, Content = tab.LockMessage or Locale.T("This tab is locked."), Type = "Warning", Icon = "lock", Duration = 3 })
 			return
 		end
 		if window.CurrentTab ~= tab then Sounds.PlayUI("Tab") end
@@ -8827,17 +11530,21 @@ function Window.new(library, opts)
 	local uiScale = Util.New("UIScale", { Scale = 0.94, Parent = main })
 	self.UIScale = uiScale
 
-	-- soft shadow (sibling below the background so it never tints the window)
-	Util.New("ImageLabel", {
-		Name = "Shadow", BackgroundTransparency = 1, Image = "rbxassetid://6014261993",
-		ImageColor3 = Color3.new(0, 0, 0), ImageTransparency = 0.5, ScaleType = Enum.ScaleType.Slice,
-		SliceCenter = Rect.new(49, 49, 450, 450), AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 70, 1, 70), ZIndex = 0, Parent = main,
-	})
 	local bg = Util.New("Frame", {
 		Name = "Background", Size = UDim2.fromScale(1, 1), ZIndex = 1,
 		ThemeTag = { BackgroundColor3 = "Background" }, Parent = main,
 	})
+	-- soft shadow: Roblox's own where the client has it (it follows the rounded corners and the
+	-- minimized bar), else a picture below the background so it never tints the window
+	self.Shadow = Util.NativeShadow(bg, { Transparency = 0.42, Blur = 32, Y = 12 })
+	if not self.Shadow then
+		self.Shadow = Util.New("ImageLabel", {
+			Name = "Shadow", BackgroundTransparency = 1, Image = "rbxassetid://6014261993",
+			ImageColor3 = Color3.new(0, 0, 0), ImageTransparency = 0.5, ScaleType = Enum.ScaleType.Slice,
+			SliceCenter = Rect.new(49, 49, 450, 450), AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 70, 1, 70), ZIndex = 0, Parent = main,
+		})
+	end
 	Util.Corner(18, bg)
 	Util.Stroke(bg, "Stroke", 0.9)
 	-- optional background image (window option or the theme's BackgroundImage)
@@ -8937,7 +11644,7 @@ function Window.new(library, opts)
 	Icons.Create("search", { Size = 18, Color = "SubText", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), Parent = search })
 	local searchBox = Util.New("TextBox", {
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -48, 1, 0), Text = "",
-		PlaceholderText = "Search", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 15,
+		ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 15,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "SubText" }, Parent = search,
 	})
@@ -9008,12 +11715,17 @@ function Window.new(library, opts)
 	Util.Padding(opener, 0, 16, 0, 12)
 	Util.List(opener, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
 	Icons.Create(opts.Icon or "zap", { Size = 18, Color = "Accent", Parent = opener })
-	Util.Label({
-		Text = "Open " .. tostring(self.Title), TextSize = 14, Weight = Enum.FontWeight.SemiBold,
+	local openLabel = Util.Label({
+		TextSize = 14, Weight = Enum.FontWeight.SemiBold,
 		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = opener,
 	})
+	Locale.Bind(openLabel, "Text", "Open %s", Locale.U(self.Title))
 	local openerMoved = false
-	for _, c in ipairs(Util.MakeDraggable(opener, opener, function() openerMoved = true end)) do table.insert(self.Connections, c) end
+	Locale.Bind(searchBox, "PlaceholderText", "Search")
+	for _, c in ipairs(Util.MakeDraggable(opener, opener, function(pos)
+		openerMoved = true
+		self:_savePosition("Open", pos)
+	end)) do table.insert(self.Connections, c) end
 	opener.MouseButton1Down:Connect(function() openerMoved = false end)
 	opener.MouseButton1Click:Connect(function()
 		if not openerMoved then self:Open() end
@@ -9037,6 +11749,7 @@ function Window.new(library, opts)
 	-- Config manager
 	local cfg = type(opts.Config) == "table" and opts.Config or {}
 	self.ConfigManager = Config.new(library, cfg.Folder or opts.Folder or tostring(self.Title):gsub("[^%w%-%_ ]", ""))
+	self:_restorePosition("Open", opener)
 
 	-- background image: window option first, theme image as fallback
 	self._userBackground = opts.Background
@@ -9249,7 +11962,7 @@ function Window:_intro(intro, opts)
 	})
 	local steps = intro.Steps
 	if type(steps) ~= "table" or #steps == 0 then
-		steps = { intro.Subtitle or "Preparing interface", "Loading assets", "Applying theme", "Almost ready" }
+		steps = { intro.Subtitle or Locale.T("Preparing interface"), Locale.T("Loading assets"), Locale.T("Applying theme"), Locale.T("Almost ready") }
 	end
 	local status = Util.Label({
 		Text = tostring(steps[1]), TextSize = 14, Color = "SubText",
@@ -9336,6 +12049,7 @@ function Window:Dialog(opts)
 	})
 	Util.Corner(18, card)
 	Util.Stroke(card, "Stroke", 0.88)
+	Util.NativeShadow(card, { Transparency = 0.5, Blur = 28, Y = 10 })
 	local scale = Util.New("UIScale", { Scale = 0.9, Parent = card })
 	Util.Padding(card, 20, 20, 18, 20)
 	Util.List(card, 12)
@@ -9355,7 +12069,7 @@ function Window:Dialog(opts)
 		x = 48
 	end
 	Util.Label({
-		Text = tostring(opts.Title or "Are you sure?"), TextSize = 18, Weight = Enum.FontWeight.Bold,
+		Text = opts.Title and tostring(opts.Title) or Locale.T("Are you sure?"), TextSize = 18, Weight = Enum.FontWeight.Bold,
 		Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x, 1, 0), ZIndex = 52, Parent = head,
 	})
 	if opts.Content then
@@ -9392,7 +12106,7 @@ function Window:Dialog(opts)
 		Util.List(c, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
 		if b.Icon then Icons.Create(b.Icon, { Size = 15, Color = fgKey, ZIndex = 54, Parent = c }) end
 		Util.Label({
-			Text = tostring(b.Title or "OK"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = fgKey,
+			Text = b.Title and tostring(b.Title) or Locale.T("OK"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = fgKey,
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 54, Parent = c,
 		})
 		btn.MouseButton1Click:Connect(function()
@@ -9434,7 +12148,7 @@ function Window:_buildProfile(sidebar, popts)
 	Util.New("UIStroke", { Thickness = 2, ThemeTag = { Color = "Element" }, Parent = statusDot })
 
 	local anonymous = popts.Anonymous == true
-	local display = anonymous and "Anonymous" or (lp and lp.DisplayName or "Player")
+	local display = anonymous and Locale.T("Anonymous") or (lp and lp.DisplayName or Locale.T("Player"))
 	local username = anonymous and "@hidden" or ("@" .. (lp and lp.Name or "player"))
 
 	local texts = Util.New("Frame", {
@@ -9452,15 +12166,17 @@ function Window:_buildProfile(sidebar, popts)
 		Size = UDim2.new(0, 0, 1, 0), Parent = sub,
 	})
 	self.ProfileStatus = Util.Label({
-		Text = tostring(popts.Status or "Online"), TextSize = 12, Weight = Enum.FontWeight.SemiBold,
+		Text = popts.Status and tostring(popts.Status) or "", TextSize = 12, Weight = Enum.FontWeight.SemiBold,
 		Color = popts.StatusColor or "Success", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0),
 		LayoutOrder = 2, Parent = sub,
 	})
+	if not popts.Status then Locale.Bind(self.ProfileStatus, "Text", "Online") end
 	self.ProfileCard = card
 end
 
 function Window:SetStatus(text, colorKey)
 	if self.ProfileStatus then
+		Locale.Unbind(self.ProfileStatus, "Text")
 		self.ProfileStatus.Text = tostring(text)
 		if colorKey then Theme.Bind(self.ProfileStatus, { TextColor3 = colorKey }) end
 	end
@@ -9614,8 +12330,8 @@ function Window:Close()
 	end)
 	self.Opener.Visible = true
 	self.Library:Notify({
-		Title = tostring(self.Title) .. " hidden",
-		Content = "Press " .. self.ToggleKey.Name .. " or use the Open button to restore.",
+		Title = Locale.T("%s hidden", Locale.U(self.Title)),
+		Content = Locale.T("Press %s or use the Open button to restore.", Util.ShortKey(self.ToggleKey.Name)),
 		Icon = "eye-off", Duration = 4,
 	})
 end
@@ -9754,7 +12470,8 @@ function Window:Watermark(opts)
 		end
 	end)
 	local themeConn = Theme.OnChanged(function() sub = Theme.Get("SubText"):ToHex() end)
-	local drags = Util.MakeDraggable(bar, bar)
+	local drags = Util.MakeDraggable(bar, bar, function(pos) self:_savePosition("Watermark", pos) end)
+	self:_restorePosition("Watermark", bar)
 	function wm:SetText(t) text = tostring(t) end
 	function wm:SetVisible(v) bar.Visible = v and true or false end
 	local owner = self
@@ -9775,7 +12492,55 @@ end
 function Window:KeybindList(opts)
 	if self._keyList then self._keyList:Destroy() end
 	if opts == false then return nil end
+	-- phones and tablets without a keyboard have no keys to list (Mobile = true shows it anyway)
+	if Util.IsMobile() and not (type(opts) == "table" and opts.Mobile) then return nil end
 	return require("Window/KeyList")(self, opts)
+end
+
+-- Spots players drag things to (the open button, the watermark, the keybind list) come back the
+-- next time, saved in <Config.Folder>/positions.json.
+function Window:_positions()
+	if self._posCache then return self._posCache end
+	local data = {}
+	local path = (self.ConfigManager and self.ConfigManager.Folder or "VeltroxUI") .. "/positions.json"
+	local raw = Config.FS.Read(path)
+	if type(raw) == "string" and raw ~= "" then
+		local ok, t = pcall(HttpService.JSONDecode, HttpService, raw)
+		if ok and type(t) == "table" then data = t end
+	end
+	self._posCache = { Path = path, Data = data }
+	return self._posCache
+end
+
+function Window:_restorePosition(name, frame)
+	local ok, cache = pcall(self._positions, self)
+	local p = ok and cache.Data[name]
+	if type(p) ~= "table" or #p ~= 4 then return end
+	local old = frame.Position
+	frame.Position = UDim2.new(tonumber(p[1]) or 0, tonumber(p[2]) or 0, tonumber(p[3]) or 0, tonumber(p[4]) or 0)
+	-- on a smaller screen than last time it may be off screen: then back to the usual spot
+	task.defer(function()
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize
+		if not vp or not frame.Parent then return end
+		local a, s = frame.AbsolutePosition, frame.AbsoluteSize
+		if a.X + s.X * 0.5 < 0 or a.Y + s.Y * 0.5 < 0 or a.X + s.X * 0.5 > vp.X or a.Y + s.Y * 0.5 > vp.Y then
+			frame.Position = old
+		end
+	end)
+end
+
+function Window:_savePosition(name, pos)
+	if not self.ConfigManager then return end
+	local cache = self:_positions()
+	cache.Data[name] = { pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset }
+	if cache.Queued then return end
+	cache.Queued = true
+	task.delay(0.6, function()
+		cache.Queued = false
+		local ok, json = pcall(HttpService.JSONEncode, HttpService, cache.Data)
+		if ok then Config.FS.Write(cache.Path, json) end
+	end)
 end
 
 function Window:SetTitle(t)
@@ -9808,335 +12573,6 @@ function Window:Destroy()
 end
 
 return Window
-end
-
-__VMODULES["init"] = function(require)
--- VeltroxUI — modern Roblox UI library
--- Entry module: exposes CreateWindow, Notify, theming, icons and config.
-
-local Util = require("Core/Util")
-local Theme = require("Core/Theme")
-local Icons = require("Core/Icons")
-local Config = require("Core/Config")
-local Notify = require("Core/Notify")
-local Window = require("Window/Window")
-local KeySystem = require("Core/KeySystem")
-local Sounds = require("Core/Sounds")
-local Seasonal = require("Core/Seasonal")
-
-local VeltroxUI = {
-	Version = "1.7.0",
-	Flags = {},
-	Windows = {},
-	Theme = Theme,
-	Themes = Theme.Themes,
-	Icons = Icons,
-	Config = Config,
-	Util = Util,
-	Assets = require("Core/Assets"),
-	Gif = require("Core/Gif"), -- .Decode(data, opts, onFrame), .EncodePNG(...)
-	NotifyConfig = Notify, -- .Max, .Width, .Position
-	Sounds = Sounds, -- .Volume, .Notify, .UI, .Presets, .Play(src)
-	Seasonal = Seasonal, -- .Season(), .Calendar, .Presets, .BulbColors, .TimeOffset
-	Keys = KeySystem, -- .Check, .GetHWID, .Providers, .ClearSaved
-}
-
--- Re-execution: shut the previous copy down completely (its key listeners included),
--- otherwise the old copy keeps reacting to input and can tear down the new GUI.
--- "__VertoxUI_Instance" is the key used before the rename; checking it shuts old copies down too.
-local genv = (type(getgenv) == "function" and getgenv()) or _G
-for _, key in ipairs({ "__VeltroxUI_Instance", "__VertoxUI_Instance" }) do
-	local previous = rawget(genv, key)
-	if type(previous) == "table" and type(previous.Destroy) == "function" and not previous.Destroyed then
-		pcall(previous.Destroy, previous)
-	end
-	rawset(genv, key, VeltroxUI)
-end
-
--- In season, start downloading the decorations' pictures while the script builds its window
--- (deferred, so a script that changes Seasonal.Default or Seasonal.BaseURL first is respected)
-task.defer(function()
-	if not VeltroxUI.Destroyed and Seasonal.Safe(Seasonal.Resolve, nil) then Seasonal.Safe(Seasonal.Preload) end
-end)
-
-local function ensureGui(self)
-	if self.Destroyed then return nil end
-	if self.ScreenGui and self.ScreenGui.Parent then return self.ScreenGui end
-	local parent = Util.GetGuiParent()
-	-- leftover GUI from an older build that had no shutdown hook
-	if not self.ScreenGui then
-		pcall(function()
-			for _, name in ipairs({ "VeltroxUI", "VertoxUI" }) do
-				local old = parent:FindFirstChild(name)
-				if old and old:IsA("ScreenGui") then old:Destroy() end
-			end
-		end)
-	end
-	local gui = Util.New("ScreenGui", {
-		Name = "VeltroxUI",
-		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 999,
-	})
-	Util.Protect(gui)
-	gui.Parent = parent
-	self.ScreenGui = gui
-	Notify.Init(gui)
-	Sounds.Preload()
-	return gui
-end
-
-function VeltroxUI:CreateWindow(opts)
-	opts = opts or {}
-	if self.Destroyed then error("[VeltroxUI] this instance was destroyed; load the library again", 2) end
-	ensureGui(self)
-	-- holidays: decorations everywhere in season, and the season's theme when the script picked none
-	local festive = Seasonal.Safe(Seasonal.Resolve, opts.Decorations)
-	if opts.Theme then
-		Theme.Set(opts.Theme, true)
-	elseif festive and not self._themeChosen and Theme.Themes[festive.Theme or "Christmas"] then
-		Theme.Set(festive.Theme or "Christmas", true)
-	end
-	if opts.IconType then Icons.SetType(opts.IconType) end
-	if opts.Font then Util.FontFamily = Util.ResolveFont(opts.Font) or Util.FontFamily end
-	if opts.AnimationSpeed ~= nil then self:SetAnimationSpeed(opts.AnimationSpeed) end
-	if opts.Sounds ~= nil then
-		if type(opts.Sounds) == "table" then Sounds.Configure(opts.Sounds) else Sounds.Enabled = opts.Sounds and true or false end
-	end
-	if opts.KeySystem then
-		local ks = type(opts.KeySystem) == "table" and opts.KeySystem or {}
-		ks.Title = ks.Title or opts.Title
-		ks.Logo = ks.Logo or opts.Logo
-		ks.Icon = ks.Icon or (not opts.Logo and opts.Icon) or nil
-		ks.Folder = ks.Folder or (type(opts.Config) == "table" and opts.Config.Folder) or "VeltroxUI"
-		if ks.Decorations == nil then ks.Decorations = opts.Decorations end
-		if not self:KeySystem(ks) then
-			-- closed without a valid key: shut down and stop the calling script here
-			self:Destroy()
-			coroutine.yield()
-			return nil
-		end
-	end
-	local win = Window.new(self, opts)
-	table.insert(self.Windows, win)
-	return win
-end
-
--- Blocking key prompt; returns valid:boolean, key:string?
--- (CreateWindow runs this for you when opts.KeySystem is set)
-function VeltroxUI:KeySystem(opts)
-	local gui = ensureGui(self)
-	if not gui then return false end
-	return KeySystem.Prompt(gui, opts or {})
-end
-
-function VeltroxUI:ClearSavedKey(folder)
-	KeySystem.ClearSaved({ Folder = folder })
-end
-
-function VeltroxUI:Notify(opts)
-	if not ensureGui(self) then return nil end
-	for _, w in ipairs(self.Windows) do
-		if w._introRunning then
-			-- keep the loading screen clean: show it once the window is open
-			local real = nil
-			local proxy = setmetatable({}, {
-				__index = function(_, k)
-					return function(_, ...)
-						if real and type(real[k]) == "function" then return real[k](real, ...) end
-					end
-				end,
-			})
-			task.spawn(function()
-				while w._introRunning and not self.Destroyed do task.wait(0.05) end
-				if self.Destroyed then return end
-				task.wait(0.3)
-				real = Notify.Send(opts)
-			end)
-			return proxy
-		end
-	end
-	return Notify.Send(opts)
-end
-
--- "BottomRight" | "TopRight" | "BottomLeft" | "TopLeft"
-function VeltroxUI:SetNotifyPosition(position)
-	Notify.SetPosition(position)
-end
-
-function VeltroxUI:SetTheme(name)
-	self._themeChosen = true
-	return Theme.Set(name)
-end
-
--- fn(name, palette) runs after every theme change; returns a connection with :Disconnect()
-function VeltroxUI:OnThemeChanged(fn)
-	assert(type(fn) == "function", "OnThemeChanged expects a function")
-	return Theme.OnChanged(function(palette, name) fn(name, palette) end)
-end
-
--- palette: { Accent = Color3 | "#hex", Background = ..., ... } — missing keys inherit from Dark
-function VeltroxUI:AddTheme(name, palette)
-	return Theme.Add(name, palette)
-end
-
-function VeltroxUI:GetThemes()
-	local list = {}
-	for _, n in ipairs(Theme.Order) do table.insert(list, n) end
-	return list
-end
-
-function VeltroxUI:GetCurrentTheme()
-	return Theme.CurrentName
-end
-
--- SetFont("Montserrat" | "rbxasset://fonts/families/X.json" | Enum.Font): text on screen changes too
-function VeltroxUI:SetFont(font)
-	return Util.SetFont(font, { self.ScreenGui })
-end
-
-function VeltroxUI:GetFonts()
-	return table.clone(Util.FontPresets)
-end
-
--- 1 = normal, 2 = faster, 0.5 = slower, 0 = no animations
-function VeltroxUI:SetAnimationSpeed(speed)
-	Util.AnimationSpeed = math.clamp(tonumber(speed) or 1, 0, 4)
-end
-
--- Sounds ---------------------------------------------------------------------
--- SetNotifySound(false | true)             -> notification sounds off / on
--- SetNotifySound("Chime")                  -> one sound for every type
--- SetNotifySound("Error", "Ding")          -> sound for one type ("Info" | "Success" | "Warning" | "Error")
--- A sound is a preset name (VeltroxUI.Sounds.Presets), an asset id, a link or a workspace file.
-function VeltroxUI:SetNotifySound(a, b)
-	local cfg = Sounds.Notify
-	if type(a) == "boolean" and b == nil then
-		cfg.Enabled = a
-	elseif b ~= nil then
-		cfg[tostring(a)] = b
-		cfg.Enabled = true
-	else
-		for _, k in ipairs({ "Default", "Info", "Success", "Warning", "Error" }) do cfg[k] = a end
-		cfg.Enabled = a ~= nil and a ~= false
-	end
-	Sounds.Preload()
-end
-
--- true from 1 December to 6 January (handy for seasonal content of your own)
-function VeltroxUI:IsChristmas()
-	return Seasonal.IsChristmas()
-end
-
--- the holiday today: "Christmas", "NewYear", "Halloween", "Valentine" or nil (see Seasonal.Calendar)
-function VeltroxUI:Season()
-	return Seasonal.Season()
-end
-
--- master volume: 0 - 1 (or 0 - 100)
-function VeltroxUI:SetSoundVolume(v)
-	Sounds.SetVolume(v)
-end
-
--- SetUISounds(true | false) or SetUISounds({ Click = "Pop", Toggle = "Bubble", Tab = "Click", Volume = 0.6 })
-function VeltroxUI:SetUISounds(v)
-	if type(v) == "table" then
-		Sounds.Configure({ UI = v })
-	else
-		Sounds.UI.Enabled = v and true or false
-		Sounds.Preload()
-	end
-end
-
-function VeltroxUI:PlaySound(src, volume)
-	Sounds.Play(src, volume)
-end
-
--- Cleanup --------------------------------------------------------------------
--- The library unloads when the script runs again, when the player presses "Unload" on the settings
--- page, or on VeltroxUI:Unload(). These stop what your script started with it:
---   VeltroxUI:OnUnload(fn)            fn() runs on unload (put walk speed back, remove your ESP, ...)
---   VeltroxUI:Connect(signal, fn)     a connection that is disconnected on unload
---   VeltroxUI:Spawn(fn, ...)          a thread that is stopped on unload
---   VeltroxUI:Loop(seconds, fn)       fn() every `seconds` until unload (an error doesn't stop it)
---   VeltroxUI.Unloaded                true once unloaded (for loops of your own)
-local function cleanupList(self, key)
-	local list = rawget(self, key)
-	if not list then
-		list = {}
-		rawset(self, key, list)
-	end
-	return list
-end
-
-function VeltroxUI:OnUnload(fn)
-	assert(type(fn) == "function", "OnUnload expects a function")
-	local list = cleanupList(self, "_unloadFns")
-	table.insert(list, fn)
-	return {
-		Disconnect = function()
-			for i, f in ipairs(list) do if f == fn then table.remove(list, i) break end end
-		end,
-	}
-end
-
-function VeltroxUI:Connect(signal, fn)
-	local conn = signal:Connect(fn)
-	table.insert(cleanupList(self, "_unloadConns"), conn)
-	if self.Destroyed then conn:Disconnect() end
-	return conn
-end
-
-function VeltroxUI:Spawn(fn, ...)
-	local thread = task.spawn(fn, ...)
-	table.insert(cleanupList(self, "_unloadThreads"), thread)
-	return thread
-end
-
-function VeltroxUI:Loop(seconds, fn)
-	assert(type(fn) == "function", "Loop expects (seconds, function)")
-	return self:Spawn(function()
-		while not self.Destroyed do
-			local ok, err = pcall(fn)
-			if not ok then warn("[VeltroxUI] loop error: " .. tostring(err)) end
-			task.wait(tonumber(seconds) or 0)
-		end
-	end)
-end
-
-function VeltroxUI:Destroy()
-	if self.Destroyed then return end
-	self.Destroyed = true
-	self.Unloaded = true
-	-- the script's own cleanup first, while its window still exists; each in its own thread,
-	-- so one that errors or waits doesn't hold up the others
-	for _, fn in ipairs(rawget(self, "_unloadFns") or {}) do
-		task.spawn(function()
-			local ok, err = pcall(fn)
-			if not ok then warn("[VeltroxUI] OnUnload error: " .. tostring(err)) end
-		end)
-	end
-	Util.Disconnect(rawget(self, "_unloadConns"))
-	local current = coroutine.running()
-	for _, thread in ipairs(rawget(self, "_unloadThreads") or {}) do
-		if thread ~= current then pcall(task.cancel, thread) end
-	end
-	for i = #self.Windows, 1, -1 do
-		pcall(function() self.Windows[i]:Destroy() end)
-	end
-	table.clear(self.Flags)
-	self._watchItems, self._watchListeners, self._keyed = nil, nil, nil
-	pcall(self.Assets.Shutdown)
-	if self.ScreenGui then self.ScreenGui:Destroy() end
-	self.ScreenGui = nil
-end
-VeltroxUI.Unload = VeltroxUI.Destroy
-
--- start fetching the remote icon pack early (non-blocking)
-Icons.Preload()
-
-return VeltroxUI
 end
 
 return __vrequire("init")

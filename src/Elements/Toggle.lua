@@ -6,6 +6,7 @@
 -- clears it); with a Flag, configs save the key as "<Flag>/Key".
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Base = require("Elements/Base")
@@ -96,7 +97,7 @@ return function(container, opts)
 			keyLabel.Text = "..."
 			keyLabel.TextColor3 = Theme.Get("Accent")
 		else
-			keyLabel.Text = Util.ShortKey(self.Keybind)
+			keyLabel.Text = self.Keybind and Util.ShortKey(self.Keybind) or Locale.T("None")
 			keyLabel.TextColor3 = self.Keybind and Theme.Get("Text") or Theme.Get("Placeholder")
 		end
 	end

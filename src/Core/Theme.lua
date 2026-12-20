@@ -91,6 +91,30 @@ Theme.Themes = {
 		Placeholder = rgb(150, 112, 128), Toggle = rgb(66, 36, 51), Icon = rgb(255, 196, 214),
 		Highlight = rgb(255, 196, 92), Overlay = rgb(10, 5, 8), Notification = rgb(28, 14, 22),
 	},
+	Spring = {
+		Accent = rgb(126, 214, 140), AccentText = rgb(16, 26, 18),
+		Background = rgb(18, 16, 26), Topbar = rgb(18, 16, 26), Sidebar = rgb(18, 16, 26),
+		Content = rgb(26, 23, 37), Element = rgb(37, 33, 52), ElementHover = rgb(48, 43, 66),
+		Section = rgb(31, 28, 44), Text = rgb(246, 244, 255), SubText = rgb(184, 176, 214),
+		Placeholder = rgb(130, 124, 160), Toggle = rgb(56, 50, 76), Icon = rgb(255, 200, 226),
+		Highlight = rgb(255, 214, 110), Overlay = rgb(8, 7, 12), Notification = rgb(22, 20, 32),
+	},
+	Lunar = {
+		Accent = rgb(240, 62, 56), AccentText = rgb(255, 255, 255),
+		Background = rgb(22, 10, 10), Topbar = rgb(22, 10, 10), Sidebar = rgb(22, 10, 10),
+		Content = rgb(32, 14, 14), Element = rgb(46, 20, 20), ElementHover = rgb(60, 26, 26),
+		Section = rgb(38, 16, 16), Text = rgb(255, 244, 232), SubText = rgb(214, 170, 150),
+		Placeholder = rgb(150, 112, 100), Toggle = rgb(70, 32, 30), Icon = rgb(255, 206, 120),
+		Highlight = rgb(255, 196, 64), Overlay = rgb(10, 4, 4), Notification = rgb(28, 12, 12),
+	},
+	Eid = {
+		Accent = rgb(232, 186, 80), AccentText = rgb(22, 20, 12),
+		Background = rgb(10, 20, 18), Topbar = rgb(10, 20, 18), Sidebar = rgb(10, 20, 18),
+		Content = rgb(14, 28, 25), Element = rgb(20, 40, 36), ElementHover = rgb(28, 52, 47),
+		Section = rgb(17, 34, 30), Text = rgb(240, 248, 240), SubText = rgb(160, 196, 184),
+		Placeholder = rgb(110, 140, 130), Toggle = rgb(32, 58, 52), Icon = rgb(240, 206, 130),
+		Highlight = rgb(64, 200, 170), Overlay = rgb(4, 10, 9), Notification = rgb(12, 24, 22),
+	},
 	Light = {
 		Accent = rgb(37, 99, 235), AccentText = rgb(255, 255, 255),
 		Background = rgb(236, 237, 241), Topbar = rgb(236, 237, 241), Sidebar = rgb(236, 237, 241),
@@ -101,7 +125,7 @@ Theme.Themes = {
 	},
 }
 
-Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Christmas", "Frost", "Halloween", "Valentine", "Light" }
+Theme.Order = { "Dark", "Midnight", "Vanta Red", "Emerald", "Violet", "Christmas", "Frost", "Halloween", "Valentine", "Spring", "Lunar", "Eid", "Light" }
 Theme.CurrentName = "Dark"
 Theme.Current = Theme.Themes.Dark
 Theme.StrokeTransparency = { Dark = 0.93, Light = 0.9 }

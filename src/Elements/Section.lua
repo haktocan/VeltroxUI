@@ -2,6 +2,7 @@
 -- A Section is a collapsible container that accepts every element method.
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Icons = require("Core/Icons")
 
 local Layout = {}
@@ -52,7 +53,7 @@ function Layout.Section(container, opts)
 	})
 	Util.List(texts, 2)
 	section.TitleLabel = Util.Label({
-		Text = tostring(section.Title), TextSize = opts.TextSize or 17, Weight = Enum.FontWeight.SemiBold,
+		Text = Locale.U(section.Title), TextSize = opts.TextSize or 17, Weight = Enum.FontWeight.SemiBold,
 		Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextWrapped = true, Parent = texts,
 	})
 	if opts.Desc then
@@ -91,8 +92,9 @@ function Layout.Section(container, opts)
 	end
 	function section:SetTitle(t)
 		self.Title = t
-		self.TitleLabel.Text = tostring(t)
+		self.TitleLabel.Text = Locale.For(self)(t)
 	end
+	Locale.Track(section)
 	function section:SetVisible(v) frame.Visible = v and true or false end
 	function section:Destroy() frame:Destroy() end
 	-- search: forward registrations to the owning tab

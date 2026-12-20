@@ -15,11 +15,17 @@ local Sounds = require("Core/Sounds")
 local Notify = require("Core/Notify")
 local Config = require("Core/Config")
 local Seasonal = require("Core/Seasonal")
+local Locale = require("Core/Locale")
+local T = Locale.T
 
 local ANIMATIONS = { "Off", "Slow", "Normal", "Fast" }
 local ANIMATION_SPEED = { Off = 0, Slow = 0.6, Normal = 1, Fast = 1.6 }
 local POSITIONS = { "Bottom Right", "Top Right", "Bottom Left", "Top Left" }
 local NOTIFY_KEYS = { "Default", "Info", "Success", "Warning", "Error" }
+local SAMPLE_NOTIFY = {
+	Info = "This is an info notification.", Success = "This is a success notification.",
+	Warning = "This is a warning notification.", Error = "This is an error notification.",
+}
 local SNOW_LABELS = { "Off", "In front", "Behind", "Whole screen" }
 local SNOW_LAYER = { ["In front"] = "Front", Behind = "Back", ["Whole screen"] = "Screen" }
 
@@ -30,10 +36,14 @@ local function snowLabel(layer)
 	return "Off"
 end
 
-local STYLE_LABELS = { "Auto (by date)", "Christmas", "New Year", "Halloween", "Valentine's Day" }
+local STYLE_LABELS = {
+	"Auto (by date)", "Christmas", "New Year", "Halloween", "Valentine's Day", "Easter", "Lunar New Year",
+	"Eid al-Fitr", "Eid al-Adha",
+}
 local STYLE_VALUE = {
 	["Auto (by date)"] = "Auto", Christmas = "Christmas", ["New Year"] = "NewYear",
-	Halloween = "Halloween", ["Valentine's Day"] = "Valentine",
+	Halloween = "Halloween", ["Valentine's Day"] = "Valentine", Easter = "Easter",
+	["Lunar New Year"] = "LunarNewYear", ["Eid al-Fitr"] = "EidFitr", ["Eid al-Adha"] = "EidAdha",
 }
 
 local function decorated(cfg)
@@ -104,6 +114,7 @@ return function(window, opts)
 		holidayStyle = styleLabel(styleOf(window)),
 		snow = snowLabel(window:GetDecorations() and window:GetDecorations().Snow),
 		lightMode = window:GetDecorations() and window:GetDecorations().Mode or "Twinkle",
+		language = Locale.Chosen() or "Auto",
 	}
 	local notifyDefaults = {}
 	for _, k in ipairs(NOTIFY_KEYS) do notifyDefaults[k] = Sounds.Notify[k] end
@@ -215,6 +226,7 @@ return function(window, opts)
 
 	-- p holds only the values to apply
 	local function applyValues(p)
+		if p.language ~= nil then Locale.Set(p.language) end
 		if p.theme ~= nil then
 			if p.theme == "Custom" and p.accent then
 				applyAccent(p.accent, p.baseTheme)
@@ -259,6 +271,8 @@ return function(window, opts)
 	-- page ---------------------------------------------------------------------
 	local tabOpts = { Title = opts.Title or "Settings", Icon = opts.Icon or "settings", IconColor = opts.IconColor }
 	local tab = opts.Category and opts.Category:Tab(tabOpts) or window:Tab(tabOpts)
+	-- this page is the library's own: its words come in the player's language
+	Locale.Builtin(tab)
 	local function on(key) return opts[key] ~= false end
 	local ui = {}
 
@@ -319,7 +333,7 @@ return function(window, opts)
 		local sec = tab:Section({ Title = "Holiday", Icon = "snowflake" })
 		local cfg = window:GetDecorations()
 		ui.holidayStyle = sec:Dropdown({
-			Title = "Season", Desc = "Auto follows the date: Christmas, New Year, Halloween, Valentine's Day",
+			Title = "Season", Desc = "Auto picks the holiday from today's date",
 			Values = STYLE_LABELS, Default = styleLabel(styleOf(window)),
 			Callback = function(label)
 				if not label then return end
@@ -357,6 +371,17 @@ return function(window, opts)
 
 	if on("Interface") then
 		local sec = tab:Section({ Title = "Interface", Icon = "monitor" })
+		local languages = { { Title = "Auto", Label = "Auto" } }
+		for _, code in ipairs(Locale.List()) do table.insert(languages, { Title = code, Label = Locale.Names[code] }) end
+		ui.language = sec:Dropdown({
+			Title = "Language", Desc = "Auto uses your Roblox language",
+			Values = languages, Default = Locale.Chosen() or "Auto", Search = false,
+			Callback = function(code)
+				if not code then return end
+				Locale.Set(code)
+				set("language", code)
+			end,
+		})
 		ui.scale = sec:Slider({
 			Title = "UI scale", Desc = "Make the window smaller or bigger", Min = 0.6, Max = 1.4, Step = 0.05,
 			Default = window.ScaleMultiplier or 1,
@@ -388,7 +413,7 @@ return function(window, opts)
 			FireOnStart = false,
 			Callback = function(v) setWatermark(v) set("watermark", v) end,
 		})
-		ui.keyList = sec:Toggle({
+		ui.keyList = not Util.IsMobile() and sec:Toggle({
 			Title = "Keybind list", Desc = "Your keys and which are on, on screen (drag it anywhere)", Default = window._keyList ~= nil,
 			FireOnStart = false,
 			Callback = function(v) setKeyList(v) set("keyList", v) end,
@@ -448,7 +473,7 @@ return function(window, opts)
 			row:Button({
 				Title = kind, Center = true,
 				Callback = function()
-					lib:Notify({ Title = kind, Content = "This is " .. (kind == "Info" and "an " or "a ") .. kind:lower() .. " notification.", Type = kind, Duration = 3 })
+					lib:Notify({ Title = T(kind), Content = T(SAMPLE_NOTIFY[kind]), Type = kind, Duration = 3 })
 				end,
 			})
 		end
@@ -492,13 +517,20 @@ return function(window, opts)
 	if on("Configs") then
 		local CM = window.ConfigManager
 		local sec = tab:Section({ Title = "Configs", Icon = "save", Opened = false })
-		sec:Paragraph({
+		local where = sec:Paragraph({
 			Title = CM.Persistent and "Saved to disk" or "Memory only",
-			Desc = CM.Persistent and ("Configs are stored in <b>" .. CM.ConfigFolder .. "</b>.")
+			Desc = CM.Persistent and T("Configs are stored in %s.", "<b>" .. CM.ConfigFolder .. "</b>")
 				or "This executor has no file functions; configs last until you leave.",
 			Icon = CM.Persistent and "folder" or "triangle-alert",
 			Color = CM.Persistent and "Success" or "Warning",
 		})
+		if CM.Persistent and where then
+			function where:_localize(tr)
+				self.Desc = tr("Configs are stored in %s.", "<b>" .. CM.ConfigFolder .. "</b>")
+				self.DescLabel.Text = self.Desc
+			end
+			Locale.Apply(where)
+		end
 		local name = "default"
 		sec:Input({ Title = "Config name", Placeholder = "default", Default = name, Callback = function(t)
 			if t ~= "" then name = t end
@@ -511,20 +543,20 @@ return function(window, opts)
 		row:Button({ Title = "Save", Icon = "save", Variant = "Primary", Callback = function()
 			local ok, res = CM:Save(name)
 			refresh()
-			lib:Notify({ Title = ok and "Config saved" or "Save failed", Content = tostring(res), Type = ok and "Success" or "Error", Duration = 3 })
+			lib:Notify({ Title = T(ok and "Config saved" or "Save failed"), Content = tostring(res), Type = ok and "Success" or "Error", Duration = 3 })
 		end })
 		row:Button({ Title = "Load", Icon = "download", Center = true, Callback = function()
 			local ok, res = CM:Load(name)
 			lib:Notify({
-				Title = ok and "Config loaded" or "Load failed",
-				Content = ok and (tostring(res) .. " values applied") or tostring(res),
+				Title = T(ok and "Config loaded" or "Load failed"),
+				Content = ok and T("%s values applied", tostring(res)) or tostring(res),
 				Type = ok and "Success" or "Error", Duration = 3,
 			})
 		end })
 		row:Button({ Title = "Delete", Icon = "trash-2", Variant = "Danger", Callback = function()
 			CM:Delete(name)
 			refresh()
-			lib:Notify({ Title = "Config deleted", Content = name, Type = "Warning", Duration = 3 })
+			lib:Notify({ Title = T("Config deleted"), Content = name, Type = "Warning", Duration = 3 })
 		end })
 		sec:Toggle({
 			Title = "Auto load", Desc = "Load the selected config when the script runs", Default = CM:GetAutoLoad() ~= nil,
@@ -556,23 +588,24 @@ return function(window, opts)
 		quiet(ui.decorations, decorated(window:GetDecorations()))
 		quiet(ui.snow, snowLabel(window:GetDecorations() and window:GetDecorations().Snow))
 		quiet(ui.lightMode, window:GetDecorations() and window:GetDecorations().Mode or "Twinkle")
+		quiet(ui.language, Locale.Chosen() or "Auto")
 	end
 
 	tab:Button({
 		Title = "Reset settings", Desc = "Back to the defaults of this script", Icon = "rotate-ccw", Variant = "Danger",
 		Callback = function()
 			window:Dialog({
-				Title = "Reset settings?",
-				Content = "Theme, font, sounds and the other choices on this page go back to their defaults.",
+				Title = T("Reset settings?"),
+				Content = T("Theme, font, sounds and the other choices on this page go back to their defaults."),
 				Icon = "rotate-ccw",
 				Buttons = {
-					{ Title = "Cancel" },
-					{ Title = "Reset", Variant = "Danger", Callback = function()
+					{ Title = T("Cancel") },
+					{ Title = T("Reset"), Variant = "Danger", Callback = function()
 						prefs = {}
 						apply(defaults)
 						syncControls()
 						if saveEnabled then FS.Delete(path) end
-						lib:Notify({ Title = "Settings reset", Content = "Defaults restored.", Type = "Success", Duration = 3 })
+						lib:Notify({ Title = T("Settings reset"), Content = T("Defaults restored."), Type = "Success", Duration = 3 })
 					end },
 				},
 			})
@@ -584,12 +617,12 @@ return function(window, opts)
 			Title = "Unload script", Desc = "Close the menu and stop everything the script runs", Icon = "power", Variant = "Danger",
 			Callback = function()
 				window:Dialog({
-					Title = "Unload the script?",
-					Content = "The menu closes and its features stop. Run the script again to bring it back.",
+					Title = T("Unload the script?"),
+					Content = T("The menu closes and its features stop. Run the script again to bring it back."),
 					Icon = "power",
 					Buttons = {
-						{ Title = "Cancel" },
-						{ Title = "Unload", Variant = "Danger", Callback = function() lib:Unload() end },
+						{ Title = T("Cancel") },
+						{ Title = T("Unload"), Variant = "Danger", Callback = function() lib:Unload() end },
 					},
 				})
 			end,

@@ -3,6 +3,7 @@
 -- opts: Title, Tracks = { { Name, Id, Artist } }, Volume (0-100), Loop, AutoNext, AllowCustom, Flag, OnTrackChanged
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
@@ -83,7 +84,7 @@ return function(container, opts)
 	self.Tracks = {}
 	for _, t in ipairs(opts.Tracks or {}) do
 		local id = normalizeId(t.Id or t.SoundId)
-		if id then table.insert(self.Tracks, { Name = t.Name or t.Title or "Track", Artist = t.Artist or "Unknown", Id = id }) end
+		if id then table.insert(self.Tracks, { Name = t.Name or t.Title or Locale.T("Track"), Artist = t.Artist or Locale.T("Unknown"), Id = id }) end
 	end
 	self.Index = 0
 	self.Volume = math.clamp(tonumber(opts.Volume) or 50, 0, 100)
@@ -119,15 +120,15 @@ return function(container, opts)
 	})
 	Util.List(info, 2, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center)
 	Util.Label({
-		Text = string.upper(tostring(opts.Title or "Now Playing")), TextSize = 11, Weight = Enum.FontWeight.Bold,
+		Text = opts.Title and string.upper(tostring(opts.Title)) or Locale.T("NOW PLAYING"), TextSize = 11, Weight = Enum.FontWeight.Bold,
 		Color = "Accent", Size = UDim2.new(1, 0, 0, 14), Parent = info,
 	})
 	local trackLabel = Util.Label({
-		Text = "No track loaded", TextSize = 17, Weight = Enum.FontWeight.Bold, Size = UDim2.new(1, 0, 0, 22),
+		Text = Locale.T("No track loaded"), TextSize = 17, Weight = Enum.FontWeight.Bold, Size = UDim2.new(1, 0, 0, 22),
 		TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = 2, Parent = info,
 	})
 	local artistLabel = Util.Label({
-		Text = "Pick a track or paste an audio ID", TextSize = 13, Color = "SubText", Size = UDim2.new(1, 0, 0, 16),
+		Text = Locale.T("Pick a track or paste an audio ID"), TextSize = 13, Color = "SubText", Size = UDim2.new(1, 0, 0, 16),
 		TextTruncate = Enum.TextTruncate.AtEnd, LayoutOrder = 3, Parent = info,
 	})
 
@@ -207,7 +208,7 @@ return function(container, opts)
 	Icons.Create("music-2", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = idPill })
 	local idBox = Util.New("TextBox", {
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -42, 1, 0), Text = "",
-		PlaceholderText = "Audio ID, Discord / web link or file", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 13,
+		PlaceholderText = Locale.T("Audio ID, Discord / web link or file"), ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left, ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" }, Parent = idPill,
 	})
 	local loadBtn = Util.New("TextButton", {
@@ -219,7 +220,7 @@ return function(container, opts)
 	Util.List(loadInner, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
 	Icons.Create("play", { Size = 13, Color = "AccentText", Parent = loadInner })
 	Util.Label({
-		Text = "Load", TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "AccentText",
+		Text = Locale.T("Load"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = "AccentText",
 		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = loadInner,
 	})
 
@@ -308,14 +309,14 @@ return function(container, opts)
 		local clean = normalizeId(id)
 		if not clean then
 			if self.Library and self.Library.Notify then
-				self.Library:Notify({ Title = "Invalid audio ID", Content = tostring(id), Type = "Error", Duration = 3 })
+				self.Library:Notify({ Title = Locale.T("Invalid audio ID"), Content = tostring(id), Type = "Error", Duration = 3 })
 			end
 			return false
 		end
 		local found
 		for i, t in ipairs(self.Tracks) do if t.Id == clean then found = i end end
 		if not found then
-			table.insert(self.Tracks, { Name = name or nameFromSource(clean), Artist = artist or "Custom", Id = clean })
+			table.insert(self.Tracks, { Name = name or nameFromSource(clean), Artist = artist or Locale.T("Custom"), Id = clean })
 			found = #self.Tracks
 			buildRows()
 		end
@@ -346,7 +347,7 @@ return function(container, opts)
 			return
 		end
 		-- web link / file: download through Assets first
-		artistLabel.Text = "Loading audio..."
+		artistLabel.Text = Locale.T("Loading audio...")
 		task.spawn(function()
 			local contentId, err = Assets.Resolve(t.Id, "audio")
 			if token ~= self._loadToken then return end
@@ -357,7 +358,7 @@ return function(container, opts)
 				renderTrack()
 				renderPlay()
 				if self.Library then
-					self.Library:Notify({ Title = "Could not load audio", Content = tostring(err), Type = "Error", Duration = 5 })
+					self.Library:Notify({ Title = Locale.T("Could not load audio"), Content = tostring(err), Type = "Error", Duration = 5 })
 				end
 			end
 		end)
@@ -413,7 +414,7 @@ return function(container, opts)
 		self.Tracks = {}
 		for _, t in ipairs(list or {}) do
 			local id = normalizeId(t.Id or t.SoundId)
-			if id then table.insert(self.Tracks, { Name = t.Name or "Track", Artist = t.Artist or "Unknown", Id = id }) end
+			if id then table.insert(self.Tracks, { Name = t.Name or Locale.T("Track"), Artist = t.Artist or Locale.T("Unknown"), Id = id }) end
 		end
 		self.Index = 0
 		buildRows()

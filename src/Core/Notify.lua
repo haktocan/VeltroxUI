@@ -98,6 +98,7 @@ function Notify.Send(opts)
 	})
 	Util.Corner(16, card)
 	Util.Stroke(card, "Stroke", 0.9)
+	Util.NativeShadow(card, { Transparency = 0.6, Blur = 18, Y = 6 })
 	-- holidays: a small corner picture and a string of lights on the card
 	local festive = Seasonal.NotifyStyle()
 	if festive then Seasonal.Safe(Seasonal.DecorateCard, card, nil, festive, { Scale = 0.7, HatOffset = Vector2.new(2, 7), Corner = 16 }) end

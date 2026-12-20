@@ -17,6 +17,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Assets = require("Core/Assets")
@@ -150,7 +151,7 @@ local function defaultCheck(status, body, json)
 	end
 	local b = trim(body):lower()
 	if b == "true" or b == "valid" or b == "ok" or b == "success" or b == "1" then return true end
-	return false, (status and status >= 400) and ("Key server error (" .. status .. ")") or nil
+	return false, (status and status >= 400) and Locale.T("Key server error (%s)", status) or nil
 end
 
 KeySystem.Providers = {
@@ -159,12 +160,12 @@ KeySystem.Providers = {
 
 local function apiCheck(api, key)
 	local status, body = httpCall(api, key)
-	if not status then return false, "Could not reach the key server" end
+	if not status then return false, Locale.T("Could not reach the key server") end
 	local okJson, json = pcall(HttpService.JSONDecode, HttpService, body)
 	if not okJson then json = nil end
 	if type(api.Check) == "function" then
 		local ok, res, msg = pcall(api.Check, { StatusCode = status, Body = body }, json)
-		if not ok then return false, "Key check failed: " .. tostring(res) end
+		if not ok then return false, Locale.T("Key check failed: %s", tostring(res)) end
 		return res == true, msg
 	end
 	return defaultCheck(status, body, json)
@@ -174,12 +175,12 @@ KeySystem.Request = httpCall
 -- returns valid:boolean, message:string?
 function KeySystem.Check(opts, key)
 	key = trim(key)
-	if key == "" then return false, "Enter a key first" end
+	if key == "" then return false, Locale.T("Enter a key first") end
 	if type(opts.Validate) == "function" then
 		local ok, res, msg = pcall(opts.Validate, key)
-		if not ok then return false, "Key check failed: " .. tostring(res) end
+		if not ok then return false, Locale.T("Key check failed: %s", tostring(res)) end
 		if res then return true, msg end
-		if opts.Key == nil and opts.KeyURL == nil and opts.API == nil and opts.Provider == nil then return false, msg or "Invalid key" end
+		if opts.Key == nil and opts.KeyURL == nil and opts.API == nil and opts.Provider == nil then return false, msg or Locale.T("Invalid key") end
 	end
 	local provider = type(opts.Provider) == "string" and opts.Provider:lower():gsub("[%s%.%-_]", "") or nil
 	local api = opts.API or (provider and KeySystem.Providers[provider])
@@ -199,9 +200,9 @@ function KeySystem.Check(opts, key)
 	if opts.KeyURL then
 		local list = fetchKeys(opts.KeyURL)
 		if list and list[key] then return true end
-		if not list and not api then return false, "Could not reach the key server" end
+		if not list and not api then return false, Locale.T("Could not reach the key server") end
 	end
-	return false, apiMsg or "Invalid key"
+	return false, apiMsg or Locale.T("Invalid key")
 end
 
 local function copy(text)
@@ -264,6 +265,7 @@ function KeySystem.Prompt(gui, opts)
 	})
 	Util.Corner(20, card)
 	Util.Stroke(card, "Stroke", 0.88)
+	Util.NativeShadow(card, { Transparency = 0.45, Blur = 32, Y = 12 })
 	local scale = Util.New("UIScale", { Scale = 0.9, Parent = card })
 	-- soft accent wash at the top of the card
 	local glow = Util.New("Frame", {
@@ -300,11 +302,11 @@ function KeySystem.Prompt(gui, opts)
 		})
 	end
 	Util.Label({
-		Text = tostring(opts.Title or "Key System"), TextSize = 19, Weight = Enum.FontWeight.Bold,
+		Text = opts.Title and tostring(opts.Title) or Locale.T("Key System"), TextSize = 19, Weight = Enum.FontWeight.Bold,
 		Position = UDim2.fromOffset(60, 2), Size = UDim2.new(1, -100, 0, 24), Parent = header,
 	})
 	Util.Label({
-		Text = tostring(opts.Subtitle or "Enter your key to continue"), TextSize = 13, Color = "SubText",
+		Text = opts.Subtitle and tostring(opts.Subtitle) or Locale.T("Enter your key to continue"), TextSize = 13, Color = "SubText",
 		Position = UDim2.fromOffset(60, 26), Size = UDim2.new(1, -100, 0, 18), TextTruncate = Enum.TextTruncate.AtEnd, Parent = header,
 	})
 	local closeBtn = Util.New("TextButton", {
@@ -337,7 +339,7 @@ function KeySystem.Prompt(gui, opts)
 	local fieldStroke = Util.Stroke(field, "Stroke", 0.88, 1.2)
 	Icons.Create("key", { Size = 17, Color = "SubText", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0), Parent = field })
 	local box = Util.New("TextBox", {
-		Text = "", PlaceholderText = tostring(opts.Placeholder or "Paste your key here..."), ClearTextOnFocus = false,
+		Text = "", PlaceholderText = opts.Placeholder and tostring(opts.Placeholder) or Locale.T("Paste your key here..."), ClearTextOnFocus = false,
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -54, 1, 0),
 		FontFace = Util.Font(Enum.FontWeight.Medium), TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
@@ -367,9 +369,9 @@ function KeySystem.Prompt(gui, opts)
 		FillDirection = Enum.FillDirection.Horizontal, Parent = row,
 	})
 	local buttons = {}
-	if opts.GetKeyLink then table.insert(buttons, { "Get Key", "link", false, "getkey" }) end
+	if opts.GetKeyLink then table.insert(buttons, { Locale.T("Get Key"), "link", false, "getkey" }) end
 	if opts.Discord then table.insert(buttons, { "Discord", "message-circle", false, "discord" }) end
-	table.insert(buttons, { "Verify", "shield-check", true, "verify" })
+	table.insert(buttons, { Locale.T("Verify"), "shield-check", true, "verify" })
 	local n = #buttons
 	grid.CellSize = UDim2.new(1 / n, -math.ceil(8 * (n - 1) / n), 0, 38)
 	local made = {}
@@ -407,14 +409,14 @@ function KeySystem.Prompt(gui, opts)
 		if busy or finished then return end
 		busy = true
 		local key = trim(box.Text)
-		setStatus("Checking key...", "SubText")
-		made.verify.Label.Text = "Checking..."
+		setStatus(Locale.T("Checking key..."), "SubText")
+		made.verify.Label.Text = Locale.T("Checking...")
 		local ok, msg = KeySystem.Check(opts, key)
-		made.verify.Label.Text = "Verify"
+		made.verify.Label.Text = Locale.T("Verify")
 		busy = false
 		if finished then return end
 		if ok then
-			setStatus(msg or "Key accepted. Welcome!", "Success")
+			setStatus(msg or Locale.T("Key accepted. Welcome!"), "Success")
 			setStroke("Success", 0.1)
 			if opts.SaveKey then KeySystem.Save(opts, key) end
 			if type(opts.OnSuccess) == "function" then task.spawn(opts.OnSuccess, key) end
@@ -426,10 +428,10 @@ function KeySystem.Prompt(gui, opts)
 			if type(opts.OnFail) == "function" then task.spawn(opts.OnFail, key, msg) end
 			local max = tonumber(opts.MaxAttempts)
 			if max and attempts >= max then
-				setStatus("Too many wrong keys.", "Danger")
+				setStatus(Locale.T("Too many wrong keys."), "Danger")
 				task.delay(1.2, finish, false)
 			else
-				setStatus(msg or "Invalid key", "Danger")
+				setStatus(msg or Locale.T("Invalid key"), "Danger")
 			end
 		end
 	end
@@ -438,13 +440,13 @@ function KeySystem.Prompt(gui, opts)
 	box.FocusLost:Connect(function(enter) if enter then verify() end end)
 	if made.getkey then
 		made.getkey.Button.MouseButton1Click:Connect(function()
-			if copy(opts.GetKeyLink) then setStatus("Key link copied to clipboard.", "Accent")
+			if copy(opts.GetKeyLink) then setStatus(Locale.T("Key link copied to clipboard."), "Accent")
 			else setStatus(tostring(opts.GetKeyLink), "Accent") end
 		end)
 	end
 	if made.discord then
 		made.discord.Button.MouseButton1Click:Connect(function()
-			if copy(opts.Discord) then setStatus("Discord invite copied to clipboard.", "Accent")
+			if copy(opts.Discord) then setStatus(Locale.T("Discord invite copied to clipboard."), "Accent")
 			else setStatus(tostring(opts.Discord), "Accent") end
 		end)
 	end

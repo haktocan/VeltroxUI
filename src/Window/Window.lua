@@ -9,6 +9,8 @@ local Icons = require("Core/Icons")
 local Config = require("Core/Config")
 local Assets = require("Core/Assets")
 local Container = require("Elements/Container")
+local Locale = require("Core/Locale")
+local HttpService = game:GetService("HttpService")
 
 local UIS = Util.Services.UserInputService
 local RunService = Util.Services.RunService
@@ -37,13 +39,19 @@ end
 function Tab:Select() self.Window:SelectTab(self) end
 function Tab:SetTitle(t)
 	self.Title = t
-	self.TitleLabel.Text = tostring(t)
+	self.TitleLabel.Text = Locale.For(self)(t)
+end
+-- search finds the words the player sees (in their language) and the original ones
+local function shows(obj, q)
+	if obj.Title and tostring(obj.Title):lower():find(q, 1, true) then return true end
+	local label = obj.TitleLabel
+	return typeof(label) == "Instance" and label.Text:lower():find(q, 1, true) ~= nil
 end
 function Tab:Matches(q)
 	if q == "" then return true end
-	if self.Title:lower():find(q, 1, true) then return true end
+	if shows(self, q) then return true end
 	for _, el in ipairs(self.SearchIndex) do
-		if el.Title and tostring(el.Title):lower():find(q, 1, true) then return true end
+		if shows(el, q) then return true end
 	end
 	return false
 end
@@ -108,11 +116,12 @@ local function createTab(window, parentList, opts, category)
 		end
 	end
 	tab.TitleLabel = Util.Label({
-		Text = tab.Title, TextSize = 15, Color = "SubText", Weight = Enum.FontWeight.Medium,
+		Text = Locale.U(tab.Title), TextSize = 15, Color = "SubText", Weight = Enum.FontWeight.Medium,
 		Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -(x + 8), 1, 0), TextTruncate = Enum.TextTruncate.AtEnd, Parent = btn,
 	})
 	tab.TabButton = btn
 	tab.Stroke = stroke
+	Locale.Track(tab)
 
 	-- page
 	local page = Util.New("ScrollingFrame", {
@@ -145,7 +154,7 @@ local function createTab(window, parentList, opts, category)
 	end)
 	btn.MouseButton1Click:Connect(function()
 		if tab.Locked then
-			window.Library:Notify({ Title = tab.Title, Content = tab.LockMessage or "This tab is locked.", Type = "Warning", Icon = "lock", Duration = 3 })
+			window.Library:Notify({ Title = tab.TitleLabel.Text, Content = tab.LockMessage or Locale.T("This tab is locked."), Type = "Warning", Icon = "lock", Duration = 3 })
 			return
 		end
 		if window.CurrentTab ~= tab then Sounds.PlayUI("Tab") end
@@ -208,17 +217,21 @@ function Window.new(library, opts)
 	local uiScale = Util.New("UIScale", { Scale = 0.94, Parent = main })
 	self.UIScale = uiScale
 
-	-- soft shadow (sibling below the background so it never tints the window)
-	Util.New("ImageLabel", {
-		Name = "Shadow", BackgroundTransparency = 1, Image = "rbxassetid://6014261993",
-		ImageColor3 = Color3.new(0, 0, 0), ImageTransparency = 0.5, ScaleType = Enum.ScaleType.Slice,
-		SliceCenter = Rect.new(49, 49, 450, 450), AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 70, 1, 70), ZIndex = 0, Parent = main,
-	})
 	local bg = Util.New("Frame", {
 		Name = "Background", Size = UDim2.fromScale(1, 1), ZIndex = 1,
 		ThemeTag = { BackgroundColor3 = "Background" }, Parent = main,
 	})
+	-- soft shadow: Roblox's own where the client has it (it follows the rounded corners and the
+	-- minimized bar), else a picture below the background so it never tints the window
+	self.Shadow = Util.NativeShadow(bg, { Transparency = 0.42, Blur = 32, Y = 12 })
+	if not self.Shadow then
+		self.Shadow = Util.New("ImageLabel", {
+			Name = "Shadow", BackgroundTransparency = 1, Image = "rbxassetid://6014261993",
+			ImageColor3 = Color3.new(0, 0, 0), ImageTransparency = 0.5, ScaleType = Enum.ScaleType.Slice,
+			SliceCenter = Rect.new(49, 49, 450, 450), AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 70, 1, 70), ZIndex = 0, Parent = main,
+		})
+	end
 	Util.Corner(18, bg)
 	Util.Stroke(bg, "Stroke", 0.9)
 	-- optional background image (window option or the theme's BackgroundImage)
@@ -318,7 +331,7 @@ function Window.new(library, opts)
 	Icons.Create("search", { Size = 18, Color = "SubText", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), Parent = search })
 	local searchBox = Util.New("TextBox", {
 		BackgroundTransparency = 1, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -48, 1, 0), Text = "",
-		PlaceholderText = "Search", ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 15,
+		ClearTextOnFocus = false, FontFace = Util.Font(), TextSize = 15,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "SubText" }, Parent = search,
 	})
@@ -389,12 +402,17 @@ function Window.new(library, opts)
 	Util.Padding(opener, 0, 16, 0, 12)
 	Util.List(opener, 8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
 	Icons.Create(opts.Icon or "zap", { Size = 18, Color = "Accent", Parent = opener })
-	Util.Label({
-		Text = "Open " .. tostring(self.Title), TextSize = 14, Weight = Enum.FontWeight.SemiBold,
+	local openLabel = Util.Label({
+		TextSize = 14, Weight = Enum.FontWeight.SemiBold,
 		AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, Parent = opener,
 	})
+	Locale.Bind(openLabel, "Text", "Open %s", Locale.U(self.Title))
 	local openerMoved = false
-	for _, c in ipairs(Util.MakeDraggable(opener, opener, function() openerMoved = true end)) do table.insert(self.Connections, c) end
+	Locale.Bind(searchBox, "PlaceholderText", "Search")
+	for _, c in ipairs(Util.MakeDraggable(opener, opener, function(pos)
+		openerMoved = true
+		self:_savePosition("Open", pos)
+	end)) do table.insert(self.Connections, c) end
 	opener.MouseButton1Down:Connect(function() openerMoved = false end)
 	opener.MouseButton1Click:Connect(function()
 		if not openerMoved then self:Open() end
@@ -418,6 +436,7 @@ function Window.new(library, opts)
 	-- Config manager
 	local cfg = type(opts.Config) == "table" and opts.Config or {}
 	self.ConfigManager = Config.new(library, cfg.Folder or opts.Folder or tostring(self.Title):gsub("[^%w%-%_ ]", ""))
+	self:_restorePosition("Open", opener)
 
 	-- background image: window option first, theme image as fallback
 	self._userBackground = opts.Background
@@ -630,7 +649,7 @@ function Window:_intro(intro, opts)
 	})
 	local steps = intro.Steps
 	if type(steps) ~= "table" or #steps == 0 then
-		steps = { intro.Subtitle or "Preparing interface", "Loading assets", "Applying theme", "Almost ready" }
+		steps = { intro.Subtitle or Locale.T("Preparing interface"), Locale.T("Loading assets"), Locale.T("Applying theme"), Locale.T("Almost ready") }
 	end
 	local status = Util.Label({
 		Text = tostring(steps[1]), TextSize = 14, Color = "SubText",
@@ -717,6 +736,7 @@ function Window:Dialog(opts)
 	})
 	Util.Corner(18, card)
 	Util.Stroke(card, "Stroke", 0.88)
+	Util.NativeShadow(card, { Transparency = 0.5, Blur = 28, Y = 10 })
 	local scale = Util.New("UIScale", { Scale = 0.9, Parent = card })
 	Util.Padding(card, 20, 20, 18, 20)
 	Util.List(card, 12)
@@ -736,7 +756,7 @@ function Window:Dialog(opts)
 		x = 48
 	end
 	Util.Label({
-		Text = tostring(opts.Title or "Are you sure?"), TextSize = 18, Weight = Enum.FontWeight.Bold,
+		Text = opts.Title and tostring(opts.Title) or Locale.T("Are you sure?"), TextSize = 18, Weight = Enum.FontWeight.Bold,
 		Position = UDim2.fromOffset(x, 0), Size = UDim2.new(1, -x, 1, 0), ZIndex = 52, Parent = head,
 	})
 	if opts.Content then
@@ -773,7 +793,7 @@ function Window:Dialog(opts)
 		Util.List(c, 6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center)
 		if b.Icon then Icons.Create(b.Icon, { Size = 15, Color = fgKey, ZIndex = 54, Parent = c }) end
 		Util.Label({
-			Text = tostring(b.Title or "OK"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = fgKey,
+			Text = b.Title and tostring(b.Title) or Locale.T("OK"), TextSize = 14, Weight = Enum.FontWeight.SemiBold, Color = fgKey,
 			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = 2, ZIndex = 54, Parent = c,
 		})
 		btn.MouseButton1Click:Connect(function()
@@ -815,7 +835,7 @@ function Window:_buildProfile(sidebar, popts)
 	Util.New("UIStroke", { Thickness = 2, ThemeTag = { Color = "Element" }, Parent = statusDot })
 
 	local anonymous = popts.Anonymous == true
-	local display = anonymous and "Anonymous" or (lp and lp.DisplayName or "Player")
+	local display = anonymous and Locale.T("Anonymous") or (lp and lp.DisplayName or Locale.T("Player"))
 	local username = anonymous and "@hidden" or ("@" .. (lp and lp.Name or "player"))
 
 	local texts = Util.New("Frame", {
@@ -833,15 +853,17 @@ function Window:_buildProfile(sidebar, popts)
 		Size = UDim2.new(0, 0, 1, 0), Parent = sub,
 	})
 	self.ProfileStatus = Util.Label({
-		Text = tostring(popts.Status or "Online"), TextSize = 12, Weight = Enum.FontWeight.SemiBold,
+		Text = popts.Status and tostring(popts.Status) or "", TextSize = 12, Weight = Enum.FontWeight.SemiBold,
 		Color = popts.StatusColor or "Success", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0),
 		LayoutOrder = 2, Parent = sub,
 	})
+	if not popts.Status then Locale.Bind(self.ProfileStatus, "Text", "Online") end
 	self.ProfileCard = card
 end
 
 function Window:SetStatus(text, colorKey)
 	if self.ProfileStatus then
+		Locale.Unbind(self.ProfileStatus, "Text")
 		self.ProfileStatus.Text = tostring(text)
 		if colorKey then Theme.Bind(self.ProfileStatus, { TextColor3 = colorKey }) end
 	end
@@ -995,8 +1017,8 @@ function Window:Close()
 	end)
 	self.Opener.Visible = true
 	self.Library:Notify({
-		Title = tostring(self.Title) .. " hidden",
-		Content = "Press " .. self.ToggleKey.Name .. " or use the Open button to restore.",
+		Title = Locale.T("%s hidden", Locale.U(self.Title)),
+		Content = Locale.T("Press %s or use the Open button to restore.", Util.ShortKey(self.ToggleKey.Name)),
 		Icon = "eye-off", Duration = 4,
 	})
 end
@@ -1135,7 +1157,8 @@ function Window:Watermark(opts)
 		end
 	end)
 	local themeConn = Theme.OnChanged(function() sub = Theme.Get("SubText"):ToHex() end)
-	local drags = Util.MakeDraggable(bar, bar)
+	local drags = Util.MakeDraggable(bar, bar, function(pos) self:_savePosition("Watermark", pos) end)
+	self:_restorePosition("Watermark", bar)
 	function wm:SetText(t) text = tostring(t) end
 	function wm:SetVisible(v) bar.Visible = v and true or false end
 	local owner = self
@@ -1156,7 +1179,55 @@ end
 function Window:KeybindList(opts)
 	if self._keyList then self._keyList:Destroy() end
 	if opts == false then return nil end
+	-- phones and tablets without a keyboard have no keys to list (Mobile = true shows it anyway)
+	if Util.IsMobile() and not (type(opts) == "table" and opts.Mobile) then return nil end
 	return require("Window/KeyList")(self, opts)
+end
+
+-- Spots players drag things to (the open button, the watermark, the keybind list) come back the
+-- next time, saved in <Config.Folder>/positions.json.
+function Window:_positions()
+	if self._posCache then return self._posCache end
+	local data = {}
+	local path = (self.ConfigManager and self.ConfigManager.Folder or "VeltroxUI") .. "/positions.json"
+	local raw = Config.FS.Read(path)
+	if type(raw) == "string" and raw ~= "" then
+		local ok, t = pcall(HttpService.JSONDecode, HttpService, raw)
+		if ok and type(t) == "table" then data = t end
+	end
+	self._posCache = { Path = path, Data = data }
+	return self._posCache
+end
+
+function Window:_restorePosition(name, frame)
+	local ok, cache = pcall(self._positions, self)
+	local p = ok and cache.Data[name]
+	if type(p) ~= "table" or #p ~= 4 then return end
+	local old = frame.Position
+	frame.Position = UDim2.new(tonumber(p[1]) or 0, tonumber(p[2]) or 0, tonumber(p[3]) or 0, tonumber(p[4]) or 0)
+	-- on a smaller screen than last time it may be off screen: then back to the usual spot
+	task.defer(function()
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize
+		if not vp or not frame.Parent then return end
+		local a, s = frame.AbsolutePosition, frame.AbsoluteSize
+		if a.X + s.X * 0.5 < 0 or a.Y + s.Y * 0.5 < 0 or a.X + s.X * 0.5 > vp.X or a.Y + s.Y * 0.5 > vp.Y then
+			frame.Position = old
+		end
+	end)
+end
+
+function Window:_savePosition(name, pos)
+	if not self.ConfigManager then return end
+	local cache = self:_positions()
+	cache.Data[name] = { pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset }
+	if cache.Queued then return end
+	cache.Queued = true
+	task.delay(0.6, function()
+		cache.Queued = false
+		local ok, json = pcall(HttpService.JSONEncode, HttpService, cache.Data)
+		if ok then Config.FS.Write(cache.Path, json) end
+	end)
 end
 
 function Window:SetTitle(t)

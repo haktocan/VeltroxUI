@@ -2,6 +2,7 @@
 -- opts: Title, Desc, Icon, Placeholder, Default, Numeric, MultiLine, Live, ClearOnFocus, MaxLength, Flag, Callback
 
 local Util = require("Core/Util")
+local Locale = require("Core/Locale")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
 
@@ -40,7 +41,7 @@ return function(container, opts)
 		Size = multiLine and UDim2.new(1, -leftPad - 10, 0, 0) or UDim2.new(1, -leftPad - 10, 1, 0),
 		AutomaticSize = multiLine and Enum.AutomaticSize.Y or Enum.AutomaticSize.None,
 		Text = self.Value,
-		PlaceholderText = opts.Placeholder or "Type here...",
+		PlaceholderText = opts.Placeholder or Locale.T("Type here..."),
 		ClearTextOnFocus = opts.ClearOnFocus == true,
 		MultiLine = multiLine,
 		TextWrapped = multiLine,

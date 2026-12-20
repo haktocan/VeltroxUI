@@ -12,6 +12,7 @@ local Sounds = require("Core/Sounds")
 local Theme = require("Core/Theme")
 local Icons = require("Core/Icons")
 local Base = require("Elements/Base")
+local Locale = require("Core/Locale")
 
 local Players = game:GetService("Players")
 
@@ -86,10 +87,11 @@ return function(container, opts)
 		Icons.Create("search", { Size = 14, Color = "Placeholder", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = sb })
 		searchBox = Util.New("TextBox", {
 			BackgroundTransparency = 1, Position = UDim2.fromOffset(32, 0), Size = UDim2.new(1, -40, 1, 0),
-			Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, FontFace = Util.Font(),
+			Text = "", ClearTextOnFocus = false, FontFace = Util.Font(),
 			TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left,
 			ThemeTag = { TextColor3 = "Text", PlaceholderColor3 = "Placeholder" }, Parent = sb,
 		})
+		Locale.Bind(searchBox, "PlaceholderText", "Search...")
 	end
 
 	local list = Util.New("ScrollingFrame", {
@@ -110,12 +112,27 @@ return function(container, opts)
 		return self.Value == name
 	end
 
+	-- the text a value shows: its Label (else the value) in the player's language; player and team
+	-- lists show the plain name
+	local function shownOf(name)
+		if special then return name end
+		local tr = Locale.For(self)
+		for _, v in ipairs(self.Values) do
+			if titleOf(v) == name then
+				return tr(type(v) == "table" and v.Label and tostring(v.Label) or name)
+			end
+		end
+		return tr(name)
+	end
+
 	local function displayText()
 		if multi then
-			if #self.Value == 0 then return "None" end
-			return table.concat(self.Value, ", ")
+			if #self.Value == 0 then return Locale.T("None") end
+			local shown = {}
+			for i, v in ipairs(self.Value) do shown[i] = shownOf(v) end
+			return table.concat(shown, ", ")
 		end
-		return self.Value ~= nil and tostring(self.Value) or "Select..."
+		return self.Value ~= nil and shownOf(tostring(self.Value)) or Locale.T("Select...")
 	end
 
 	local function renderRows()
@@ -178,6 +195,7 @@ return function(container, opts)
 			Util.Corner(8, frame)
 			local x = 10
 			local shown = type(v) == "table" and v.Label and tostring(v.Label) or name
+			if not special then shown = Locale.For(self)(shown) end
 			if type(v) == "table" and v.Image then
 				local pic = Util.New("ImageLabel", {
 					Image = tostring(v.Image), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 6, 0.5, 0),
@@ -278,6 +296,12 @@ return function(container, opts)
 	end
 
 	build()
+
+	-- a new language: the rows and the pill show the new words
+	function self:_localize()
+		build()
+		applySearch()
+	end
 
 	if searchBox then
 		table.insert(self.Connections, searchBox:GetPropertyChangedSignal("Text"):Connect(function()

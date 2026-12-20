@@ -3,7 +3,7 @@ local function loadVeltrox()
 	if isfile and readfile and isfile("VeltroxUI/main.lua") then
 		return loadstring(readfile("VeltroxUI/main.lua"))()
 	end
-	return loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.lua"))()
+	return loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.min.lua"))()
 end
 
 local VeltroxUI = loadVeltrox()
@@ -260,7 +260,7 @@ local ExtrasTab = Elements:Tab({ Title = "Extras", Icon = "sparkles", IconColor 
 ExtrasTab:Code({
 	Title = "Load VeltroxUI",
 	Code = [[
-local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.lua"))()
+local VeltroxUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/main.min.lua"))()
 
 local Window = VeltroxUI:CreateWindow({ Title = "My Hub", Icon = "zap" })
 local Main = Window:Tab({ Title = "Main", Icon = "home" })

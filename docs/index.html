@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VeltroxUI: Roblox UI library docs and theme builder</title>
+<meta name="description" content="VeltroxUI is a modern UI library for Roblox scripts: windows, tabs, every element, a key system, themes, 11 languages and holiday decorations. Docs and a live theme builder.">
+<link rel="icon" href="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/veltrox-emblem.png">
+<style>
+:root {
+	--bg: #0d0d10; --panel: #15151a; --panel2: #1c1c22; --line: rgba(255,255,255,.08);
+	--text: #ececf2; --sub: #9a9aa8; --accent: #3ed6e8; --accent-ink: #0a1216;
+	--radius: 14px; --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 system-ui, "Segoe UI", Roboto, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code { font-family: var(--mono); font-size: .92em; background: var(--panel2); padding: 1px 6px; border-radius: 6px; }
+h2 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.01em; }
+h3 { font-size: 17px; margin: 22px 0 8px; }
+p { margin: 0 0 12px; color: var(--sub); }
+p strong, li strong { color: var(--text); }
+
+/* top bar */
+.nav { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 22px; padding: 12px 28px;
+	background: rgba(13,13,16,.82); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.nav .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); font-size: 16px; }
+.nav .brand img { width: 26px; height: 26px; }
+.nav .links { display: flex; gap: 18px; flex-wrap: wrap; }
+.nav .links a { color: var(--sub); font-size: 14px; }
+.nav .links a:hover { color: var(--text); text-decoration: none; }
+.nav .gh { margin-left: auto; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font-size: 14px; white-space: nowrap; }
+.nav .gh:hover { border-color: var(--accent); text-decoration: none; }
+
+main { max-width: 1120px; margin: 0 auto; padding: 0 28px 80px; }
+section { padding: 56px 0 8px; }
+.lead { font-size: 16px; max-width: 720px; }
+
+/* hero */
+.hero { padding: 64px 0 24px; display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; }
+.hero h1 { font-size: 46px; line-height: 1.08; margin: 10px 0 14px; letter-spacing: -.02em; }
+.hero h1 span { color: var(--accent); }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent); background: rgba(62,214,232,.1);
+	border: 1px solid rgba(62,214,232,.25); padding: 3px 10px; border-radius: 999px; }
+.hero img.shot { width: 100%; border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.facts { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 18px; color: var(--sub); font-size: 14px; }
+.facts b { color: var(--text); font-size: 18px; display: block; }
+
+/* code boxes */
+.code { position: relative; background: #101014; border: 1px solid var(--line); border-radius: 12px; margin: 10px 0 16px; }
+.code pre { margin: 0; padding: 16px 18px; overflow-x: auto; font: 13.5px/1.6 var(--mono); color: #d6d6e0; white-space: pre; }
+.code .copy { position: absolute; top: 8px; right: 8px; font: 600 12px system-ui, sans-serif; color: var(--text); background: var(--panel2);
+	border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+.code .copy:hover { border-color: var(--accent); }
+.tabs { display: flex; gap: 6px; margin-top: 18px; }
+.tabs button { font: 600 13px system-ui, sans-serif; color: var(--sub); background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.tabs button.on { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.k { color: #c792ea; } .s { color: #a5e075; } .c { color: #6b6b7b; } .n { color: #f78c6c; } .f { color: #82aaff; }
+
+/* elements */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-top: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.card h4 { margin: 0 0 4px; font-size: 15px; }
+.card p { margin: 0 0 8px; font-size: 13.5px; }
+.card code { display: block; white-space: pre-wrap; word-break: break-word; font-size: 12px; padding: 8px 10px; line-height: 1.5; }
+
+/* theme builder */
+.builder { display: grid; grid-template-columns: 320px 1fr; gap: 20px; margin-top: 18px; align-items: start; }
+.controls { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.controls label.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 13.5px; }
+.controls label.row span small { display: block; color: var(--sub); font-size: 11.5px; line-height: 1.3; }
+.controls .field { display: block; margin-bottom: 12px; font-size: 13px; color: var(--sub); }
+.controls .field input, .controls .field select { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font: 14px system-ui, sans-serif;
+	color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; }
+.controls h5 { margin: 14px 0 4px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--sub); }
+.swatch { display: flex; align-items: center; gap: 6px; }
+.swatch input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+.swatch input[type=text] { width: 78px; padding: 4px 6px; font: 12px var(--mono); color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+.btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+.btn { font: 600 13px system-ui, sans-serif; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.main { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.warn { font-size: 12.5px; color: #fabe3c; margin: 6px 0 0; min-height: 1em; }
+.stage { position: sticky; top: 76px; }
+.stagebg { position: relative; border-radius: 18px; padding: 30px 26px 92px; border: 1px solid var(--line);
+	background: radial-gradient(circle at 20% 10%, #3a4a5a 0, transparent 50%), linear-gradient(160deg, #6d7f8c, #2c3036 60%, #22262b); }
+
+/* the mock window: only theme colours, set from the builder */
+.win { position: relative; display: grid; grid-template-columns: 170px 1fr; grid-template-rows: 46px 1fr; height: 384px; max-width: 640px; margin: 0 auto;
+	background: var(--t-Background); border-radius: 18px; border: 1px solid var(--t-Stroke-a); box-shadow: 0 18px 40px var(--t-Shadow-a);
+	font: 12.5px/1.3 system-ui, "Segoe UI", sans-serif; color: var(--t-Text); overflow: hidden; }
+.win .top { grid-column: 1 / 3; display: flex; align-items: center; gap: 7px; padding: 0 16px; background: var(--t-Topbar); }
+.win .top i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.win .top b { margin-left: 10px; font-weight: 600; }
+.win .side { background: var(--t-Sidebar); padding: 4px 10px; display: flex; flex-direction: column; gap: 6px; }
+.win .search { background: var(--t-Element); color: var(--t-Placeholder); border-radius: 9px; padding: 8px 10px; margin-bottom: 4px; }
+.win .tab { padding: 8px 10px; border-radius: 9px; color: var(--t-SubText); display: flex; gap: 8px; align-items: center; }
+.win .tab.on { background: var(--t-Element); color: var(--t-Text); }
+.win .tab .ico { width: 12px; height: 12px; border-radius: 3px; border: 2px solid var(--t-Icon); }
+.win .tab.on .ico { border-color: var(--t-Accent); }
+.win .profile { margin-top: auto; display: flex; gap: 8px; align-items: center; background: var(--t-Section); border-radius: 10px; padding: 7px 8px; margin-bottom: 8px; }
+.win .profile .av { width: 24px; height: 24px; border-radius: 50%; background: var(--t-Toggle); }
+.win .profile small { display: block; color: var(--t-Success); font-size: 11px; }
+.win .content { background: var(--t-Content); margin: 0 10px 10px 0; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 7px; overflow: hidden; }
+.win .sec { background: var(--t-Section); border-radius: 11px; padding: 8px 10px; font-weight: 600; display: flex; justify-content: space-between; }
+.win .sec em { font-style: normal; font-size: 10px; font-weight: 700; color: var(--t-Background); background: var(--t-Highlight); border-radius: 5px; padding: 1px 6px; }
+.win .el { background: var(--t-Element); border-radius: 10px; padding: 9px 11px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.win .el:hover { background: var(--t-ElementHover); }
+.win .el small { display: block; color: var(--t-SubText); font-size: 11px; margin-top: 2px; }
+.win .tg { width: 34px; height: 19px; border-radius: 10px; background: var(--t-Accent); position: relative; flex: none; }
+.win .tg::after { content: ""; position: absolute; top: 3px; right: 3px; width: 13px; height: 13px; border-radius: 50%; background: var(--t-Knob); }
+.win .tg.off { background: var(--t-Toggle); }
+.win .tg.off::after { right: auto; left: 3px; }
+.win .sl { flex: 1; height: 5px; border-radius: 3px; background: var(--t-Toggle); position: relative; max-width: 180px; }
+.win .sl::before { content: ""; position: absolute; inset: 0 45% 0 0; background: var(--t-Accent); border-radius: 3px; }
+.win .sl::after { content: ""; position: absolute; left: 55%; top: -4px; width: 13px; height: 13px; border-radius: 50%; background: var(--t-Knob); transform: translateX(-50%); }
+.win .val { background: var(--t-Section); border-radius: 6px; padding: 2px 8px; font-size: 11px; }
+.win .pb { background: var(--t-Accent); color: var(--t-AccentText); border-radius: 8px; padding: 5px 12px; font-weight: 600; font-size: 11.5px; }
+.win .dd { background: var(--t-Section); color: var(--t-Text); border-radius: 7px; padding: 3px 9px; font-size: 11px; }
+.win .chips { display: flex; gap: 6px; }
+.win .chips span { font-size: 10.5px; font-weight: 600; border-radius: 6px; padding: 2px 8px; }
+.toast { position: absolute; right: 18px; bottom: 16px; width: 240px; background: var(--t-Notification); border: 1px solid var(--t-Stroke-a);
+	border-radius: 13px; padding: 10px 12px 12px; box-shadow: 0 10px 24px var(--t-Shadow-a); color: var(--t-Text); font: 12px/1.35 system-ui, sans-serif; }
+.toast b { display: block; }
+.toast small { color: var(--t-SubText); }
+.toast .bar { height: 3px; border-radius: 2px; background: var(--t-Accent); margin-top: 8px; width: 62%; }
+.out .code pre { max-height: 300px; }
+
+/* languages and holidays */
+.chips2 { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
+.chips2 span { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13.5px; }
+.chips2 span b { color: var(--accent); font-family: var(--mono); font-size: 12px; margin-right: 6px; }
+table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 14px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--sub); font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; }
+td code { white-space: nowrap; }
+footer { border-top: 1px solid var(--line); padding: 24px 28px; color: var(--sub); font-size: 13.5px; text-align: center; }
+
+@media (max-width: 900px) {
+	.hero, .builder { grid-template-columns: 1fr; }
+	.hero h1 { font-size: 36px; }
+	.stage { position: static; }
+	.nav .links { display: none; }
+	.win { grid-template-columns: 120px 1fr; }
+}
+</style>
+</head>
+<body>
+
+<nav class="nav">
+	<a class="brand" href="#top"><img src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/veltrox-emblem.png" alt="">VeltroxUI</a>
+	<div class="links">
+		<a href="#start">Quick start</a>
+		<a href="#elements">Elements</a>
+		<a href="#themes">Theme builder</a>
+		<a href="#languages">Languages</a>
+		<a href="#holidays">Holidays</a>
+	</div>
+	<a class="gh" href="https://github.com/haktocan/VeltroxUI">★ GitHub</a>
+</nav>
+
+<main id="top">
+	<div class="hero">
+		<div>
+			<span class="badge" id="ver">v1</span>
+			<h1>A clean, fast <span>Roblox UI</span> for your script hub</h1>
+			<p class="lead">Windows, tabs and every element you need, a key system, 13 themes, 11 languages and holiday
+				decorations. One line to load, works on PC, phone and tablet.</p>
+			<div class="facts">
+				<div><b id="nThemes">13</b>themes</div>
+				<div><b id="nLangs">11</b>languages</div>
+				<div><b>8</b>holidays</div>
+				<div><b>MIT</b>license</div>
+			</div>
+		</div>
+		<img class="shot" src="https://raw.githubusercontent.com/haktocan/VeltroxUI/main/assets/screenshots/home.png" alt="A VeltroxUI window">
+	</div>
+
+	<section id="start">
+		<h2>Quick start</h2>
+		<p class="lead">Load the library, make a window, add a tab and put elements on it. The small build is the same code
+			with spaces and comments taken out, so it downloads faster.</p>
+		<div class="tabs" id="buildTabs">
+			<button class="on" data-file="main.min.lua">Small build</button>
+			<button data-file="main.lua">Readable build</button>
+		</div>
+		<div class="code"><button class="copy">Copy</button><pre id="loadLine"></pre></div>
+		<div class="code"><button class="copy">Copy</button><pre><span class="k">local</span> Window = VeltroxUI:<span class="f">CreateWindow</span>({
+	Title = <span class="s">"My Hub"</span>,
+	Icon = <span class="s">"zap"</span>,
+	Theme = <span class="s">"Dark"</span>,
+	ToggleKey = Enum.KeyCode.RightShift,
+})
+
+<span class="k">local</span> Main = Window:<span class="f">Tab</span>({ Title = <span class="s">"Main"</span>, Icon = <span class="s">"home"</span> })
+
+Main:<span class="f">Toggle</span>({
+	Title = <span class="s">"Auto Farm"</span>,
+	Flag = <span class="s">"AutoFarm"</span>,          <span class="c">-- saved in configs</span>
+	Keybind = <span class="s">"G"</span>,               <span class="c">-- press G to flip it</span>
+	Callback = <span class="k">function</span>(on) <span class="f">print</span>(<span class="s">"Auto farm:"</span>, on) <span class="k">end</span>,
+})
+
+Main:<span class="f">Slider</span>({ Title = <span class="s">"WalkSpeed"</span>, Min = <span class="n">16</span>, Max = <span class="n">200</span>, Default = <span class="n">16</span>,
+	Callback = <span class="k">function</span>(v) <span class="k">end</span> })
+
+Window:<span class="f">SettingsTab</span>()               <span class="c">-- themes, language, configs, keybinds: one line</span></pre></div>
+		<p>Want to see everything at once? Run the showcase hub:
+			<code>loadstring(game:HttpGet("https://raw.githubusercontent.com/haktocan/VeltroxUI/main/Example.lua"))()</code></p>
+	</section>
+
+	<section id="elements">
+		<h2>Elements</h2>
+		<p class="lead">Every element takes a table of options and returns an object you can change later. Put them on a
+			tab, a <code>Section</code> or a <code>Group</code>. The <a href="https://github.com/haktocan/VeltroxUI#-elements">README</a> lists every option.</p>
+		<div class="grid" id="elementGrid"></div>
+	</section>
+
+	<section id="themes">
+		<h2>Theme builder</h2>
+		<p class="lead">Pick colours and watch the window change. When it looks right, copy the code into your script.
+			Start from a built-in theme, or make a whole palette from one colour.</p>
+		<div class="builder">
+			<div class="controls">
+				<label class="field">Theme name<input id="themeName" value="My Theme" maxlength="40"></label>
+				<label class="field">Start from<select id="preset"></select></label>
+				<div class="btnrow">
+					<label class="btn" style="display:flex;align-items:center;gap:6px">From one colour
+						<input type="color" id="seed" value="#8b5cf6" style="width:22px;height:18px;border:0;padding:0;background:none"></label>
+					<button class="btn" id="shuffle">Surprise me</button>
+				</div>
+				<div id="swatches"></div>
+				<p class="warn" id="contrast"></p>
+			</div>
+			<div class="stage">
+				<div class="stagebg">
+					<div class="win" id="win">
+						<div class="top"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><b id="winTitle">My Hub</b></div>
+						<div class="side">
+							<div class="search">Search</div>
+							<div class="tab on"><span class="ico"></span>Main</div>
+							<div class="tab"><span class="ico"></span>Player</div>
+							<div class="tab"><span class="ico"></span>Settings</div>
+							<div class="profile"><span class="av"></span><div>Player<small>Online</small></div></div>
+						</div>
+						<div class="content">
+							<div class="sec">Movement <em>NEW</em></div>
+							<div class="el"><div>Fly<small>Hold space to go up</small></div><span class="tg"></span></div>
+							<div class="el"><div>Noclip</div><span class="tg off"></span></div>
+							<div class="el"><div>WalkSpeed</div><span class="sl"></span><span class="val">110</span></div>
+							<div class="el"><div>Weapon</div><span class="dd">Sword ▾</span></div>
+							<div class="el"><div>Teleport to spawn</div><span class="pb">Run</span></div>
+							<div class="chips"><span class="c-ok">Success</span><span class="c-warn">Warning</span><span class="c-bad">Danger</span></div>
+						</div>
+					</div>
+					<div class="toast" id="toast"><b>Saved</b><small>Your config was saved.</small><div class="bar"></div></div>
+				</div>
+				<div class="out">
+					<div class="btnrow" style="margin-top:14px">
+						<button class="btn main" id="copyTheme">Copy Lua</button>
+						<button class="btn" id="shareTheme">Copy share link</button>
+						<label class="btn" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="onlyChanged"> Only colours that differ from Dark</label>
+					</div>
+					<div class="code"><pre id="luaOut"></pre></div>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<section id="languages">
+		<h2>Languages</h2>
+		<p class="lead">The library's own text (settings page, key screen, dialogs, notices) shows in the player's Roblox
+			language, and changes live from the settings page. Your own titles stay as you wrote them unless you add
+			translations for them.</p>
+		<div class="chips2" id="langs"></div>
+		<div class="code"><button class="copy">Copy</button><pre>VeltroxUI:<span class="f">CreateWindow</span>({ Title = <span class="s">"My Hub"</span>, Language = <span class="s">"Auto"</span> })   <span class="c">-- or "tr", "es", ...</span>
+
+<span class="c">-- your own text, in any language (a new code adds a language)</span>
+VeltroxUI:<span class="f">AddTranslations</span>(<span class="s">"tr"</span>, {
+	[<span class="s">"Main"</span>] = <span class="s">"Ana"</span>,
+	[<span class="s">"Auto Farm"</span>] = <span class="s">"Otomatik Kasma"</span>,
+})
+VeltroxUI:<span class="f">SetLanguage</span>(<span class="s">"tr"</span>)
+<span class="f">print</span>(VeltroxUI:<span class="f">T</span>(<span class="s">"Auto Farm"</span>))   <span class="c">--&gt; Otomatik Kasma</span></pre></div>
+	</section>
+
+	<section id="holidays">
+		<h2>Holiday decorations</h2>
+		<p class="lead">With <code>Decorations = "Auto"</code> (the default) the window dresses up by itself on these days:
+			lights along the top, a picture on each corner and something falling. Players can turn it off or pick one on
+			the settings page. Set <code>Decorations = false</code> to never show any.</p>
+		<table>
+			<thead><tr><th>Holiday</th><th>Name in code</th><th>When</th><th>Next</th></tr></thead>
+			<tbody id="holidayRows"></tbody>
+		</table>
+	</section>
+</main>
+
+<footer>
+	VeltroxUI is free and open source (MIT). <a href="https://github.com/haktocan/VeltroxUI">Source on GitHub</a> ·
+	<a href="https://github.com/haktocan/VeltroxUI/blob/main/CHANGELOG.md">Changelog</a> ·
+	<a href="https://github.com/haktocan/VeltroxUI/issues">Report a bug</a>
+</footer>
+
+<script src="data.js"></script>
+<script>
+(function () {
+	const V = window.VELTROX || { version: "?", keys: [], order: ["Dark"], themes: { Dark: {} }, languages: [], dates: {} };
+	const $ = (id) => document.getElementById(id);
+	const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+	$("ver").textContent = "v" + V.version;
+	$("nThemes").textContent = V.order.length;
+	$("nLangs").textContent = V.languages.length;
+
+	// copy buttons
+	function copy(text, btn) {
+		const done = () => { if (btn) { const t = btn.textContent; btn.textContent = "Copied!"; setTimeout(() => (btn.textContent = t), 1200); } };
+		if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, () => fallback(text, done));
+		else fallback(text, done);
+	}
+	function fallback(text, done) {
+		const ta = document.createElement("textarea");
+		ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+		document.body.appendChild(ta); ta.select();
+		try { document.execCommand("copy"); done(); } catch (e) {}
+		ta.remove();
+	}
+	document.querySelectorAll(".code .copy").forEach((b) => b.addEventListener("click", () => copy(b.parentElement.querySelector("pre").innerText, b)));
+
+	// load line
+	function loadLine(file) {
+		$("loadLine").innerHTML = '<span class="k">local</span> VeltroxUI = <span class="f">loadstring</span>(game:<span class="f">HttpGet</span>(' +
+			'<span class="s">"https://raw.githubusercontent.com/haktocan/VeltroxUI/main/dist/' + file + '"</span>))()';
+	}
+	loadLine("main.min.lua");
+	document.querySelectorAll("#buildTabs button").forEach((b) => b.addEventListener("click", () => {
+		document.querySelectorAll("#buildTabs button").forEach((x) => x.classList.toggle("on", x === b));
+		loadLine(b.dataset.file);
+	}));
+
+	// elements
+	const ELEMENTS = [
+		["Button", "Runs a function on click.", 'Tab:Button({ Title = "Rejoin", Callback = function() end })'],
+		["Toggle / Checkbox", "On or off, with an optional key.", 'Tab:Toggle({ Title = "Fly", Keybind = "F", Flag = "Fly", Callback = function(on) end })'],
+		["Slider", "A number in a range.", 'Tab:Slider({ Title = "Speed", Min = 16, Max = 200, Default = 16, Suffix = " studs" })'],
+		["Dropdown", "One or many choices, with search. \"Players\" and \"Teams\" fill themselves.", 'Tab:Dropdown({ Title = "Weapon", Values = { "Sword", "Bow" }, Multi = false })'],
+		["Input", "Text or numbers.", 'Tab:Input({ Title = "Amount", Numeric = true, Callback = function(text) end })'],
+		["Keybind", "A key that fires, toggles or holds.", 'Tab:Keybind({ Title = "Dash", Default = "Q", Mode = "Press" })'],
+		["Colorpicker", "A colour with hex input.", 'Tab:Colorpicker({ Title = "ESP colour", Default = "#3ED6E8" })'],
+		["Section / Group", "A box that folds, or elements side by side.", 'local S = Tab:Section({ Title = "Movement", Icon = "move" })'],
+		["Paragraph / Banner", "Text, notes and a picture header.", 'Tab:Paragraph({ Title = "Info", Desc = "Some text", Color = "Success" })'],
+		["StatGrid / Progress", "Live numbers and bars.", 'Tab:Progress({ Title = "Quest", Value = 35, Max = 100 })'],
+		["Code / Image", "A code block with copy, or any picture.", 'Tab:Code({ Title = "Snippet", Code = [[print("hi")]] })'],
+		["Discord", "An invite card with the server's live member count.", 'Tab:Discord({ Invite = "discord.gg/your-invite" })'],
+		["Music player", "Play Roblox audio with a track list.", 'Tab:MusicPlayer({ Tracks = { { Name = "Song", Id = 1837849285 } } })'],
+		["Notify / Dialog", "Toasts with sounds, and yes/no questions.", 'VeltroxUI:Notify({ Title = "Hi", Content = "It works", Type = "Success" })'],
+		["Key system", "Fixed keys, a hosted list, Work.ink, link lockers or your own API.", 'VeltroxUI:CreateWindow({ KeySystem = { Key = "MY-SECRET-KEY" } })'],
+		["Hub tools", "Show options only when needed, a keybind list, cleanup on unload.", 'Tab:Slider({ Title = "Fly speed", ShowWhen = "Fly" })'],
+	];
+	$("elementGrid").innerHTML = ELEMENTS.map((e) => `<div class="card"><h4>${esc(e[0])}</h4><p>${esc(e[1])}</p><code>${esc(e[2])}</code></div>`).join("");
+
+	// languages
+	$("langs").innerHTML = V.languages.map((l) => `<span><b>${esc(l.code)}</b>${esc(l.name)}</span>`).join("");
+
+	// holidays
+	function easter(y) {
+		const fl = Math.floor, a = y % 19, b = fl(y / 100), c = y % 100, d = fl(b / 4), e = b % 4, f = fl((b + 8) / 25), g = fl((b - f + 1) / 3);
+		const h = (19 * a + b - d - g + 15) % 30, i = fl(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = fl((a + 11 * h + 22 * l) / 451);
+		const n = h + l - 7 * m + 114;
+		return [fl(n / 31), (n % 31) + 1];
+	}
+	const today = new Date(); today.setHours(0, 0, 0, 0);
+	const fmt = (d) => d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+	function nextOf(fn) {
+		for (let y = today.getFullYear(); y <= today.getFullYear() + 2; y++) {
+			const md = fn(y);
+			if (!md) continue;
+			const d = new Date(y, md[0] - 1, md[1]);
+			if (d >= today) return fmt(d);
+		}
+		return "-";
+	}
+	const fromTable = (name) => (y) => (V.dates[name] || {})[y];
+	const HOLIDAYS = [
+		["Christmas", "Christmas", "1 December – 6 January", () => [12, 1]],
+		["New Year", "NewYear", "31 December – 1 January, with fireworks and a countdown", () => [12, 31]],
+		["Halloween", "Halloween", "24 October – 1 November", () => [10, 24]],
+		["Valentine's Day", "Valentine", "10 – 15 February", () => [2, 10]],
+		["Easter", "Easter", "Thursday before Easter – Easter Monday (worked out each year)", (y) => { const e = easter(y); const d = new Date(y, e[0] - 1, e[1] - 3); return [d.getMonth() + 1, d.getDate()]; }],
+		["Lunar New Year", "LunarNewYear", "The day before, and 7 days", fromTable("LunarNewYear")],
+		["Eid al-Fitr (Ramazan Bayramı)", "EidFitr", "The day before, and its 3 days", fromTable("EidFitr")],
+		["Eid al-Adha (Kurban Bayramı)", "EidAdha", "The day before, and its 4 days", fromTable("EidAdha")],
+	];
+	$("holidayRows").innerHTML = HOLIDAYS.map((h) => `<tr><td>${esc(h[0])}</td><td><code>"${esc(h[1])}"</code></td><td>${esc(h[2])}</td><td>${esc(nextOf(h[3]))}</td></tr>`).join("");
+
+	// ---- theme builder ----
+	const GROUPS = [
+		["Main", ["Accent", "AccentText", "Background", "Content", "Element", "Text", "SubText"]],
+		["Panels", ["Topbar", "Sidebar", "Section", "ElementHover", "Notification", "Overlay"]],
+		["Details", ["Toggle", "Knob", "Icon", "Placeholder", "Highlight", "Stroke", "Shadow"]],
+		["States", ["Success", "Warning", "Danger"]],
+	];
+	const HELP = {
+		Accent: "buttons, toggles, sliders", AccentText: "text on accent", Background: "window", Content: "page behind elements",
+		Element: "element boxes", Text: "titles", SubText: "descriptions", Topbar: "title bar", Sidebar: "tab list",
+		Section: "section headers", ElementHover: "element under the mouse", Notification: "toasts", Overlay: "behind dialogs",
+		Toggle: "off toggle, slider track", Knob: "toggle and slider knob", Icon: "tab icons", Placeholder: "empty text boxes",
+		Highlight: "badges", Stroke: "thin outlines", Shadow: "shadows",
+	};
+	const dark = V.themes.Dark || {};
+	let theme = {};
+	const inputs = {};
+
+	V.order.forEach((n) => { const o = document.createElement("option"); o.value = o.textContent = n; $("preset").appendChild(o); });
+
+	let html = "";
+	const listed = new Set();
+	for (const [title, keys] of GROUPS) {
+		html += `<h5>${title}</h5>`;
+		for (const k of keys) {
+			if (!V.keys.includes(k)) continue;
+			listed.add(k);
+			html += `<label class="row"><span>${k}<small>${esc(HELP[k] || "")}</small></span><span class="swatch"><input type="color" data-k="${k}"><input type="text" data-k="${k}" maxlength="7" spellcheck="false"></span></label>`;
+		}
+	}
+	const rest = V.keys.filter((k) => !listed.has(k));
+	if (rest.length) {
+		html += "<h5>Other</h5>";
+		for (const k of rest) html += `<label class="row"><span>${k}</span><span class="swatch"><input type="color" data-k="${k}"><input type="text" data-k="${k}" maxlength="7" spellcheck="false"></span></label>`;
+	}
+	$("swatches").innerHTML = html;
+	$("swatches").querySelectorAll("input").forEach((el) => {
+		(inputs[el.dataset.k] = inputs[el.dataset.k] || {})[el.type] = el;
+		el.addEventListener("input", () => {
+			let v = el.value.trim();
+			if (el.type === "text") { if (!/^#?[0-9a-fA-F]{6}$/.test(v)) return; if (v[0] !== "#") v = "#" + v; }
+			theme[el.dataset.k] = v.toLowerCase();
+			render(el);
+		});
+	});
+
+	const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+	const rgba = (h, a) => { const [r, g, b] = hexToRgb(h); return `rgba(${r},${g},${b},${a})`; };
+	function lum(h) {
+		const [r, g, b] = hexToRgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	}
+	const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+	const get = (k) => theme[k] || dark[k] || "#ff00ff";
+
+	function render(from) {
+		const win = $("win"), toast = $("toast");
+		for (const k of V.keys) {
+			const v = get(k);
+			win.style.setProperty("--t-" + k, v);
+			toast.style.setProperty("--t-" + k, v);
+			if (inputs[k]) {
+				if (inputs[k].color !== from) inputs[k].color.value = v;
+				if (inputs[k].text !== from) inputs[k].text.value = v;
+			}
+		}
+		const light = lum(get("Background")) > 0.4;
+		win.style.setProperty("--t-Stroke-a", rgba(get("Stroke"), light ? 0.1 : 0.07));
+		win.style.setProperty("--t-Shadow-a", rgba(get("Shadow"), 0.45));
+		toast.style.setProperty("--t-Stroke-a", rgba(get("Stroke"), light ? 0.1 : 0.07));
+		toast.style.setProperty("--t-Shadow-a", rgba(get("Shadow"), 0.45));
+		win.querySelectorAll(".chips span").forEach((s, i) => {
+			const c = get(["Success", "Warning", "Danger"][i]);
+			s.style.background = rgba(c, 0.16); s.style.color = c;
+		});
+		const warn = [];
+		if (contrast(get("Text"), get("Element")) < 4.5) warn.push("Titles are hard to read on elements.");
+		if (contrast(get("AccentText"), get("Accent")) < 3) warn.push("Text on accent buttons is hard to read.");
+		if (contrast(get("SubText"), get("Element")) < 2.6) warn.push("Descriptions are hard to read.");
+		$("contrast").textContent = warn.join(" ");
+		writeLua();
+	}
+
+	function themeName() { return ($("themeName").value.trim() || "My Theme").replace(/["\\]/g, ""); }
+	function writeLua() {
+		const only = $("onlyChanged").checked;
+		const name = themeName();
+		const lines = [];
+		for (const k of V.keys) {
+			const v = get(k);
+			if (only && dark[k] && v.toLowerCase() === dark[k].toLowerCase()) continue;
+			lines.push(`\t${k} = "${v.toUpperCase()}",`);
+		}
+		$("luaOut").textContent = `VeltroxUI:AddTheme("${name}", {\n${lines.join("\n")}\n})\nVeltroxUI:SetTheme("${name}")`;
+		$("winTitle").textContent = name;
+	}
+
+	function loadPreset(n) { theme = Object.assign({}, dark, V.themes[n] || {}); render(); }
+
+	// a whole dark palette from one accent colour
+	function hsl(h, s, l) {
+		s /= 100; l /= 100;
+		const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+		const f = (n) => Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))));
+		return "#" + [f(0), f(8), f(4)].map((x) => x.toString(16).padStart(2, "0")).join("");
+	}
+	function hueOf(hex) {
+		const [r, g, b] = hexToRgb(hex).map((v) => v / 255);
+		const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+		if (!d) return 0;
+		let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+		return (h * 60 + 360) % 360;
+	}
+	function fromSeed(accent) {
+		const h = hueOf(accent), s = 14;
+		theme = Object.assign({}, dark, {
+			Accent: accent, AccentText: contrast(accent, "#0e1014") >= contrast(accent, "#ffffff") ? "#0e1014" : "#ffffff",
+			Background: hsl(h, s, 7), Topbar: hsl(h, s, 7), Sidebar: hsl(h, s, 7), Content: hsl(h, s, 10.5),
+			Element: hsl(h, s, 15), ElementHover: hsl(h, s, 18.5), Section: hsl(h, s, 12.5),
+			Text: hsl(h, 30, 95), SubText: hsl(h, 12, 64), Placeholder: hsl(h, 9, 46), Toggle: hsl(h, 12, 25),
+			Icon: hsl(h, 30, 87), Overlay: hsl(h, 18, 4), Notification: hsl(h, s, 9.5), Highlight: hsl((h + 150) % 360, 80, 62),
+		});
+		render();
+	}
+
+	$("preset").addEventListener("change", (e) => loadPreset(e.target.value));
+	$("seed").addEventListener("input", (e) => fromSeed(e.target.value));
+	$("shuffle").addEventListener("click", () => { const c = hsl(Math.floor(Math.random() * 360), 70 + Math.random() * 25, 55 + Math.random() * 10); $("seed").value = c; fromSeed(c); });
+	$("themeName").addEventListener("input", writeLua);
+	$("onlyChanged").addEventListener("change", writeLua);
+	$("copyTheme").addEventListener("click", (e) => copy($("luaOut").textContent, e.target));
+	$("shareTheme").addEventListener("click", (e) => {
+		const keys = V.keys.filter((k) => !dark[k] || get(k).toLowerCase() !== dark[k].toLowerCase());
+		const packed = keys.map((k) => k + ":" + get(k).slice(1)).join(",");
+		const url = location.href.split("#")[0] + "#theme=" + encodeURIComponent(themeName()) + "&c=" + packed;
+		history.replaceState(null, "", url);
+		copy(url, e.target);
+	});
+
+	// open a shared theme from the link
+	const m = location.hash.match(/^#theme=([^&]*)&c=([\w:,]*)$/);
+	if (m) {
+		theme = Object.assign({}, dark);
+		for (const part of m[2].split(",")) {
+			const [k, v] = part.split(":");
+			if (V.keys.includes(k) && /^[0-9a-fA-F]{6}$/.test(v || "")) theme[k] = "#" + v.toLowerCase();
+		}
+		$("themeName").value = decodeURIComponent(m[1]).slice(0, 40);
+		render();
+		setTimeout(() => $("themes").scrollIntoView(), 50);
+	} else {
+		loadPreset("Dark");
+	}
+})();
+</script>
+</body>
+</html>
